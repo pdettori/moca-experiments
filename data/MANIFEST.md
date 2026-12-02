@@ -13,11 +13,11 @@ The `data-v1` and `data-v2` archives were built before the 2026-11 experiments/ 
 so their members still use the old paths (`e15/results/...`, `e16/results/...`). The fetch
 scripts map them to the current layout, shown in the **Extracts under** column.
 
-| Archive | Files | Size | Extracts under | sha256 |
-|---|---|---|---|---|
-| `moca-experiments-e15-metal-raw.tar.gz` | 569 | 119 MB | `experiments/e15-session-density/results/metal/` | `99cfe2d0692600d264ea52d8c5e24c7bfdd4147b01dc02207bd50bb7f7b7dacb` |
-| `moca-experiments-e16-resident-inf-raw.tar.gz` | 150 | 212 MB | `experiments/e16-low-duty/results/resident-inf/` | `01719466c3716608e9db65a2dff068dc7c9f6965ebbd336ab825283eae7eb311` |
-| `moca-experiments-e16-sbx-raw.tar.gz` | 65 | 170 MB | `experiments/e16-low-duty/results/sbx/` | `3fc449e171882cf1eabd43c0006226387b4c91ad3938c812f410c5dc2a35df81` |
+| Archive                                        | Files | Size   | Extracts under                                   | sha256                                                             |
+| ---------------------------------------------- | ----- | ------ | ------------------------------------------------ | ------------------------------------------------------------------ |
+| `moca-experiments-e15-metal-raw.tar.gz`        | 569   | 119 MB | `experiments/e15-session-density/results/metal/` | `99cfe2d0692600d264ea52d8c5e24c7bfdd4147b01dc02207bd50bb7f7b7dacb` |
+| `moca-experiments-e16-resident-inf-raw.tar.gz` | 150   | 212 MB | `experiments/e16-low-duty/results/resident-inf/` | `01719466c3716608e9db65a2dff068dc7c9f6965ebbd336ab825283eae7eb311` |
+| `moca-experiments-e16-sbx-raw.tar.gz`          | 65    | 170 MB | `experiments/e16-low-duty/results/sbx/`          | `3fc449e171882cf1eabd43c0006226387b4c91ad3938c812f410c5dc2a35df81` |
 
 Release: `data-v1`. The file lists inside each archive are in `data/*.files`.
 
@@ -31,9 +31,9 @@ under `results/e17a/` and `results/calibration/` reference these runs by their r
 (empty stubs) are not included. Superseded rungs (`_v03-*`, `_cap30k-*`, `_untuned-*`,
 `.prev-*`) are included: the committed calibration notes keep their records.
 
-| Archive | Files | Size | Extracts under | sha256 |
-|---|---|---|---|---|
-| `moca-experiments-e17-pycache-raw.tar.gz` | 879 | 5.5 MB | `experiments/e17-lease/results/raw/pycache/` | `773b8391594b3c6bd63d7cd887422a7988c9aeea5b6c47da13face7b8da36329` |
+| Archive                                   | Files | Size   | Extracts under                               | sha256                                                             |
+| ----------------------------------------- | ----- | ------ | -------------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-e17-pycache-raw.tar.gz` | 879   | 5.5 MB | `experiments/e17-lease/results/raw/pycache/` | `773b8391594b3c6bd63d7cd887422a7988c9aeea5b6c47da13face7b8da36329` |
 
 Example: `python3 experiments/e17-lease/analysis/latency_report.py experiments/e17-lease/results/raw/pycache/*/N128 --out /tmp/latency`
 regenerates the committed `results/e17a/n128/latency.json` inputs from the raw rungs.
@@ -52,9 +52,9 @@ E15 rig manifest. Baseline-slot rungs extract beside their committed `record.jso
 `results/metal/baseline/` and `results/calibration/`; everything with no git slot extracts under
 the git-ignored `results/raw/` roots. 103 MB uncompressed.
 
-| Archive | Files | Size | Extracts under | sha256 |
-|---|---|---|---|---|
-| `moca-experiments-baseline-raw.tar.gz` | 1101 | 6.6 MB | repo root (members carry full paths) | `cb878d9d4eca74189b2efc44413b586bb69813980b16f7ceb32f3923db6c223e` |
+| Archive                                | Files | Size   | Extracts under                       | sha256                                                             |
+| -------------------------------------- | ----- | ------ | ------------------------------------ | ------------------------------------------------------------------ |
+| `moca-experiments-baseline-raw.tar.gz` | 1101  | 6.6 MB | repo root (members carry full paths) | `cb878d9d4eca74189b2efc44413b586bb69813980b16f7ceb32f3923db6c223e` |
 
 `data-v4` supersedes a `baseline` asset briefly published on `data-v3` (2026-11-13, under an
 hour) whose raw-root member paths were wrong: every file under a `results/raw/` root was wrapped
@@ -77,9 +77,9 @@ Every E17b rung, pulled from the rig on 2026-11-20 (moca `c3adf490`). The rig's
 same log pre-normalization) is not included; `driver.log` and `relay.before-restart.log` are, as they
 are not empty stubs here. Superseded rungs (`.prev-*`) are included. 90 MB uncompressed.
 
-| Archive | Files | Size | Extracts under | sha256 |
-|---|---|---|---|---|
-| `moca-experiments-e17b-raw.tar.gz` | 3424 | 26 MB | `experiments/e17-lease/results/raw/e17b/` (members carry full paths) | `c594c171edc54cf6382ac1c222eddac35566eac551c7654651d1eb797bcf7cba` |
+| Archive                            | Files | Size  | Extracts under                                                       | sha256                                                             |
+| ---------------------------------- | ----- | ----- | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-e17b-raw.tar.gz` | 3424  | 26 MB | `experiments/e17-lease/results/raw/e17b/` (members carry full paths) | `c594c171edc54cf6382ac1c222eddac35566eac551c7654651d1eb797bcf7cba` |
 
 The file list is `data/e17b.files`. Example: `python3 experiments/e17-lease/analysis/verdict.py
 experiments/e17-lease/results/raw/e17b/runs --moca-commit c3adf4909df48aa9d167d366ee95278b3aff87ff
@@ -99,23 +99,46 @@ The gate rungs (`N1-g<k>` for pycache-low, `N1-g256-s<scale>` for 256 MiB) are i
 `calls.jsonl`, `samples.jsonl` and `worker.log` are gzipped and `worker.raw.log` is not included, as in `data-v5`.
 57 MB uncompressed.
 
-| Archive | Files | Size | Extracts under | sha256 |
-|---|---|---|---|---|
-| `moca-experiments-e17c-raw.tar.gz` | 2159 | 17 MB | `experiments/e17-lease/results/raw/e17c/` (members carry full paths) | `ac540c22f1064adc3d133dd98bd69f36ac9fcc348f35820486101f94ec9dda3c` |
+| Archive                            | Files | Size  | Extracts under                                                       | sha256                                                             |
+| ---------------------------------- | ----- | ----- | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-e17c-raw.tar.gz` | 2159  | 17 MB | `experiments/e17-lease/results/raw/e17c/` (members carry full paths) | `ac540c22f1064adc3d133dd98bd69f36ac9fcc348f35820486101f94ec9dda3c` |
 
 The file list is `data/e17c.files`. Example: `python3 experiments/e17-lease/analysis/verdict_e17c.py
 experiments/e17-lease/results/raw/e17c/runs --moca-commit e5ae5151bbedf47764c0c8e804146c6b1e830fff --out
 /tmp/verdict.json` regenerates the criteria of `results/e17c/verdict.json` (all four identical, paths aside).
+
+### E17d rung traces (`data-v7`)
+
+Every E17d rung, pulled from the host on 2026-12-02 (moca `a9a11a22`, spec §14, deviation E17D-D1:
+the run is on the deployment's metal host, not the AWS rig): the runs/`<point>`/`<arm>`/`<rung>` tree for
+`pycache-l2` (the calibration, the four seal seeds per arm at N = 1 — `N1-l11` to `N1-l14` — the three
+N = 128 rungs, and the N = 128 memory check) and `squeeze-l2` (baselines; `ship-300` to N = 56 and
+`ship-300-l2` to N = 48, both `reclaim_rate`). Beside it:
+
+- `e17d/`: `chain-e17d.sh`'s per-stage files (`<stage>.done`, `<stage>.latency/`) and its
+  `verdict.json`, and its stage logs.
+
+The files are plain: `calls.jsonl`, `samples.jsonl` and `worker.log` are not gzipped (unlike `data-v5`
+and `data-v6`), so the analysis runs on the extracted tree as-is. 443 MB uncompressed.
+
+| Archive                            | Files | Size  | Extracts under                                                       | sha256                                                             |
+| ---------------------------------- | ----- | ----- | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-e17d-raw.tar.gz` | 2713  | 29 MB | `experiments/e17-lease/results/raw/e17d/` (members carry full paths) | `e671b38144663bc32336ae4ef36f63ad40c2d56065c55d8c7baea6a9ed8c4c82` |
+
+The file list is `data/e17d.files`. Example: `python3 experiments/e17-lease/analysis/verdict_e17d.py
+experiments/e17-lease/results/raw/e17d/runs --moca-commit a9a11a228b6f5ba0200ca3ecdf66feb771adba47
+--predictions experiments/e17-lease/predictions-e17d.json --out /tmp/verdict.json` reproduces
+`e17d/verdict.json` (all four criteria identical, 0 missing).
 
 ### Analysis inputs (`data-v2`)
 
 The tracelab analysis (`analysis/tracelab/`) also needs the E15 AWS preliminary results and the
 replay corpora. They are not in git either; they are release `data-v2`:
 
-| Archive | Size | Extracts under | sha256 |
-|---|---|---|---|
-| `moca-experiments-tracelab-aws.tar.gz` | 11 MB | `analysis/tracelab/data/results/aws/` | `d07f2dac5801b84c2e346f9562bdf922227da087bb39d4b5e7dde519ef29f821` |
-| `moca-experiments-tracelab-corpora.tar.gz` | 42 MB | `analysis/tracelab/data/corpora/` | `5a9ab88b51a2493f73680edaa8a05fad8bb941c34bb1ea805db8eee649a5e5a7` |
+| Archive                                    | Size  | Extracts under                        | sha256                                                             |
+| ------------------------------------------ | ----- | ------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-tracelab-aws.tar.gz`     | 11 MB | `analysis/tracelab/data/results/aws/` | `d07f2dac5801b84c2e346f9562bdf922227da087bb39d4b5e7dde519ef29f821` |
+| `moca-experiments-tracelab-corpora.tar.gz` | 42 MB | `analysis/tracelab/data/corpora/`     | `5a9ab88b51a2493f73680edaa8a05fad8bb941c34bb1ea805db8eee649a5e5a7` |
 
 `analysis/tracelab/scripts/fetch_results.sh` downloads `data-v1` and `data-v2`, verifies every
 checksum, and unpacks them into `analysis/tracelab/data/`. That is the supported way to reproduce
@@ -133,13 +156,13 @@ at the repo root. It refuses to extract an archive whose checksum does not match
 
 ## What the raw files are
 
-| File | Content |
-|---|---|
+| File                            | Content                                                    |
+| ------------------------------- | ---------------------------------------------------------- |
 | `calls.jsonl`, `calls.jsonl.gz` | one row per replayed command: start, end, latency, outcome |
-| `sessions.jsonl` | per-session summary written by the driver |
-| `samples.jsonl.gz` | periodic host and VM resource samples |
-| `driver-cpu.jsonl` | driver process CPU samples |
-| `worker.log.gz` | worker log for the run |
+| `sessions.jsonl`                | per-session summary written by the driver                  |
+| `samples.jsonl.gz`              | periodic host and VM resource samples                      |
+| `driver-cpu.jsonl`              | driver process CPU samples                                 |
+| `worker.log.gz`                 | worker log for the run                                     |
 
 Files with the same names under `experiments/e15-session-density/results/calibration/` and `experiments/e16-low-duty/results/calibration/`,
 `experiments/e16-low-duty/results/control/` are small and stay in git.
