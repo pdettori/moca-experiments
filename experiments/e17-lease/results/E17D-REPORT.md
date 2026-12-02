@@ -1,26 +1,36 @@
-# E17d report — what does level 2 cost and save on the shipped `lease+processes`?
+# E17d report — what does `lease+processes` cost, and what does it save?
 
-E17d sizes level 2's latency case on what moca ships (SPEC §14): a persistent interpreter started with
+Date: 2026-12-02. Spec: `experiments/e17-lease/SPEC.md` v0.10 §14. Plan: `PLAN-E17D.md`. Predictions:
+`predictions-e17d.json`, sealed 2026-11-30 (`6b9d655`, code `a9a11a22`), with deviations E17D-D1 to D4. Rig:
+the deployment's metal host (72 cores, 754 GiB; E17D-D1), profile `fresh-metal`, 1024 MiB guests. Code under
+test: moca `a9a11a22` (level 2: `lease+processes`, `process_start` and the process kinds; #1026, #1027). Arms:
+`sbx` (per-`Exec`), `ship-300` (lease, idle 300 s) and `ship-300-l2` (lease+processes, the same worker env).
+Level 2's policy flip is planned for moca v0.13.0: v0.12.0 allows level 1 only, so this report is level 2's
+input to its security review, not a claim that it ships.
+
+E17d sizes level 2's latency case on what moca implements (SPEC §14): a persistent interpreter started with
 `process_start` and queried over a workspace unix socket, against level 1 and per-`Exec`, at N = 1 and
 N = 128 on `pycache-l2`. It also measures what the server costs in memory and restarts, and checks the
 level-2 lease ends. moca ADR-0048 decision 19 asks for exactly this before level 2's security review.
 
-**Verdict: pass.** L2a, L2b, L2c and L2d all hold, at N = 1 and N = 128, on the mode moca v0.12.0
-ships. The chain ended 2026-12-02 00:59 UTC; its `verdict.json` judges the sealed predictions as
+**Verdict: pass.** L2a, L2b, L2c and L2d all hold, at N = 1 and N = 128, on the mode moca implements at
+`a9a11a22` (`lease+processes`), whose policy flip is planned for v0.13.0. The chain ended 2026-12-02
+00:59 UTC; its `verdict.json` judges the sealed predictions as written, and every threshold it reads is
+the file's.
 written, and every threshold it reads is the file's.
 
 ## 1. What ran
 
-| Step                   | Rungs                                                                                                                                                                                    | Notes                                                 |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Bring-up (Task 9)      | snapshot `e17d-a9a11a22-1024` (1024 MiB, `lease-v1`, `lease-processes-v1`, `balloon-fpr-v1`); `TestGateLease` at the pin; smoke (3 arms); socket check; E17 templates (D=64/192/256/768) | On the **SBX0 metal host**, not the AWS rig (E17D-D1) |
-| Calibration (pre-seal) | N = 1 probes and baselines, three arms; the N = 128 memory check                                                                                                                         | Found and fixed two build gaps (E17D-D2, D3)          |
-| Seal (2026-11-30)      | `predictions-e17d.json`, user-approved as drafted; corpus accepted as generated (E17D-D4)                                                                                                | L2a–L2d fixed before any measured rung                |
-| Latency (L2a, L2b)     | N = 1 seal seeds (4 per arm) and N = 128, three arms, `pycache-l2`                                                                                                                       | complete                                              |
-| Squeeze (reported)     | baselines; `ship-300` climb to N = 56 and `ship-300-l2` to N = 48 under `MemoryMax` 24576 MiB                                                                                            | level 1 stops at 56, level 2 at 48 (`reclaim_rate`)   |
-| Verdict                | `verdict_e17d.py` over the rung tree, 2026-12-02 00:59 UTC                                                                                                                               | pass                                                  |
+| Step                   | Rungs                                                                                                                                                                                                                                                                                                              | Notes                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| Bring-up (Task 9)      | snapshot `e17d-a9a11a22-1024` (1024 MiB, `lease-v1`, `lease-processes-v1`, `balloon-fpr-v1`); `TestGateLease` at the pin, **15 of 16** (`TestGateLeaseIdleCacheDrop/off` fails on a writeback race in its control, and passes isolated: moca#1048); smoke (3 arms); socket check; E17 templates (D=64/192/256/768) | On the **SBX0 metal host**, not the AWS rig (E17D-D1) |
+| Calibration (pre-seal) | N = 1 probes and baselines, three arms; the N = 128 memory check                                                                                                                                                                                                                                                   | Found and fixed two build gaps (E17D-D2, D3)          |
+| Seal (2026-11-30)      | `predictions-e17d.json`, user-approved as drafted; corpus accepted as generated (E17D-D4)                                                                                                                                                                                                                          | L2a–L2d fixed before any measured rung                |
+| Latency (L2a, L2b)     | N = 1 seal seeds (4 per arm) and N = 128, three arms, `pycache-l2`                                                                                                                                                                                                                                                 | complete                                              |
+| Squeeze (reported)     | baselines; `ship-300` climb to N = 56 and `ship-300-l2` to N = 48 under `MemoryMax` 24576 MiB                                                                                                                                                                                                                      | level 1 stops at 56, level 2 at 48 (`reclaim_rate`)   |
+| Verdict                | `verdict_e17d.py` over the rung tree, 2026-12-02 00:59 UTC                                                                                                                                                                                                                                                         | pass                                                  |
 
-The rig ran from 2026-11-25 to 2026-12-02, about 10 days of wall clock: bring-up and calibration
+The rig ran from 2026-11-25 to 2026-12-02, about 7 days of wall clock: bring-up and calibration
 across the SBX0 upgrade's week, then 30 hours of measured rungs and the two squeeze climbs.
 
 ## 2. Criteria (SPEC §14.4, as sealed)
@@ -49,7 +59,7 @@ Medians of in-window successful calls that were not restarts; `sbx` gives its al
 The E17a spike predicted 96% and 36% with a hand-started server in a resident patch; the shipped mode
 gives 95% and 31–34% with a `process_start` server in a real `lease+processes` lease. A re-query of
 loaded state is about 20× faster than per-`Exec` and about 19× faster than level 1. A plain short
-command is unaffected: `py_short` at level 2 is within 2% of level 1 at N = 1 and 6% at N = 128.
+command is unaffected: `py_short` at level 2 is within 2% of level 1 at N = 1 and about 6% (6.4%) at N = 128.
 
 ## 4. What the server costs
 
