@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the raw experiment archives from the data-v1/v3/v4/v5/v6 releases, verify their sha256, and
+# Download the raw experiment archives from the data-v1/v3/v4/v5/v6/v7 releases, verify their sha256, and
 # unpack them into the experiment directories. See data/MANIFEST.md.
 #
 # The data-v1 archives were built before the 2026-11 experiments/ reorganization, so their

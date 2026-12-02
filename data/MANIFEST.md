@@ -148,7 +148,7 @@ the analysis; `data/fetch-data.sh` covers the per-experiment archives only.
 
 ```bash
 data/fetch-data.sh            # all archives
-data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c)
+data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d)
 ```
 
 The script downloads from the release, verifies the sha256 against this table, and extracts
@@ -156,13 +156,15 @@ at the repo root. It refuses to extract an archive whose checksum does not match
 
 ## What the raw files are
 
-| File                            | Content                                                    |
-| ------------------------------- | ---------------------------------------------------------- |
-| `calls.jsonl`, `calls.jsonl.gz` | one row per replayed command: start, end, latency, outcome |
-| `sessions.jsonl`                | per-session summary written by the driver                  |
-| `samples.jsonl.gz`              | periodic host and VM resource samples                      |
-| `driver-cpu.jsonl`              | driver process CPU samples                                 |
-| `worker.log.gz`                 | worker log for the run                                     |
+| File                                | Content                                                    |
+| ----------------------------------- | ---------------------------------------------------------- |
+| `calls.jsonl`, `calls.jsonl.gz`     | one row per replayed command: start, end, latency, outcome |
+| `sessions.jsonl`                    | per-session summary written by the driver                  |
+| `samples.jsonl`, `samples.jsonl.gz` | periodic host and VM resource samples                      |
+| `driver-cpu.jsonl`                  | driver process CPU samples                                 |
+| `worker.log`, `worker.log.gz`       | worker log for the run                                     |
+
+Only `data-v7` ships the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
 
 Files with the same names under `experiments/e15-session-density/results/calibration/` and `experiments/e16-low-duty/results/calibration/`,
 `experiments/e16-low-duty/results/control/` are small and stay in git.
