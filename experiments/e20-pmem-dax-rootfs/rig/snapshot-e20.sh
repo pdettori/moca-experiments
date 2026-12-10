@@ -126,8 +126,10 @@ e20_prepare_tree() {
   sudo -n mkdir -p "$stage"
   if [ "$fx" = orig ]; then
     prepare_kernel
-    LEAF=$(e20_leaf orig tree) # prepare_tree's log names only
+    local leaf_was=${LEAF:-}
+    LEAF=$(e20_leaf orig tree) # prepare_tree's log names only; restored below
     prepare_tree "$stage/tree"
+    LEAF=$leaf_was
   else
     e20_prepare_tree orig
     log "tree: baked = orig + /opt/venv"
