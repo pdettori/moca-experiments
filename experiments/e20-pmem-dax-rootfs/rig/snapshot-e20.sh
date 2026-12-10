@@ -111,7 +111,16 @@ e20_write_test_cmd() {
     '[ "$(id -u)" = 0 ] || { echo "E20 WRITE-TEST not root"; exit 85; }' \
     'sz=$(cat /sys/block/pmem0/size)' \
     'dd if=/dev/urandom of=/dev/pmem0 bs=4096 count=1 seek=$((sz / 8 - 1)) conv=notrunc,fsync 2>&1 | sed "s/^/E20 dd: /"' \
-    'sync' \
+    'echo "E20 dd rc: ${PIPESTATUS[0]}"' \
+    '# The guest kernel refuses to open a mounted block device for writing, so also write through DAX: remount' \
+    '# the root read-write and write a file, so the CPU stores go to the pmem range the host maps read-only.' \
+    'mount -o remount,rw / 2>&1 | sed "s/^/E20 remount: /"; echo "E20 remount rc: ${PIPESTATUS[0]}"' \
+    'echo "E20 root mount now: $(awk '\''$2=="/"{print $4}'\'' /proc/mounts | tail -n 1)"' \
+    'echo e20-write-test >/e20-write-test 2>&1; echo "E20 file write rc: $?"' \
+    'sync; echo 3 >/proc/sys/vm/drop_caches' \
+    'echo "E20 file read back: $(cat /e20-write-test 2>&1)"' \
+    'mount -o remount,ro / 2>&1 | sed "s/^/E20 remount-ro: /"' \
+    'dmesg 2>/dev/null | grep -i -E "ext4|pmem|dax|error" | tail -n 5 | sed "s/^/E20 dmesg: /"' \
     'echo "E20 WRITE-TEST SURVIVED"'
 }
 
