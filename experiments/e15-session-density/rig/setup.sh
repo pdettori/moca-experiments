@@ -162,7 +162,11 @@ if [ "$METAL" = 1 ]; then
   for d in "$E15_ROOT/template" "$E15_ROOT/template-mem512"; do e15_require_reflink "$E15_WORKSPACES" "$d"; done
   m_note "workspace_copy=reflink (cp --reflink=always probe from the template dirs into $E15_WORKSPACES)"
 fi
-for d in "$E15_BIN" "$E15_SECRETS" "$E15_STATE" "$E15_LOGS" "$E15_RUNS" "$E15_WORKSPACES" \
+# E20 (E20=1): E15_RUNS is runs-e20/<E20_ROOTFS>, so runs-e20 itself is created (and owned by the login user) first;
+# each rung's mkdir -p makes the other arms' roots under it.
+e20_runs_parent=()
+[ "${E20:-}" != 1 ] || e20_runs_parent=("$(dirname "$E15_RUNS")")
+for d in "$E15_BIN" "$E15_SECRETS" "$E15_STATE" "$E15_LOGS" "${e20_runs_parent[@]}" "$E15_RUNS" "$E15_WORKSPACES" \
   "$E15_JAIL" "$E15_ROOT/go" "$E15_ROOT/template" "$E15_ROOT/template-mem512"; do
   if [ ! -d "$d" ]; then
     sudo -n mkdir -p "$d"
