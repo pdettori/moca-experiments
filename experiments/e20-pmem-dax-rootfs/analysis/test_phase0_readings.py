@@ -91,3 +91,14 @@ def test_gate_pass_and_fail():
     assert not p0.gate(doc("blk", 50), doc("dax", 30))["pass"]
     # 10% floor: a 40 MiB saving on 1000 MiB fails.
     assert not p0.gate(doc("blk", 1000), doc("dax", 960))["pass"]
+
+
+def test_summary_table(tmp_path, capsys):
+    d = tmp_path / "baked" / "blk" / "ship-300" / "py_import"
+    d.mkdir(parents=True)
+    r = {"private": 250 * MIB, "files": {"rootfs": 300 * MIB}}
+    (d / "readings.json").write_text(json.dumps({"arm": "x", "sessions": [{
+        "ok": True, "first_ms": 812.4, "second_ms": 455.0,
+        "readings": {"peak": {"private": 400 * MIB}, "plus15": r, "plus45": None, "tail": {"private": 60 * MIB}}}]}))
+    out = p0.summary(str(tmp_path))
+    assert "| baked | blk | ship-300 | py_import | yes | 812 | 455 | 400 | 250 | - | 60 | 300 |" in out

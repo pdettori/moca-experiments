@@ -4,6 +4,7 @@
     python3 -I phase0_readings.py readings --calls RUN/calls.jsonl --samples RUN/e20-samples.jsonl --arm ARM
     python3 -I phase0_readings.py gate --blk BLK.json --dax PIN.json [--class py_import] [--reading plus15]
     python3 -I phase0_readings.py pair --calls RUN/calls.jsonl --samples RUN/e20-samples.jsonl
+    python3 -I phase0_readings.py summary PHASE0_DIR      (a Markdown table of every cell's readings.json)
 
 `readings` writes one JSON object to stdout: per session, the class, the first and second calls'
 observed_ms, and the VM's memory at four readings, all relative to the END of the session's second
@@ -173,6 +174,34 @@ def pair(calls, samples, min_private=32 * MIB):
             "one_copy": bool(len(vms) >= 2 and res is not None and res < sum(rss))}
 
 
+def summary(root):
+    """One Markdown row per cell (FIXTURE/ROOTFS/MODE/CLASS/readings.json under root), first session only:
+    first and second call ms, then private memory in MiB at each reading, and the rootfs file's resident MiB
+    at plus15. A missing reading is '-'."""
+    import os
+    rows = []
+    for d, _, files in sorted(os.walk(root)):
+        if "readings.json" not in files:
+            continue
+        rel = os.path.relpath(d, root).split(os.sep)
+        if len(rel) != 4:
+            continue
+        doc = json.load(open(os.path.join(d, "readings.json")))
+        if not doc["sessions"]:
+            continue
+        s = doc["sessions"][0]
+        r = s["readings"]
+        def mib(x, k="private"):
+            return "-" if not x or x.get(k) is None else "%.0f" % (x[k] / MIB)
+        res = (r.get("plus15") or {}).get("files", {}).get("rootfs")
+        rows.append("| " + " | ".join(rel + ["yes" if s["ok"] else "NO", "%.0f" % s["first_ms"], "%.0f" % s["second_ms"],
+                                              mib(r.get("peak")), mib(r.get("plus15")), mib(r.get("plus45")),
+                                              mib(r.get("tail")), "-" if res is None else "%.0f" % (res / MIB)]) + " |")
+    head = ("| fixture | rootfs | mode | class | ok | first ms | second ms | peak MiB | +15 s MiB | +45 s MiB | "
+            "tail MiB | rootfs resident MiB |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+    return head + "\n" + "\n".join(rows) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -185,10 +214,15 @@ def main(argv=None):
     g.add_argument("--dax", required=True)
     g.add_argument("--class", dest="cls", default="py_import")
     g.add_argument("--reading", default="plus15")
+    sm = sub.add_parser("summary")
+    sm.add_argument("root")
     q = sub.add_parser("pair")
     q.add_argument("--calls", required=True)
     q.add_argument("--samples", required=True)
     a = ap.parse_args(argv)
+    if a.cmd == "summary":
+        sys.stdout.write(summary(a.root))
+        return 0
     if a.cmd == "readings":
         doc = readings(load_calls(a.calls), load_samples(a.samples), a.arm)
     elif a.cmd == "pair":
