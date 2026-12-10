@@ -175,7 +175,10 @@ Preflight, recorded in the run's `params.json`:
 - `vm.swappiness` and `vm.page-cluster`, and the transparent huge pages mode;
 - Firecracker and jailer versions;
 - moca pin and snapshot id;
-- the guest kernel.
+- the guest kernel;
+- the rootfs device and mount (virtio-blk, read-only, as shipped). E20 measures the same leases
+  with the rootfs on virtio-pmem with DAX, which shrinks what E19 can reclaim
+  (`experiments/e20-pmem-dax-rootfs/SPEC.md` §9).
 
 ### 5.2 Fixture
 
