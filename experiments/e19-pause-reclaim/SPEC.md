@@ -20,6 +20,15 @@ are worth running.
 When a lease VM is idle, does pausing it and reclaiming its memory on the host return a useful
 amount of RAM, while the next command stays faster than per-`Exec` SBX?
 
+E19 compares strategies for an idle lease VM's memory, all on moca's own runtime:
+
+- leave the VM running, as shipped;
+- pause it;
+- pause it and reclaim without swap;
+- pause it and reclaim into zram.
+
+Per-`Exec`, which keeps no VM between commands, is the bar for latency.
+
 ## 2. Hypothesis
 
 **H.** After a lease goes idle for T seconds, `PATCH /vm {"state":"Paused"}` followed by a write to
