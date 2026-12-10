@@ -216,7 +216,7 @@ e20_build_script() {
     echo "$E15_MOCA/deploy/microvm/build-snapshot.sh"
     return 0
   fi
-  local d=$E20_STAGE_ROOT/scripts-${E15_MOCA_PIN:0:8}
+  local d=$E15_ROOT/e20/scripts-${E15_MOCA_PIN:0:8} # the login user's: the stage root is root-owned
   if [ ! -f "$d/deploy/microvm/build-snapshot.sh" ]; then
     rm -rf -- "${d:?}"
     mkdir -p "$d"
