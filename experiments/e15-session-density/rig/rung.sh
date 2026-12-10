@@ -461,16 +461,19 @@ else
         lease_cache_drop=${lease_cache_drop%% *}
         ;;
       esac
+      # moca #1011 (after E17c's pin) prints the drop and its ceiling, lease_cache_drop=30s/30m0s or off/30m0s: the
+      # checks below read the drop (before the slash); params.json keeps the value as printed.
+      local_drop=${lease_cache_drop%%/*}
       [ -n "$lease_cache_drop" ] ||
         die "the worker's banner has no lease_cache_drop= field (a worker before moca #974?): $banner; E17c arm $ARM cannot be confirmed. The driver was not started"
       if [ "$ARM" = ship-300-nd ]; then
-        [ "$lease_cache_drop" = off ] ||
+        [ "$local_drop" = off ] ||
           die "the worker's banner says lease_cache_drop=$lease_cache_drop but $ARM needs off (SH_LEASE_CACHE_DROP_S=0 in $DIR/worker.env). The driver was not started. Banner: $banner"
       else
-        [ "$lease_cache_drop" != off ] ||
-          die "the worker's banner says lease_cache_drop=off but $ARM needs the drop on (SH_LEASE_CACHE_DROP_S unset: the worker's default). The driver was not started. Banner: $banner"
+        [ "$local_drop" != off ] ||
+          die "the worker's banner says lease_cache_drop=$lease_cache_drop but $ARM needs the drop on (SH_LEASE_CACHE_DROP_S unset: the worker's default). The driver was not started. Banner: $banner"
         # E17d's ship-300-l2 keeps the default too (spec §14.2: every arm keeps SH_LEASE_CACHE_DROP_S at 30 s)
-        case "$ARM" in ship-300 | ship-300-l2) [ "$lease_cache_drop" = 30s ] ;; *) true ;; esac ||
+        case "$ARM" in ship-300 | ship-300-l2) [ "$local_drop" = 30s ] ;; *) true ;; esac ||
           die "the worker's banner says lease_cache_drop=$lease_cache_drop but $ARM needs exactly 30s (the default 5a's +45 s reading assumes; SH_LEASE_CACHE_DROP_S unset). The driver was not started. Banner: $banner"
       fi
       lease_cache_drop_rec=1

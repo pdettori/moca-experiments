@@ -3565,6 +3565,9 @@ systemd-run)
     # a worker with moca #974 (E17c): the lease_cache_drop field after lease_reclaim_free, 30s (the default) or off (0)
     drop30) b='2026/11/15 10:00:00 microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=0 guest=1024MiB budget=385024MiB slots=1792 standby_headroom=off mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/1h0m0s lease_max=8h0m0s/8h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=2048MiB lease_cache_drop=30s labels=map[]' ;;
     dropoff) b='2026/11/15 10:00:00 microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=0 guest=1024MiB budget=385024MiB slots=1792 standby_headroom=off mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/1h0m0s lease_max=8h0m0s/8h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=2048MiB lease_cache_drop=off labels=map[]' ;;
+    # moca #1011 and later: the drop and its ceiling (lease_cache_drop=30s/30m0s, off/30m0s)
+    drop30c) b='2026/11/15 10:00:00 microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=0 guest=1024MiB budget=385024MiB slots=1792 standby_headroom=off mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/1h0m0s lease_max=8h0m0s/8h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=2048MiB lease_cache_drop=30s/30m0s labels=map[]' ;;
+    dropoffc) b='2026/11/15 10:00:00 microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=0 guest=1024MiB budget=385024MiB slots=1792 standby_headroom=off mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/1h0m0s lease_max=8h0m0s/8h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=2048MiB lease_cache_drop=off/30m0s labels=map[]' ;;
     # a pin whose drop default is not 30s (final review M3: 5a's +45 s reading assumes the 30 s drop)
     drop45) b='2026/11/15 10:00:00 microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=0 guest=1024MiB budget=385024MiB slots=1792 standby_headroom=off mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/1h0m0s lease_max=8h0m0s/8h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=2048MiB lease_cache_drop=45s labels=map[]' ;;
     esac
@@ -4155,6 +4158,15 @@ test_ship_nd_rung_checks_cache_drop_banner() {
   crung ship-300 STUB_BANNER=drop45
   check "cache-drop banner: ship-300 on lease_cache_drop=45s -> refused before the driver: E17c's ship-300 needs exactly 30s (M3)" \
     "$?/$(grep -c '^driver$' "$SORD")/$(grep -c 'lease_cache_drop=45s.*ship-300 needs exactly 30s' "$TMP/ship-rung.out")" "1/0/1"
+  crung ship-300 STUB_BANNER=drop30c
+  check "cache-drop banner: ship-300 on lease_cache_drop=30s/30m0s (moca #1011) runs; params.json records it as printed" \
+    "$?/$(grep -c '^driver$' "$SORD")/$(sparams ship-300 lease_cache_drop)" "0/1/30s/30m0s"
+  crung ship-300-nd STUB_BANNER=dropoffc
+  check "cache-drop banner: ship-300-nd on lease_cache_drop=off/30m0s (moca #1011) runs" \
+    "$?/$(grep -c '^driver$' "$SORD")" "0/1"
+  crung ship-300 STUB_BANNER=dropoffc
+  check "cache-drop banner: ship-300 on lease_cache_drop=off/30m0s -> refused before the driver" \
+    "$?/$(grep -c '^driver$' "$SORD")/$(grep -c 'lease_cache_drop=off/30m0s.*ship-300 needs the drop on' "$TMP/ship-rung.out")" "1/0/1"
   crung ship-300-nd STUB_BANNER=drop45
   check "cache-drop banner: ship-300-nd on lease_cache_drop=45s -> refused (it needs off), as before" \
     "$?/$(grep -c '^driver$' "$SORD")/$(grep -c 'lease_cache_drop=45s.*ship-300-nd needs off' "$TMP/ship-rung.out")" "1/0/1"
