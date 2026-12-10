@@ -218,13 +218,18 @@ e20_build_script() {
     return 0
   fi
   local d=$E15_ROOT/e20/scripts-${E15_MOCA_PIN:0:8} # the login user's: the stage root is root-owned
-  if [ ! -f "$d/deploy/microvm/build-snapshot.sh" ]; then
-    rm -rf -- "${d:?}"
-    mkdir -p "$d"
-    git -C "$E15_MOCA" archive "$E15_MOCA_PIN" deploy/microvm | tar -x -C "$d"
-    (cd "$d" && patch -p1 --forward --dry-run <"$E20_PATCH" >/dev/null) ||
+  # Built under a temp name and renamed once patched, so a failed attempt never leaves an unpatched copy here;
+  # an existing copy is used only while it carries the patch's marker.
+  if ! grep -q 'E20_ROOTFS_DEV' "$d/deploy/microvm/build-snapshot.sh" 2>/dev/null; then
+    local t=$d.tmp
+    rm -rf -- "${d:?}" "${t:?}"
+    mkdir -p "$t"
+    git -C "$E15_MOCA" archive "$E15_MOCA_PIN" deploy/microvm | tar -x -C "$t"
+    (cd "$t" && patch -p1 --forward --dry-run <"$E20_PATCH" >/dev/null) ||
       die "build-snapshot-pmem.patch does not apply to $E15_MOCA_PIN's deploy/microvm/build-snapshot.sh"
-    (cd "$d" && patch -p1 --forward --quiet <"$E20_PATCH")
+    (cd "$t" && patch -p1 --forward --quiet <"$E20_PATCH")
+    grep -q 'E20_ROOTFS_DEV' "$t/deploy/microvm/build-snapshot.sh" || die "the patched copy has no E20_ROOTFS_DEV"
+    mv "$t" "$d"
   fi
   echo "$d/deploy/microvm/build-snapshot.sh"
 }
