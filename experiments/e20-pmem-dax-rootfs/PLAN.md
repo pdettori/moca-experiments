@@ -1,7 +1,12 @@
 # E20 plan: the read-only rootfs on virtio-pmem with DAX
 
-Version: 0.1, 2026-12-10 (draft), for `SPEC.md` v0.1. Nothing runs on the rig until the experimenter
-approves this plan. No measured run starts until `predictions.json` is sealed.
+Version: 0.2, 2026-12-10, for `SPEC.md` v0.2. **Approved** by the experimenter on 2026-12-10. No
+measured run starts until `predictions.json` is sealed.
+
+Order: Tasks 1, 2, 3 and 5, and the readings half of Task 4, come before the rig, because Phase 0
+needs them. The sampler half of Task 4 and Task 6 come after Phase 0 and before Task 10. That way a
+Phase 0 stop does not waste them.
+Version: 0.1, 2026-12-10 (draft).
 
 Pins:
 

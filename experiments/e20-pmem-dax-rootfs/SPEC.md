@@ -1,7 +1,9 @@
 # E20: the read-only rootfs on virtio-pmem with DAX
 
-Version: 0.1, 2026-12-10 (draft). Not approved: no rig time until the experimenter approves this SPEC
-and `PLAN.md`, and no measured run until `predictions.json` is sealed with the experimenter.
+Version: 0.2, 2026-12-10. **Approved** by the experimenter on 2026-12-10, with `PLAN.md`, the
+§8 bars (X = 25%, p95 within 5%) and the run order of §9 (E20 before E19). No measured run until
+`predictions.json` is sealed with the experimenter.
+Version: 0.1, 2026-12-10 (draft).
 
 ## 1. Question
 
@@ -246,11 +248,11 @@ The `orig` fixture is read once per arm for context. It is not gated.
   The unpinned rung measures the charge skew and eviction at scale. There are no capacity ladders.
   Memory was not the binding limit in E15 and E16, and ladders need the experimenter's approval.
 
-## 8. Proposed criteria (to confirm before the seal)
+## 8. Criteria (approved 2026-12-10)
 
 1. **Memory.** At N = 128, in `lease` mode, at the +15 s reading, host memory per VM with
-   `pmem-dax-pin` is at least X% below `blk`. X is set from Phase 0, and 25% is proposed as the
-   default. The +45 s and idle-tail readings, and `sbx`'s peak, are reported but not judged.
+   `pmem-dax-pin` is at least X% below `blk`, with X = 25%, approved on 2026-12-10. Phase 0 can
+   only lower it with the experimenter's agreement, before the seal. The +45 s and idle-tail readings, and `sbx`'s peak, are reported but not judged.
 2. **Latency.** No class's p95, first or second command, is more than 5% slower with
    `pmem-dax-pin` than with `blk`, in either mode, at N = 1 or N = 128. Medians are reported.
    Restore time p95 is no more than 5% slower.
