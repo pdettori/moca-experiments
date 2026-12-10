@@ -24,6 +24,7 @@
 set -euo pipefail
 E15_PROG=snapshot-e20.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+E20_HERE=$HERE # snapshot-e17b.sh, sourced below, sets its own HERE
 [ "${E20:-}" = 1 ] || {
   printf '%s: E20=1 is required (the leaves are built at E20_MOCA_PIN only)\n' "$E15_PROG" >&2
   exit 1
@@ -47,7 +48,7 @@ FIXTURE=""
 DEV=""
 WRITE_TEST=0
 E20_FEATURES=(lease-v1 balloon-fpr-v1)
-E20_PATCH=$HERE/build-snapshot-pmem.patch
+E20_PATCH=$E20_HERE/build-snapshot-pmem.patch
 E20_STAGE_ROOT=$E15_ROOT/rootfs-build-e20
 
 e20_leaf() { echo "e20-${E15_MOCA_PIN:0:8}-$1-$2"; }
@@ -160,7 +161,7 @@ PY
 # /workspace/venv). Bytecode is compiled at install, as in the workspace venv.
 e20_bake_venv() {
   local tree=$1 lock="" wheels="$E15_ROOT/wheels-pycache" m c i
-  for c in "$HERE/../../e17-lease/workload/wheels.lock" "$HERE/../../e17/workload/wheels.lock"; do
+  for c in "$E20_HERE/../../e17-lease/workload/wheels.lock" "$E20_HERE/../../e17/workload/wheels.lock"; do
     [ -f "$c" ] && lock=$c && break
   done
   [ -n "$lock" ] || die "no E17 wheels.lock next to the E20 rig scripts"
