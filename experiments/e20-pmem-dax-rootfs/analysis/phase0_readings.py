@@ -26,7 +26,7 @@ memory (the leases; standbys hold a few MiB), with its pmem VMA's Rss and Pss an
 beside the rootfs file's resident bytes and the pin's charge. One host copy shows as rootfs_resident close to
 the largest pmem Rss rather than their sum, and as each VM's pmem Pss below its Rss.
 
-`gate` judges SPEC §6's gate on two `readings` outputs: saving = blk private - dax private at the
+`gate` judges SPEC §6's gate on two `readings` outputs: saving = blk own - dax own (see own()) at the
 reading, for the class's sessions (median when several). Pass when saving >= 32 MiB and >= 10% of blk.
 """
 import argparse
@@ -72,6 +72,18 @@ def private(vm):
     return r.get("Private_Clean", 0) + r.get("Private_Dirty", 0)
 
 
+def pmem_private(vm):
+    m = vm.get("pmem") or {}
+    return m.get("Private_Clean", 0) + m.get("Private_Dirty", 0)
+
+
+def own(vm):
+    """The VM's own memory, the gate figure (SPEC v0.4): Firecracker's private pages less those of the pmem VMA.
+    smaps counts a page as private when one process maps it, so with one unpinned DAX VM the rootfs file's pages
+    read as private though the next VM shares them; they are the once-per-host file cost, not the VM's."""
+    return private(vm) - pmem_private(vm)
+
+
 def charge(vm):
     s = vm.get("stat") or {}
     cur = vm.get("memory_current") or 0
@@ -93,7 +105,8 @@ def reading(tick):
            "files": tick.get("files", {})}
     if vm:
         r = vm.get("rollup") or {}
-        out.update({"cg": vm["cg"], "private": private(vm), "pss": r.get("Pss"), "rss": r.get("Rss"),
+        out.update({"cg": vm["cg"], "own": own(vm), "private": private(vm), "pmem_private": pmem_private(vm),
+                    "pss": r.get("Pss"), "rss": r.get("Rss"),
                     "pmem_rss": (vm.get("pmem") or {}).get("Rss"), "memory_current": vm["memory_current"],
                     "charge": charge(vm), "majflt": vm.get("majflt")})
     return out
@@ -127,7 +140,7 @@ def readings(calls, samples, arm):
         nxt = cs[2] if len(cs) > 2 else None
         end = second["end_epoch"]
         during = [s for s in samples if first["send_epoch"] <= s["t"] <= end and the_vm(s)]
-        peak = max(during, key=lambda s: private(the_vm(s)), default=None)
+        peak = max(during, key=lambda s: own(the_vm(s)), default=None)
         tail_t = (nxt["send_epoch"] - 1.0) if nxt else (samples[-1]["t"] if samples else end)
         out.append({
             "session": sess, "class": second["class"], "arm": arm,
@@ -143,17 +156,17 @@ def readings(calls, samples, arm):
     return {"arm": arm, "sessions": out}
 
 
-def gate(blk, dax, cls="py_import", which="plus15"):
+def gate(blk, dax, cls="py_import", which="plus15", key="own"):
     def vals(doc):
-        v = [s["readings"][which]["private"] for s in doc["sessions"]
-             if s["class"] == cls and s["readings"].get(which) and s["readings"][which].get("private") is not None]
+        v = [s["readings"][which][key] for s in doc["sessions"]
+             if s["class"] == cls and s["readings"].get(which) and s["readings"][which].get(key) is not None]
         if not v:
             raise SystemExit(f"{doc['arm']}: no {cls} session with a {which} reading")
         return statistics.median(v)
     b, d = vals(blk), vals(dax)
     saving = b - d
     ok = saving >= 32 * MIB and saving >= 0.10 * b
-    return {"class": cls, "reading": which, "blk_private_mib": round(b / MIB, 1), "dax_private_mib": round(d / MIB, 1),
+    return {"class": cls, "reading": which, "figure": key, "blk_mib": round(b / MIB, 1), "dax_mib": round(d / MIB, 1),
             "saving_mib": round(saving / MIB, 1), "saving_share": round(saving / b, 3) if b else None,
             "rule": "saving >= 32 MiB and >= 10% of blk", "pass": ok}
 
@@ -180,7 +193,11 @@ def pair(calls, samples, min_private=32 * MIB):
     res = (t.get("files") or {}).get("rootfs")
     return {"t": t["t"], "vms": vms, "rootfs_resident": res, "pin": t.get("pin"),
             "max_pmem_rss": max(rss, default=0), "sum_pmem_rss": sum(rss),
-            "one_copy": bool(len(vms) >= 2 and res is not None and res < sum(rss))}
+            # One host copy: without a pin, the file's resident bytes are below the VMs' summed pmem Rss; with one,
+            # the pin holds the file once (its charge covers the resident bytes) and the VMs' pmem Pss is shared.
+            "one_copy": bool(len(vms) >= 2 and res is not None and (
+                res < sum(rss) if not t.get("pin") else res <= t["pin"] and all(
+                    (v["pmem_pss"] or 0) < (v["pmem_rss"] or 0) for v in vms)))}
 
 
 def summary(root):
@@ -200,14 +217,14 @@ def summary(root):
             continue
         s = doc["sessions"][0]
         r = s["readings"]
-        def mib(x, k="private"):
+        def mib(x, k="own"):
             return "-" if not x or x.get(k) is None else "%.0f" % (x[k] / MIB)
         res = (r.get("plus15") or {}).get("files", {}).get("rootfs")
         rows.append("| " + " | ".join(rel + ["yes" if s["ok"] else "NO", "%.0f" % s["first_ms"], "%.0f" % s["second_ms"],
                                               mib(r.get("peak")), mib(r.get("plus15")), mib(r.get("plus45")),
                                               mib(r.get("tail")), "-" if res is None else "%.0f" % (res / MIB)]) + " |")
-    head = ("| fixture | rootfs | mode | class | ok | first ms | second ms | peak MiB | +15 s MiB | +45 s MiB | "
-            "tail MiB | rootfs resident MiB |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
+    head = ("| fixture | rootfs | mode | class | ok | first ms | second ms | own peak MiB | own +15 s MiB | own +45 s MiB | "
+            "own tail MiB | rootfs resident MiB |\n|---|---|---|---|---|---|---|---|---|---|---|---|")
     return head + "\n" + "\n".join(rows) + "\n"
 
 

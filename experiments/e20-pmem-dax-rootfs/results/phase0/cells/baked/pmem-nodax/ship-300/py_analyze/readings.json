@@ -1,0 +1,91 @@
+{
+ "arm": "baked/pmem-nodax/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e20p0-baked-pmem-nodax-py_analyze-1796939685-0-0",
+   "class": "py_analyze",
+   "arm": "baked/pmem-nodax/ship-300",
+   "ok": true,
+   "first_ms": 17319.436,
+   "second_ms": 14558.811,
+   "readings": {
+    "peak": {
+     "t": 1796939714.009,
+     "host_used": 7638065152,
+     "pin": null,
+     "files": {
+      "rootfs": 180084736,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 853327872,
+     "private": 998354944,
+     "pmem_private": 145027072,
+     "pss": 1024552960,
+     "rss": 1050759168,
+     "pmem_rss": 145027072,
+     "memory_current": 1312985088,
+     "charge": 1007370240,
+     "majflt": 1370
+    },
+    "plus15": {
+     "t": 1796939740.005,
+     "host_used": 7395299328,
+     "pin": null,
+     "files": {
+      "rootfs": 180084736,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 652398592,
+     "private": 797425664,
+     "pmem_private": 145027072,
+     "pss": 823691264,
+     "rss": 849965056,
+     "pmem_rss": 145027072,
+     "memory_current": 1111130112,
+     "charge": 805347328,
+     "majflt": 1370
+    },
+    "plus45": {
+     "t": 1796939770.007,
+     "host_used": 7072563200,
+     "pin": null,
+     "files": {
+      "rootfs": 180084736,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 350248960,
+     "private": 495276032,
+     "pmem_private": 145027072,
+     "pss": 516585472,
+     "rss": 537903104,
+     "pmem_rss": 145027072,
+     "memory_current": 807911424,
+     "charge": 502128640,
+     "majflt": 1370
+    },
+    "tail": {
+     "t": 1796939814.012,
+     "host_used": 7068622848,
+     "pin": null,
+     "files": {
+      "rootfs": 180084736,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 350269440,
+     "private": 495296512,
+     "pmem_private": 145027072,
+     "pss": 516724736,
+     "rss": 538161152,
+     "pmem_rss": 145027072,
+     "memory_current": 808165376,
+     "charge": 502382592,
+     "majflt": 1370
+    }
+   }
+  }
+ ]
+}

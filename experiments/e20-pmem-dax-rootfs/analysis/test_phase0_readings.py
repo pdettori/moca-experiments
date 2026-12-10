@@ -82,11 +82,15 @@ def test_pair_one_copy(tmp_path):
     assert d["one_copy"] and d["max_pmem_rss"] == 200 * MIB and d["sum_pmem_rss"] == 400 * MIB
     tick_["files"]["rootfs"] = 400 * MIB  # two copies
     assert not p0.pair(p0.load_calls(str(p)), [tick_])["one_copy"]
+    # Pinned: the whole file is resident and charged to the pin; the VMs' pmem Pss is below their Rss.
+    tick_["files"]["rootfs"] = 842 * MIB
+    tick_["pin"] = 849 * MIB
+    assert p0.pair(p0.load_calls(str(p)), [tick_])["one_copy"]
 
 
 def doc(arm, priv_mib):
-    return {"arm": arm, "sessions": [{"class": "py_import", "readings": {"plus15": {"private": priv_mib * MIB}}},
-                                     {"class": "py_short", "readings": {"plus15": {"private": 1 * MIB}}}]}
+    return {"arm": arm, "sessions": [{"class": "py_import", "readings": {"plus15": {"own": priv_mib * MIB}}},
+                                     {"class": "py_short", "readings": {"plus15": {"own": 1 * MIB}}}]}
 
 
 def test_gate_pass_and_fail():
@@ -101,10 +105,10 @@ def test_gate_pass_and_fail():
 def test_summary_table(tmp_path, capsys):
     d = tmp_path / "baked" / "blk" / "ship-300" / "py_import"
     d.mkdir(parents=True)
-    r = {"private": 250 * MIB, "files": {"rootfs": 300 * MIB}}
+    r = {"own": 250 * MIB, "files": {"rootfs": 300 * MIB}}
     (d / "readings.json").write_text(json.dumps({"arm": "x", "sessions": [{
         "ok": True, "first_ms": 812.4, "second_ms": 455.0,
-        "readings": {"peak": {"private": 400 * MIB}, "plus15": r, "plus45": None, "tail": {"private": 60 * MIB}}}]}))
+        "readings": {"peak": {"own": 400 * MIB}, "plus15": r, "plus45": None, "tail": {"own": 60 * MIB}}}]}))
     out = p0.summary(str(tmp_path))
     assert "| baked | blk | ship-300 | py_import | yes | 812 | 455 | 400 | 250 | - | 60 | 300 |" in out
 
@@ -117,3 +121,10 @@ def test_ts_epoch_nanoseconds():
 def pytest_approx(x):
     import pytest
     return pytest.approx(x, abs=1e-5)
+
+
+def test_own_excludes_the_pmem_vma():
+    vm = {"rollup": {"Private_Clean": 100 * MIB, "Private_Dirty": 80 * MIB},
+          "pmem": {"Private_Clean": 100 * MIB, "Private_Dirty": 0}}
+    assert p0.private(vm) == 180 * MIB and p0.own(vm) == 80 * MIB
+    assert p0.own({"rollup": {"Private_Dirty": 5 * MIB}}) == 5 * MIB  # blk: no pmem VMA

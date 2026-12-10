@@ -1,0 +1,91 @@
+{
+ "arm": "orig/pmem-dax-pin/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-ship-300-n1-e20p0-orig-pmem-dax-pin-py_import-1796943818-0-0",
+   "class": "py_import",
+   "arm": "orig/pmem-dax-pin/ship-300",
+   "ok": true,
+   "first_ms": 2066.615,
+   "second_ms": 455.254,
+   "readings": {
+    "peak": {
+     "t": 1796943833.677,
+     "host_used": 7465906176,
+     "pin": 520876032,
+     "files": {
+      "rootfs": 514850816,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 199241728,
+     "private": 199241728,
+     "pmem_private": 0,
+     "pss": 234457088,
+     "rss": 269680640,
+     "pmem_rss": 39976960,
+     "memory_current": 305176576,
+     "charge": 209526784,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1796943849.678,
+     "host_used": 7404437504,
+     "pin": 520876032,
+     "files": {
+      "rootfs": 514850816,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 199835648,
+     "private": 199835648,
+     "pmem_private": 0,
+     "pss": 238860288,
+     "rss": 277893120,
+     "pmem_rss": 39976960,
+     "memory_current": 305700864,
+     "charge": 209989632,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1796943879.681,
+     "host_used": 7437811712,
+     "pin": 519843840,
+     "files": {
+      "rootfs": 514850816,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 193691648,
+     "private": 193691648,
+     "pmem_private": 0,
+     "pss": 230619136,
+     "rss": 267554816,
+     "pmem_rss": 39976960,
+     "memory_current": 298729472,
+     "charge": 196919296,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1796943911.685,
+     "host_used": 7392276480,
+     "pin": 519843840,
+     "files": {
+      "rootfs": 514850816,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 193695744,
+     "private": 193695744,
+     "pmem_private": 0,
+     "pss": 230719488,
+     "rss": 267751424,
+     "pmem_rss": 39976960,
+     "memory_current": 298885120,
+     "charge": 197074944,
+     "majflt": 43
+    }
+   }
+  }
+ ]
+}

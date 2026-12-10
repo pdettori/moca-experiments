@@ -1,0 +1,91 @@
+{
+ "arm": "orig/pmem-dax-pin/sbx",
+ "sessions": [
+  {
+   "session": "e15-pycache-sbx-n1-e20p0-orig-pmem-dax-pin-py_import-1796943914-0-0",
+   "class": "py_import",
+   "arm": "orig/pmem-dax-pin/sbx",
+   "ok": true,
+   "first_ms": 1964.793,
+   "second_ms": 767.373,
+   "readings": {
+    "peak": {
+     "t": 1796943924.788,
+     "host_used": 7447416832,
+     "pin": 520617984,
+     "files": {
+      "rootfs": 514850816,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 167280640,
+     "private": 167280640,
+     "pmem_private": 0,
+     "pss": 202072064,
+     "rss": 236871680,
+     "pmem_rss": 36569088,
+     "memory_current": 263733248,
+     "charge": 170590208,
+     "majflt": 44
+    },
+    "plus15": {
+     "t": 1796943940.786,
+     "host_used": 7289675776,
+     "pin": 520093696,
+     "files": {
+      "rootfs": 514850816,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 2936832,
+     "private": 2936832,
+     "pmem_private": 0,
+     "pss": 2955264,
+     "rss": 3002368,
+     "pmem_rss": 0,
+     "memory_current": 4403200,
+     "charge": 4001792,
+     "majflt": 39
+    },
+    "plus45": {
+     "t": 1796943970.789,
+     "host_used": 7216541696,
+     "pin": 520093696,
+     "files": {
+      "rootfs": 514850816,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 2936832,
+     "private": 2936832,
+     "pmem_private": 0,
+     "pss": 2955264,
+     "rss": 3002368,
+     "pmem_rss": 0,
+     "memory_current": 4403200,
+     "charge": 3997696,
+     "majflt": 39
+    },
+    "tail": {
+     "t": 1796944003.793,
+     "host_used": 7235878912,
+     "pin": 520093696,
+     "files": {
+      "rootfs": 514850816,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 2936832,
+     "private": 2936832,
+     "pmem_private": 0,
+     "pss": 2955264,
+     "rss": 3002368,
+     "pmem_rss": 0,
+     "memory_current": 4395008,
+     "charge": 3989504,
+     "majflt": 39
+    }
+   }
+  }
+ ]
+}

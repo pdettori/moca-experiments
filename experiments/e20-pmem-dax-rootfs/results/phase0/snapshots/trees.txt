@@ -1,0 +1,6 @@
+/srv/e15/rootfs-build-e20/baked/tree.json: {"fixture": "baked", "moca_pin": "b17233c8c7f8e1968078a0a84329616f2b64b637", "files": 16790, "content_sha256": "22babfc29d4b3d98cc6e3fcdd5fc98fec7ef0f05ddb6c05e5249bfdfbd7388a8"}
+/srv/e15/rootfs-build-e20/orig/tree.json: {"fixture": "orig", "moca_pin": "b17233c8c7f8e1968078a0a84329616f2b64b637", "files": 6138, "content_sha256": "26864b6e3e9dfdf8f7b45a30f5964b6bd3beaf3aca7e397508baed56a912b9f7"}
+/srv/e15/rootfs-build-e20/baked/venv.txt: python 3.9.25, numpy 2.0.2, pandas 2.2.3, scipy 1.13.1, scikit-learn 1.6.1, pytest 8.4.2
+fc5c847dad3e0ac84856ee05b196d08e922dae0bfde31ec58d3a07a8e1f60139  /srv/e15/bin/e20-pin-file
+7.0.0-1017-aws
+Firecracker v1.17.0

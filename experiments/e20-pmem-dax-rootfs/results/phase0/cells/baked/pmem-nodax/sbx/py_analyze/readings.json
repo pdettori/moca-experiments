@@ -1,0 +1,81 @@
+{
+ "arm": "baked/pmem-nodax/sbx",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-sbx-n1-e20p0-baked-pmem-nodax-py_analyze-1796940325-0-0",
+   "class": "py_analyze",
+   "arm": "baked/pmem-nodax/sbx",
+   "ok": true,
+   "first_ms": 17328.174,
+   "second_ms": 16251.492,
+   "readings": {
+    "peak": {
+     "t": 1796940338.682,
+     "host_used": 7582445568,
+     "pin": null,
+     "files": {
+      "rootfs": 179032064,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 817336320,
+     "private": 961568768,
+     "pmem_private": 144232448,
+     "pss": 987006976,
+     "rss": 1012453376,
+     "pmem_rss": 144232448,
+     "memory_current": 1107140608,
+     "charge": 967626752,
+     "majflt": 1365
+    },
+    "plus15": {
+     "t": 1796940381.673,
+     "host_used": 6831923200,
+     "pin": null,
+     "files": {
+      "rootfs": 179998720,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 2940928,
+     "private": 2940928,
+     "pmem_private": 0,
+     "pss": 2959360,
+     "rss": 3006464,
+     "pmem_rss": 0,
+     "memory_current": 4403200,
+     "charge": 4001792,
+     "majflt": 39
+    },
+    "plus45": {
+     "t": 1796940411.676,
+     "host_used": 6686752768,
+     "pin": null,
+     "files": {
+      "rootfs": 179998720,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 2940928,
+     "private": 2940928,
+     "pmem_private": 0,
+     "pss": 2959360,
+     "rss": 3006464,
+     "pmem_rss": 0,
+     "memory_current": 4403200,
+     "charge": 3997696,
+     "majflt": 39
+    },
+    "tail": {
+     "t": 1796940453.68,
+     "host_used": 6667358208,
+     "pin": null,
+     "files": {
+      "rootfs": 179998720,
+      "memfile": 1073741824
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,177 @@
+{
+ "arm": "baked/pmem-dax-pin/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e20p0-baked-pmem-dax-pin-pair-py_import-1796944177-0-0",
+   "class": "py_import",
+   "arm": "baked/pmem-dax-pin/ship-300",
+   "ok": true,
+   "first_ms": 692.903,
+   "second_ms": 459.66,
+   "readings": {
+    "peak": {
+     "t": 1796944190.079,
+     "host_used": 7815897088,
+     "pin": 890503168,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 92020736,
+     "private": 92020736,
+     "pmem_private": 0,
+     "pss": 182695936,
+     "rss": 273379328,
+     "pmem_rss": 134217728,
+     "memory_current": 97652736,
+     "charge": 95875072,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1796944206.081,
+     "host_used": 7733932032,
+     "pin": 890503168,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 92819456,
+     "private": 92819456,
+     "pmem_private": 0,
+     "pss": 187691008,
+     "rss": 282570752,
+     "pmem_rss": 134217728,
+     "memory_current": 98619392,
+     "charge": 96780288,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1796944236.085,
+     "host_used": 7706337280,
+     "pin": 890503168,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 111931392,
+     "private": 111931392,
+     "pmem_private": 0,
+     "pss": 201764864,
+     "rss": 291606528,
+     "pmem_rss": 134217728,
+     "memory_current": 117755904,
+     "charge": 115867648,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1796944268.089,
+     "host_used": 7704768512,
+     "pin": 889475072,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 111935488,
+     "private": 111935488,
+     "pmem_private": 0,
+     "pss": 201897984,
+     "rss": 291868672,
+     "pmem_rss": 134217728,
+     "memory_current": 117444608,
+     "charge": 115556352,
+     "majflt": 43
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e20p0-baked-pmem-dax-pin-pair-py_import-1796944177-0-1",
+   "class": "py_import",
+   "arm": "baked/pmem-dax-pin/ship-300",
+   "ok": true,
+   "first_ms": 685.266,
+   "second_ms": 462.627,
+   "readings": {
+    "peak": {
+     "t": 1796944270.091,
+     "host_used": 7746932736,
+     "pin": 889475072,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 112402432,
+     "private": 112402432,
+     "pmem_private": 0,
+     "pss": 186849280,
+     "rss": 292626432,
+     "pmem_rss": 134742016,
+     "memory_current": 117706752,
+     "charge": 115818496,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1796944286.094,
+     "host_used": 7792603136,
+     "pin": 889475072,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 112402432,
+     "private": 112402432,
+     "pmem_private": 0,
+     "pss": 172705792,
+     "rss": 292626432,
+     "pmem_rss": 134742016,
+     "memory_current": 117706752,
+     "charge": 115814400,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1796944316.098,
+     "host_used": 7853211648,
+     "pin": 889475072,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 112427008,
+     "private": 112427008,
+     "pmem_private": 0,
+     "pss": 172787712,
+     "rss": 292884480,
+     "pmem_rss": 134742016,
+     "memory_current": 117723136,
+     "charge": 115818496,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1796944349.102,
+     "host_used": 7827259392,
+     "pin": 889475072,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 112427008,
+     "private": 112427008,
+     "pmem_private": 0,
+     "pss": 172744704,
+     "rss": 292884480,
+     "pmem_rss": 134742016,
+     "memory_current": 117723136,
+     "charge": 115818496,
+     "majflt": 43
+    }
+   }
+  }
+ ]
+}

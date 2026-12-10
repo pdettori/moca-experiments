@@ -1,0 +1,91 @@
+{
+ "arm": "baked/pmem-nodax/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e20p0-baked-pmem-nodax-py_import-1796939503-0-0",
+   "class": "py_import",
+   "arm": "baked/pmem-nodax/ship-300",
+   "ok": true,
+   "first_ms": 1719.03,
+   "second_ms": 452.079,
+   "readings": {
+    "peak": {
+     "t": 1796939514.733,
+     "host_used": 6892490752,
+     "pin": null,
+     "files": {
+      "rootfs": 131096576,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 164884480,
+     "private": 268017664,
+     "pmem_private": 103133184,
+     "pss": 295954432,
+     "rss": 323899392,
+     "pmem_rss": 103133184,
+     "memory_current": 301506560,
+     "charge": 271765504,
+     "majflt": 983
+    },
+    "plus15": {
+     "t": 1796939530.734,
+     "host_used": 6848929792,
+     "pin": null,
+     "files": {
+      "rootfs": 145043456,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 185008128,
+     "private": 300052480,
+     "pmem_private": 115044352,
+     "pss": 331337728,
+     "rss": 362631168,
+     "pmem_rss": 115044352,
+     "memory_current": 336138240,
+     "charge": 304300032,
+     "majflt": 1091
+    },
+    "plus45": {
+     "t": 1796939560.737,
+     "host_used": 6830419968,
+     "pin": null,
+     "files": {
+      "rootfs": 145043456,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 172888064,
+     "private": 287932416,
+     "pmem_private": 115044352,
+     "pss": 314310656,
+     "rss": 340697088,
+     "pmem_rss": 115044352,
+     "memory_current": 324018176,
+     "charge": 292130816,
+     "majflt": 1091
+    },
+    "tail": {
+     "t": 1796939593.741,
+     "host_used": 6831902720,
+     "pin": null,
+     "files": {
+      "rootfs": 145043456,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 172892160,
+     "private": 287936512,
+     "pmem_private": 115044352,
+     "pss": 314443776,
+     "rss": 340959232,
+     "pmem_rss": 115044352,
+     "memory_current": 323969024,
+     "charge": 292081664,
+     "majflt": 1091
+    }
+   }
+  }
+ ]
+}

@@ -1,5 +1,13 @@
 # E20: the read-only rootfs on virtio-pmem with DAX
 
+Version: 0.4, 2026-12-10. Phase 0 ran, and its gate passed (`results/PHASE0.md`).
+
+- **Per-VM figure.** The figure is now the VM's **own** memory: Firecracker's private pages less
+  the pmem mapping's (§5). `smaps` calls a page private when one process maps it, so a lone
+  unpinned DAX VM's rootfs pages read as private although they are shared once a second VM maps
+  them. The gate's result is the same under either figure.
+- **Prediction P5.** Phase 0 contradicts it; `predictions.json` (draft) revises it.
+
 Version: 0.3, 2026-12-10. Clarifications from building the Phase 0 tooling, before any rig run and before
 the seal. Nothing approved is weakened:
 
@@ -197,8 +205,10 @@ The deviations:
   - `fincore` of each image file;
   - PSI for memory, CPU and I/O;
   - CPU busy time.
-- **Phase 0 gate figure.** The VM's **private** memory: Firecracker's `Private_Clean` plus
-  `Private_Dirty` from `smaps_rollup`. It is the memory one more VM adds.
+- **Phase 0 gate figure (v0.4).** The VM's **own** memory: Firecracker's `Private_Clean` plus
+  `Private_Dirty` from `smaps_rollup`, less the same fields of the pmem mapping. It is the memory
+  one more VM adds. `smaps` counts a file page as private when only one process maps it, which a
+  lone unpinned DAX VM does (§3.2 item 5).
   - In `blk` mode, the guest page cache filled after restore is copy-on-write private memory there.
   - With DAX, the same reads map the rootfs file's shared pages instead.
   - The shared pages are a once-per-host cost. They are the rootfs file's resident bytes, which
