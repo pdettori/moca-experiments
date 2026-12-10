@@ -1,4 +1,5 @@
 """Tests for analysis/phase0_readings.py (pytest)."""
+import datetime
 import json
 import os
 import sys
@@ -7,6 +8,11 @@ sys.path.insert(0, os.path.dirname(__file__))
 import phase0_readings as p0  # noqa: E402
 
 MIB = 1 << 20
+
+
+def ts(epoch):
+    d = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc)
+    return d.strftime("%Y-%m-%dT%H:%M:%S.") + "%09d" % (d.microsecond * 1000) + "Z"
 
 
 def tick(t, priv_mib, cur_mib=None, standby=True):
@@ -20,10 +26,9 @@ def tick(t, priv_mib, cur_mib=None, standby=True):
 
 
 def calls_file(tmp, t0=1000.0):
-    rows = [{"header": True, "t0_epoch": t0},
-            {"session": "s1", "call": 0, "class": "py_import", "t_ms": 0, "observed_ms": 2000, "status": "ok"},
-            {"session": "s1", "call": 1, "class": "py_import", "t_ms": 2000, "observed_ms": 1000, "status": "ok"},
-            {"session": "s1", "call": 2, "class": "py_short", "t_ms": 80000, "observed_ms": 50, "status": "ok"}]
+    rows = [{"session": "s1", "call": 0, "class": "py_import", "ts": ts(t0), "observed_ms": 2000, "status": "ok"},
+            {"session": "s1", "call": 1, "class": "py_import", "ts": ts(t0 + 2), "observed_ms": 1000, "status": "ok"},
+            {"session": "s1", "call": 2, "class": "py_short", "ts": ts(t0 + 80), "observed_ms": 50, "status": "ok"}]
     p = os.path.join(tmp, "calls.jsonl")
     with open(p, "w") as f:
         for r in rows:
@@ -59,11 +64,11 @@ def test_missing_reading_is_none(tmp_path):
 
 
 def test_pair_one_copy(tmp_path):
-    rows = [{"header": True, "t0_epoch": 1000.0}]
-    for sess, t in (("a", 0), ("b", 100000)):
-        rows += [{"session": sess, "call": 0, "class": "py_import", "t_ms": t, "observed_ms": 1000, "status": "ok"},
-                 {"session": sess, "call": 1, "class": "py_import", "t_ms": t + 1000, "observed_ms": 1000, "status": "ok"},
-                 {"session": sess, "call": 2, "class": "py_short", "t_ms": t + 80000, "observed_ms": 50, "status": "ok"}]
+    rows = []
+    for sess, t in (("a", 1000.0), ("b", 1100.0)):
+        rows += [{"session": sess, "call": 0, "class": "py_import", "ts": ts(t), "observed_ms": 1000, "status": "ok"},
+                 {"session": sess, "call": 1, "class": "py_import", "ts": ts(t + 1), "observed_ms": 1000, "status": "ok"},
+                 {"session": sess, "call": 2, "class": "py_short", "ts": ts(t + 80), "observed_ms": 50, "status": "ok"}]
     p = tmp_path / "calls.jsonl"
     p.write_text("".join(json.dumps(r) + "\n" for r in rows))
     # Session b's second call ends at 1000 + 102 s; its plus15 tick is at 1117 s.
@@ -102,3 +107,13 @@ def test_summary_table(tmp_path, capsys):
         "readings": {"peak": {"private": 400 * MIB}, "plus15": r, "plus45": None, "tail": {"private": 60 * MIB}}}]}))
     out = p0.summary(str(tmp_path))
     assert "| baked | blk | ship-300 | py_import | yes | 812 | 455 | 400 | 250 | - | 60 | 300 |" in out
+
+
+def test_ts_epoch_nanoseconds():
+    assert p0.ts_epoch("2026-12-10T21:17:53.497817936Z") == pytest_approx(1796937473.497818)
+    assert p0.ts_epoch("2026-12-10T21:17:53Z") == 1796937473.0
+
+
+def pytest_approx(x):
+    import pytest
+    return pytest.approx(x, abs=1e-5)

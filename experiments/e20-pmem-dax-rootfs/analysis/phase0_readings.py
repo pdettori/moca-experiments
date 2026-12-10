@@ -8,7 +8,7 @@
 
 `readings` writes one JSON object to stdout: per session, the class, the first and second calls'
 observed_ms, and the VM's memory at four readings, all relative to the END of the session's second
-call (driver send offset t_ms plus observed_ms, from the header's t0_epoch):
+call (the driver's ts, its send time, plus observed_ms):
 
   peak     the tick with the highest private memory while the session's calls ran
   plus15   the first tick at or after end + 15 s (within 3 s)
@@ -38,18 +38,27 @@ MIB = 1 << 20
 WINDOW_S = 3.0
 
 
+def ts_epoch(ts):
+    """The driver's ts (RFC 3339, UTC, up to nanoseconds, the call's send time) as epoch seconds."""
+    import datetime
+    import re
+    m = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?Z$", ts)
+    if not m:
+        raise ValueError(f"not an RFC 3339 UTC time: {ts!r}")
+    base = datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+    frac = float("0." + m.group(2)) if m.group(2) else 0.0
+    return base.timestamp() + frac
+
+
 def load_calls(path):
-    t0, calls = None, []
+    """calls.jsonl's call rows, each with send_epoch (from ts) and end_epoch (send + observed_ms)."""
+    calls = []
     for line in open(path):
         row = json.loads(line)
-        if row.get("header"):
-            t0 = row["t0_epoch"]
-        elif "session" in row and "call" in row:
+        if "session" in row and "call" in row and "ts" in row:
             calls.append(row)
-    if t0 is None:
-        raise SystemExit(f"{path}: no header row with t0_epoch")
     for c in calls:
-        c["send_epoch"] = t0 + c["t_ms"] / 1000.0
+        c["send_epoch"] = ts_epoch(c["ts"])
         c["end_epoch"] = c["send_epoch"] + c["observed_ms"] / 1000.0
     return calls
 
