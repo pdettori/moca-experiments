@@ -1,11 +1,19 @@
 # E19: pause and reclaim for idle lease VMs
 
-Version: 0.1, 2026-12-10 (draft). Not approved: no rig time, and no measured cycle until
-`predictions.json` is sealed with the experimenter.
+Version: 0.2, 2026-12-10 (draft). Not approved: no measured cycle until `predictions.json` is sealed
+with the experimenter.
+2026-12-10 (v0.2): the experimenter chose the AWS metal rig as the host (§5.1). Stage B is added: the
+same cycle under concurrent load, at E17's N = 128 point (§5.5), because latency under load matters.
+Swap is now gated per VM instead of per slice, so background VMs never swap (§3.2 item 1).
+Version: 0.1, 2026-12-10 (draft).
 
-This version specifies **E19-Q**, the quick experiment (Phase 0 extended to a small N = 1 latency
-check). It needs no moca change. Phases 1 to 3 are outlined in §9 and get their own sections once
-E19-Q has answered whether they are worth running.
+This version specifies **E19-Q**, the quick experiment. It needs no moca change. It has two stages:
+
+- **Stage A:** one VM on a quiet host, covering the prompt's Phase 0 and a small N = 1 latency check.
+- **Stage B:** probe VMs under a concurrent background load, a cut-down Phase 2.
+
+Phases 1 to 3 are outlined in §10. They get their own sections once E19-Q has answered whether they
+are worth running.
 
 ## 1. Question
 
@@ -64,13 +72,17 @@ Checked at moca `upstream/main` `f65d7098` (2026-12-10).
 
    With zram on and these limits in place, `memory.reclaim` can only drop the VM's file pages. The
    zram arm needs `memory.swap.max` raised on every ancestor of the VM's cgroup (two slices on E15's
-   rig). E19-Q raises them only for the duration of the reclaim write (§5.3). A VM never swaps while it runs.
+   rig). E19-Q sets the ancestors to `max` for the whole run. A **swap guard** then sets
+   `memory.swap.max` to 0 on every cgroup under them as it appears: the worker's and every VM's. The
+   cycle script raises one probe VM's limit only for the duration of its reclaim write (§5.3). No
+   VM swaps while it runs, and Stage B's background VMs never swap (§5.5).
 2. **The worker would see a reclaimed VM as free.** The lease charge (`LeaseBytes`, from moca #974)
    is `memory.current` less the clean page cache. Swapped pages leave `memory.current` and appear in
    `memory.swap.current`. zram's own pool is not charged to the VM's cgroup. The worker's per-VM
    budget would therefore count a reclaimed VM at almost nothing while the host still holds its
-   compressed pages. Only host `MemAvailable` sees them. This does not affect E19-Q (one VM), but
-   the Phase 1 patch and Phase 3 admission must handle it.
+   compressed pages. Only host `MemAvailable` sees them. This does not affect E19-Q, which runs a
+   fixed number of sessions well inside the host's memory. The Phase 1 patch and Phase 3 admission
+   must handle it.
 3. **Reclaim also evicts host page cache that the charge already excludes.** A VM's cgroup holds the
    host page cache of the rootfs and workspace image reads that its Firecracker process made.
    `memory.reclaim` drops those clean pages first. `LeaseBytes` already leaves them out, and
@@ -89,13 +101,16 @@ Checked at moca `upstream/main` `f65d7098` (2026-12-10).
    being OOM-killed fast. That is the slow thrash `microvm-vms.slice` was written to prevent. It
    would change the busy phase of every arm, the baseline included. This is the reason swap is
    enabled only during the reclaim write.
-6. **"Do not run on metal" conflicts with "same host profile as E17".** E17 ran on an AWS metal
-   host. E19-Q does not need that profile (§7). Phases 2 and 3 do, and need the experimenter's
-   approval.
+6. **Host.** The prompt forbade metal without approval, and asked for E17's host profile in Phase 2.
+   The experimenter approved the AWS metal rig on 2026-12-10, so both stages run on E17's host
+   (§5.1).
+7. **zswap is built into the rig's kernel.** It is off by default. If it were on, it would compress
+   pages in front of zram. The preflight requires it off.
 
 ## 4. Arms
 
-All arms run the same shipped lease mode at the same moca pin, one lease VM at a time.
+All arms run the same shipped lease mode at the same moca pin. Stage A runs one lease VM at a time;
+Stage B runs a subset of the arms under load (§5.5).
 
 | arm | after the lease has been idle T s | role |
 |---|---|---|
@@ -116,13 +131,30 @@ decision.
 
 ### 5.1 Host
 
-Use a dedicated, non-shared KVM host. The default is a throwaway nested-virtualisation instance
-created with `aws-rig`. Do not use the shared KVM rig, which forbids enabling swap, or a metal host
-without approval.
+The host is the AWS metal rig that ran E15 to E17 (`<RIG_IP>` in scripts, from the environment). The
+experimenter approved it on 2026-12-10. It is a dedicated experiment host, not shared, so swap may
+be enabled there. Every change goes in the rig manifest with its undo line, as for E17.
 
-Nested virtualisation makes host page faults and EPT violations more expensive. It biases E19-Q
-**against** the zram arm's latency. A latency pass on nested hardware is robust. A latency fail
-needs a metal check before it means "stop".
+A read-only check on 2026-12-10 found the following:
+
+| item | value |
+|---|---|
+| kernel | 7.0.0-1017-aws, Ubuntu 24.04.5 |
+| CPU and memory | 96 vCPUs, 377 GiB |
+| swap | none |
+| `vm.swappiness`, `vm.page-cluster` | 60, 3 |
+| zram | module present, not loaded |
+| zswap | built in, off |
+| transparent huge pages | `madvise` |
+| `memory.reclaim` | present |
+| Firecracker | v1.17.0 under `/srv/e15/bin` |
+| moca services | none running, and no VMs |
+| E15 slices | not present: `rig/setup.sh` recreates them |
+
+The newest snapshot there is E17c's, at moca `e5ae5151`. E19 builds its own at the pin (§5.2).
+
+Because the host is metal, E19-Q's latencies are comparable with E17's metal figures. The bias from
+nested virtualisation that v0.1 discussed does not apply.
 
 Preflight, recorded in the run's `params.json`:
 
@@ -130,7 +162,8 @@ Preflight, recorded in the run's `params.json`:
 - `memory.reclaim` present in the VM cgroup;
 - whether `memory.reclaim` takes `swappiness=`;
 - `modinfo zram`, and zram `backing_dev` = `none`, so no zram writeback reaches disk;
-- `vm.swappiness` and `vm.page-cluster`;
+- zswap `enabled` = `N`;
+- `vm.swappiness` and `vm.page-cluster`, and the transparent huge pages mode;
 - Firecracker and jailer versions;
 - moca pin and snapshot id;
 - the guest kernel.
@@ -141,8 +174,8 @@ Reuse E17's instrument as far as it goes:
 
 - the `pycache` workspace (`experiments/e17-lease/workload/build_pycache_workspace.sh`);
 - the `library.json` command classes;
-- the 1024 MiB lease snapshot, built as E17c built its `e17c-<pin>-1024` (lease features and
-  `balloon-fpr-v1`);
+- a 1024 MiB lease snapshot `e19-<pin8>-1024`, built at the pinned moca commit the way E17c built
+  `e17c-<pin>-1024` (lease features and `balloon-fpr-v1`), before zram is turned on;
 - E15's relay, worker and token setup, started the way `experiments/e17-lease/rig/bringup.sh`
   starts the `ship-300` arm (lease idle timeout 300 s, `SH_LEASE_CACHE_DROP_S` at its default).
 
@@ -167,11 +200,11 @@ from another. Steps, run by `rig/e19q-cycle.sh` against one session key per cycl
    - `lease`: nothing.
    - `lease-pause`: `PATCH /vm Paused` on the VM's Firecracker API socket, found through the VM
      cgroup's `cgroup.procs`.
-   - `lease-reclaim-noswap`: pause, then write `memory.current` to `memory.reclaim` with the ancestor
-     slices' `memory.swap.max` still 0.
-   - `lease-zram`: pause, set `memory.swap.max` to `max` on the VM cgroup's ancestor slices, write
-     `memory.current` to `memory.reclaim`, then set them back to 0. Swap entries already written stay in
-     zram; the limit only stops new ones.
+   - `lease-reclaim-noswap`: pause, then write `memory.current` to `memory.reclaim`, with the VM
+     cgroup's `memory.swap.max` left at 0.
+   - `lease-zram`: pause, set the VM cgroup's `memory.swap.max` to `max`, write `memory.current` to
+     `memory.reclaim`, then set it back to 0. Swap entries already written stay in zram; the limit
+     only stops new ones.
 
    An `EAGAIN` from `memory.reclaim` is a partial reclaim. It is recorded with the bytes requested
    and the bytes freed, and is not a failure.
@@ -209,8 +242,74 @@ The feasibility block runs first and is not counted (§8). The measured cycles t
 Each block holds every cell once (controls in 4 of the 10 blocks), in a seeded random order, so a
 run stopped early is still balanced and slow drift spreads over all arms.
 
-The run has 252 lease cycles of about 50 s each, plus 60 short `sbx` calls. That is about 3.5 hours
-of host time, plus about 2 hours of setup.
+Stage A has 252 lease cycles of about 50 s each, plus 60 short `sbx` calls. That is about 3.5 hours
+of host time. Stage B (§5.5) adds about 2 hours. Setup takes about 2 hours, and includes the
+snapshot build.
+
+### 5.5 Stage B: under concurrent load
+
+Stage A measures one VM on a quiet host. Pause and reclaim could cost more under load, in three
+ways:
+
+- many VMs resuming at once contend for swap-in and CPU;
+- reclaim and compression take CPU from busy VMs;
+- reclaim evicts shared host page cache that other VMs read (§3.2 item 3).
+
+Stage B measures these at E17's N = 128 point.
+
+**Load.**
+
+- **Background: 96 sessions** replay E17's `pycache` corpus in shipped lease mode, using the
+  unmodified driver with `--lease-mode` and the corpus seed E17c used at N = 128. Their idle leases
+  are never paused. The swap guard keeps their `memory.swap.max` at 0.
+- **Probes: 32 sessions** in the driver's step mode on the **same worker**, which brings the total
+  to E17's 128. A probe session that never sends `set_mode` runs per-`Exec`, so the `sbx` probes
+  share the worker, the load and the host page cache with the lease probes.
+
+**Cycle.** All 32 probes run the §5.3 cycle in lockstep, with one arm and class per cycle, at
+T = 35 s:
+
+1. Prime all 32 together.
+2. Idle 35 s.
+3. Act on all 32 at once. In `lease-zram`, that is 32 reclaim writes in parallel.
+4. Hold to an idle age of 50 s.
+5. Resume all 32 in the same instant.
+6. Send all 32 first commands together.
+
+Step 5 is the prompt's "many VMs resuming at once" case. The `py_analyze` priming of 32 VMs is a load
+spike, but every arm has it. The `lease` cycles, with no pause or reclaim, are the control for
+everything that is not the pause.
+
+**Command during a reclaim.** In 3 extra `lease-zram` cycles, the script sends F 0.5 s after the
+reclaim writes start. It kills the writers first; `memory.reclaim` is interruptible by a signal.
+Then it resumes the VMs and sends F. This is the prompt's "commands that arrive while a reclaim is
+in progress" case.
+
+**Schedule.**
+
+| cells | arms | classes | cycles |
+|---|---|---|---|
+| main | `sbx`, `lease`, `lease-zram` | `py_short`, `py_import` | 8 each |
+| control | `lease-pause` | same | 4 each |
+| during reclaim | `lease-zram`, F sent 0.5 s into the reclaim | `py_import` | 3 |
+
+Every cycle gives 32 samples, so the main cells give 256 samples per arm and class. That gives a p95
+worth judging, unlike Stage A's 10 reps. The background warms up for E17's warm-up period before the
+first cycle. The cycles run in a seeded random order. There are 59 cycles of about 75 s, so about
+1.25 hours, plus the warm-up.
+
+**Measured in Stage B as well as §6:**
+
+- **Background latency.** Each background call's `observed_ms` over its class's median in the
+  `lease` cycles, for calls that overlap a probe act or resume window. This is compared between
+  `lease-zram` and `lease` cycles, and is the harm the probes do to their neighbours.
+- **Host CPU** during the act and resume windows: the reclaim writers' total system CPU, and
+  `/proc/stat` busy time.
+- **PSI.** `total=` deltas for memory, CPU and I/O, per window.
+- **Contamination.** Any background cgroup with `memory.swap.current` above 0 at any sample flags
+  the cycles it overlaps. Those cycles are reported and left out of the verdict.
+- **Memory.** Net per probe VM, which is the zram growth over the cycle divided over the 32 probes.
+  It counts only if the contamination check is clean.
 
 ## 6. Measurements
 
@@ -272,31 +371,42 @@ Any failure is counted with its cause.
 
 ## 7. Criteria for E19-Q (to confirm before the seal)
 
-These follow the prompt's proposed criteria, scoped to one VM.
+These follow the prompt's proposed criteria. Criteria 1 to 3 are Stage A's, at N = 1. Criteria 2L
+and 4L are Stage B's, under load.
 
 1. **Memory.** At T = 35 s, the median net ratio of `lease-zram` is at most 0.50. T = 0 s and 5 s
    are reported against their own `lease` baselines but not judged: the guest's drop makes them a
    different baseline.
-2. **Latency.** For `py_short` and `py_import`, at each T, the median `F_total` of `lease-zram` is
-   below the `sbx` median. Its p95 is no higher than the `sbx` p95. With 10 reps, p95 is close to
-   the maximum, so one slow cycle fails it. That is stated, not corrected after the fact.
-3. **Correctness.** No failure under §6.4.
+2. **Latency, quiet host.** For `py_short` and `py_import`, at each T, the median `F_total` of
+   `lease-zram` is below the `sbx` median. Its p95 is no higher than the `sbx` p95. With 10 reps,
+   p95 is close to the maximum, so one slow cycle fails it. That is stated, not corrected after the
+   fact.
+3. **Correctness.** No failure under §6.4, in either stage.
 
-**Controls**, which must hold for 1 and 2 to count:
+   **2L. Latency under load.** In Stage B, for `py_short` and `py_import`, the `lease-zram` probes'
+   median `F_total` is below the `sbx` probes' median, and their p95 is no higher than the `sbx` p95.
+   Both are taken over 256 samples.
+
+   **4L. No harm to neighbours.** In Stage B, background calls that overlap an act or resume window
+   of `lease-zram` cycles have a p95 no more than 10% above the same windows in `lease` cycles.
+
+**Controls**, which must hold for the other criteria to count:
 
 - `lease-pause` returns no more than 5 MiB of net RAM.
-- `lease-pause` `F_total` is within 10 ms of `lease` F.
+- `lease-pause` `F_total` is within 10 ms of `lease` F, in Stage A. In Stage B, its median is within
+  10% of `lease`'s.
 - `lease-reclaim-noswap` changes the charge by less than 10%.
+- Stage B's contamination check leaves at least 6 of every 8 main cycles in the verdict.
 
 If a control fails, the instrument is wrong, and E19-Q reports that instead of a verdict. E11
 published conclusions from a defective instrument; these controls are the guard.
 
 **Decision:**
 
-- Criteria 1 to 3 hold: go to Phase 1.
-- 1 holds and 2 fails only at T = 0 s and 5 s: go to Phase 1, limited to long idle.
-- 1 fails, or 2 fails at T = 35 s on `py_import`: stop. A latency fail on nested hardware is
-  re-checked on metal first, if the experimenter approves.
+- 1, 2, 2L, 3 and 4L hold: go to Phase 1.
+- 1 holds, and 2 or 2L fail only for `py_short`, or only at T = 0 s and 5 s: go to Phase 1, limited
+  to long idle and import-bound work.
+- 1 fails, 2L fails for `py_import`, or 4L fails: stop.
 
 ## 8. Feasibility gate (the prompt's Phase 0 gate)
 
@@ -324,6 +434,10 @@ measured cycles do not start in that case.
 | P6 | `py_short` at T = 35 s: `lease-zram` median `F_total` is at or above the `sbx` median (E17c: 55 ms), so criterion 2 fails | thousands of swap-in faults plus a cold host cache cost tens of ms, and `sbx` is only 55 ms |
 | P7 | the guest's monotonic clock advances across a pause; at T = 0 s and 5 s, a cache drop runs during F in most cycles | kvmclock follows the host TSC |
 | P8 | no correctness failure | |
+| P9 | Stage B: `lease-zram` `py_import` median `F_total` is under 1.3× its Stage A value, and below the `sbx` probes' median, so 2L passes for `py_import` | 32 VMs swap in about 1–3 GiB in total, which 96 cores decompress in well under a second |
+| P10 | Stage B: `py_short` fails 2L, as in P6 | same cause, with more contention on the host page cache |
+| P11 | Stage B: 4L passes. Background p95 in `lease-zram` windows is within 5% of `lease` windows | 32 reclaims of under 110 MiB each cost a few core-seconds on a 96-core host |
+| P12 | Stage B: a command during a reclaim adds under 50 ms over a normal `lease-zram` F | killing the writer and resuming is fast; the extra cost is the pages already swapped |
 
 The E17c figures are the bar's order of magnitude only. Criterion 2 is judged against E19-Q's own
 `sbx` cells on the same host.
@@ -337,9 +451,11 @@ The E17c figures are the bar's order of magnitude only. Criterion 2 is judged ag
   - never pause a lease with an `Exec` or a tracked process;
   - per-VM `memory.swap.max` raised only during the reclaim write;
   - the charge counting `memory.swap.current` scaled by zram's compression ratio.
-- **Phase 2 (N = 128).** This uses E17's corpus and host profile, and needs metal approval. It adds
-  commands that arrive during a reclaim, mass resume, and cross-VM eviction of shared rootfs page
-  cache (§3.2 item 3).
+- **Phase 2 (N = 128, the patch).** Stage B measures probe VMs reclaimed by a script under a load
+  that is never reclaimed. Phase 2 runs the patch, so that every idle lease in the corpus is paused
+  and reclaimed on the worker's own schedule. The trace's own gaps then decide which commands meet a
+  paused VM, and the worker's admission sees the reclaimed VMs. It reuses E17's corpus on the same
+  metal host.
 - **Phase 3 (capacity).** Run only with approval after Phase 2. These are ladders at a
   memory-bound squeeze point, where admission counts zram's own memory.
 
@@ -357,18 +473,22 @@ The E17c figures are the bar's order of magnitude only. Criterion 2 is judged ag
 **Deviations:**
 
 1. The driver gains a step mode (§5.3).
-2. One fresh lease per cycle instead of a replayed session corpus. E19-Q measures a controlled idle
-   gap, not a trace's gap distribution.
-3. Swap is on at the host level, and allowed for the VM slice only during a reclaim write.
-4. The default host is nested, not metal (§5.1).
-5. The sampler adds zram and swap fields.
+2. Stage A uses one fresh lease per cycle instead of a replayed session corpus. It measures a
+   controlled idle gap, not a trace's gap distribution. Stage B's background replays the corpus
+   unchanged, and only its probes run in step mode.
+3. Swap is on at the host level and on the slices. A swap guard holds every cgroup's limit at 0,
+   except one probe VM's during its reclaim write.
+4. The sampler adds zram and swap fields.
 
 ## 12. Risks
 
 - Proactive reclaim on a paused VM may stall in the kernel on pages KVM has mapped. The feasibility
   block measures reclaim time, and the cycle script runs the write under a one-hour watchdog. A
   hang is the failure.
-- Some AWS kernels ship zram in an extras package. The preflight check catches this before any
-  setup.
-- One VM per host is not the N = 128 case. E19-Q answers whether the mechanism is worth building,
-  not what it does to density.
+- The swap guard races a new VM. A background VM could swap in the milliseconds between its cgroup
+  appearing and the guard's write. The contamination check (§5.5) catches it.
+- Stage B's probes are reclaimed in lockstep, which is harsher than a real worker would be. A pass is
+  robust to that. A fail at mass resume should be checked with staggered resumes before it means
+  "stop".
+- E19-Q answers whether the mechanism is worth building. It does not answer what the mechanism
+  does to density; that is Phase 3.
