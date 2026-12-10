@@ -1,5 +1,14 @@
 # E20: the read-only rootfs on virtio-pmem with DAX
 
+Version: 0.3, 2026-12-10. Clarifications from building the Phase 0 tooling, before any rig run and before
+the seal. Nothing approved is weakened:
+
+- §3.2 item 10: the worker mounts the workspace as `/dev/vdb` by name.
+- §4.3 deviation 1: the pmem leaves keep the rootfs drive as an unused `/dev/vda`.
+- §5: the Phase 0 gate figure is the VM's private memory, and why.
+- §6: the guest checks run as the snapshot build's verify command.
+- §11: the guest needs page structures for the DAX range.
+
 Version: 0.2, 2026-12-10. **Approved** by the experimenter on 2026-12-10, with `PLAN.md`, the
 §8 bars (X = 25%, p95 within 5%) and the run order of §9 (E20 before E19). No measured run until
 `predictions.json` is sealed with the experimenter.
@@ -103,6 +112,12 @@ Checked at moca `upstream/main` `b17233c8` (2026-12-10), with the experiments re
    record about 106 GiB. E20 does not depend on either.
 9. **A Firecracker fix is pending.** An unreleased fix (#6388) registers pmem memory slots before
    vCPUs and devices are created. Phase 0 checks that snapshot restore with pmem works on v1.17.0.
+10. **The worker finds the workspace by device name.** `launcher_firecracker.go` resumes a VM with
+    `mount -o rw,noatime /dev/vdb /workspace`. With the rootfs moved off virtio-blk, the workspace
+    drive would become `/dev/vda` and that mount would fail. The pmem leaves therefore keep the
+    rootfs file attached as a read-only virtio-blk drive that is not the root device. The guest names
+    it `/dev/vda` and never mounts it, so the workspace stays `/dev/vdb`. This needs no worker change.
+    A shipped design would mount the workspace by label or serial instead.
 
 ## 4. Design
 
@@ -156,9 +171,11 @@ E20 reuses E15 to E17's instrument:
 The deviations:
 
 1. A patched **copy** of `build-snapshot.sh` in `rig/` builds the pmem snapshots, so moca is not
-   changed. The copy's diff against the pinned script is committed. It attaches `PUT /pmem/rootfs`
-   with `path_on_host` `/rootfs`, `root_device` and `read_only`, and drops the rootfs drive. It
-   appends `rootflags=dax` for the DAX snapshots.
+   changed. The copy's diff against the pinned script is committed (`rig/build-snapshot-pmem.patch`).
+   It attaches `PUT /pmem/rootfs` with `path_on_host` `/rootfs`, `root_device` and `read_only`. It
+   keeps the rootfs drive, read-only and not root (§3.2 item 10). It appends `root=/dev/pmem0` to the
+   boot arguments, and `rootflags=dax` for the DAX snapshots. With the variable unset, or set to
+   `blk`, the patched function sends exactly the unpatched calls (`rig/tests/build-pmem.test.sh`).
 2. A pin helper (`rig/pin-file`) maps and mlocks a file, the same calls as `PinMemoryFile`. It runs
    in its own cgroup, so the pages are charged to it.
 3. The sampler adds resident pages per image file (`fincore` on the rootfs, memfile and workspace
@@ -180,6 +197,15 @@ The deviations:
   - `fincore` of each image file;
   - PSI for memory, CPU and I/O;
   - CPU busy time.
+- **Phase 0 gate figure.** The VM's **private** memory: Firecracker's `Private_Clean` plus
+  `Private_Dirty` from `smaps_rollup`. It is the memory one more VM adds.
+  - In `blk` mode, the guest page cache filled after restore is copy-on-write private memory there.
+  - With DAX, the same reads map the rootfs file's shared pages instead.
+  - The shared pages are a once-per-host cost. They are the rootfs file's resident bytes, which
+    Phase 0 reports beside the gate.
+
+  At N = 1, charging that cost to one VM would overstate DAX's cost. Shared PSS splits it with the
+  pin process, so neither is a per-VM figure.
 - **Headline memory.** Host memory per VM is `(MemTotal − MemAvailable − baseline) / N` at a
   reading. The baseline is taken with the worker up and no sessions. The fair-share check is the
   sum of Firecracker PSS plus the pinned file's resident size, divided by N. Both are reported,
@@ -203,14 +229,10 @@ The deviations:
 
 ## 6. Phase 0: feasibility, one VM, no moca change
 
-1. **Kernel.** Boot the E17c kernel by hand from a pmem rootfs, both without and with DAX. In the
-   guest, check the following:
-   - `/dev/pmem0` exists;
-   - `/` is mounted with `dax`;
-   - `/sys/block/pmem0/dax` (or `dax_device`) is present.
-
-   If it fails, report which config is missing and stop. A kernel rebuild needs the experimenter's
-   approval.
+1. **Kernel.** Each snapshot build's verify VM checks its root device: its device number against
+   `/sys/block/{vda,pmem0}/dev`, and DAX in `/`'s mount options. It also checks that `/workspace` is
+   mounted from `/dev/vdb`. A failed check fails the build. If a pmem leaf cannot be built, report
+   which config is missing and stop. A kernel rebuild needs the experimenter's approval.
 2. **Snapshot under the worker.** Build `blk`, `pmem-nodax` and `pmem-dax` snapshots of the `baked`
    fixture with the patched build copy. Restore each under the unmodified worker at N = 1. If the
    worker refuses a pmem snapshot (manifest, features or restore), record the error. Then fall back
@@ -218,8 +240,10 @@ The deviations:
    experimenter.
 3. **One VM per arm.** Run each class twice on a fresh lease. Take the four readings and the guest
    probe.
-4. **Write test.** As root in a `pmem-dax` guest, write one block to `/dev/pmem0`. The VM must keep
-   running, and Firecracker must log the discard. The image's sha256 is unchanged afterwards.
+4. **Write test.** As root in a `pmem-dax` guest, write one block to `/dev/pmem0`. The guest is a
+   scratch snapshot's verify VM. The VM must keep running, and the image's sha256 must still match
+   its manifest afterwards. Firecracker's console log is in the build's stage directory, which the
+   build removes, so the discard warning is not captured.
 5. **Two VMs, one file.** Start two `pmem-dax` leases and run `py_import` in each. `fincore` of the
    rootfs must show one copy, and the second VM's PSS share of the pmem VMA must be about half.
    Repeat with `pmem-dax-pin` and show that neither VM's cgroup is charged for the file.
@@ -280,7 +304,8 @@ The `orig` fixture is read once per arm for context. It is not gated.
   shrinks them, E19's prize shrinks by the same amount. E20's report states this beside E19's
   numbers.
 - Both run on the same rig. E19 turns zram on, and `build-snapshot.sh` refuses to build with swap
-  on. So all E19 and E20 snapshots are built first, then E20 runs with swap off, then E19 runs.
+  on. So E20 builds its snapshots and runs with swap off first. E19 then builds its own snapshot
+  before it turns zram on.
 
 ## 10. Draft predictions (sealed as `predictions.json` only with the experimenter)
 
@@ -306,3 +331,6 @@ The `orig` fixture is read once per arm for context. It is not gated.
   uses the same image bytes, and the per-arm hashes are recorded.
 - If the worker refuses pmem snapshots, Phases 1 and 2 need a worker change behind an environment
   variable, off by default, on a branch. That goes to the experimenter first.
+- The guest kernel needs page structures for the DAX range: about 64 bytes per 4 KiB page, so
+  about 1.6% of the rootfs size. They come from guest RAM, as private memory, and the gate figure
+  includes them.

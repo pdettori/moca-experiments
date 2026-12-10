@@ -58,12 +58,16 @@ Each task comes with tests and passes the repo's pre-commit hooks.
 
 - Extend E15's `sample.sh` behind `E20=1`. The new fields are `fincore` resident bytes for the
   rootfs, memfile and workspace images, host `Mlocked`, and the pin scope's `memory.current`.
-- `rig/vm-reading.sh` takes the readings for one VM, at peak, +15 s, +45 s and the idle tail:
-  - cgroup `memory.stat`;
-  - Firecracker `smaps_rollup`;
-  - the pmem VMA's `smaps` fields;
-  - the guest probe (`Cached`, `MemFree`, `pgmajfault`, the mount options of `/`).
-- Tests use fake `/proc` and cgroup trees, as `rig.test.sh` does.
+- `rig/vm_sampler.py` samples every VM at 1 Hz:
+  - cgroup `memory.current` and `memory.stat`;
+  - Firecracker `smaps_rollup` and the pmem VMA's `smaps` fields;
+  - host `meminfo`, the pin cgroup, and the image files' resident bytes.
+
+  `analysis/phase0_readings.py` derives the peak, +15 s, +45 s and idle-tail readings afterwards
+  from the calls' end times, and the gate from them. The guest-side checks (root device, DAX, mount
+  options) run as the snapshot build's verify command instead of a probe command (SPEC v0.3).
+- Tests use fake `/proc` and cgroup trees (`rig/tests/test_vm_sampler.py`,
+  `analysis/test_phase0_readings.py`).
 
 **Task 5. Phase 0 script.**
 
@@ -94,7 +98,7 @@ off throughout.
    mode, and the filesystem and mount options of `/srv/e15`.
 4. Build every snapshot E20 needs: `blk`, `pmem-nodax` and `pmem-dax` for `baked`, and `blk` and
    `pmem-dax` for `orig`.
-5. Build E19's snapshot now as well, before E19 turns zram on (SPEC §9).
+5. E19's snapshot is left to E19, which builds it before it turns zram on (SPEC §9).
 
 **Task 8. Phase 0, about 3 hours.**
 

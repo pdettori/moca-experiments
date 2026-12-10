@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""E20 Phase 0 readings and gate (SPEC §6, PLAN Tasks 5 and 8).
+
+    python3 -I phase0_readings.py readings --calls RUN/calls.jsonl --samples RUN/e20-samples.jsonl --arm ARM
+    python3 -I phase0_readings.py gate --blk BLK.json --dax PIN.json [--class py_import] [--reading plus15]
+    python3 -I phase0_readings.py pair --calls RUN/calls.jsonl --samples RUN/e20-samples.jsonl
+
+`readings` writes one JSON object to stdout: per session, the class, the first and second calls'
+observed_ms, and the VM's memory at four readings, all relative to the END of the session's second
+call (driver send offset t_ms plus observed_ms, from the header's t0_epoch):
+
+  peak     the tick with the highest private memory while the session's calls ran
+  plus15   the first tick at or after end + 15 s (within 3 s)
+  plus45   the first tick at or after end + 45 s (within 3 s)
+  tail     the last tick at least 1 s before the session's next call was sent
+
+The VM at a tick is the one with the largest memory.current (Phase 0 runs one session at a time; the
+worker's paused standbys hold a few MiB). Per reading: private (Firecracker Private_Clean +
+Private_Dirty, the per-VM cost a further VM adds), pss, rss, pmem_rss (the rootfs VMA), memory_current,
+charge (the worker's LeaseBytes formula from memory.stat), host_used (MemTotal - MemAvailable), pin
+(the pin cgroup's memory.current) and the image files' resident bytes.
+
+`pair` is SPEC §6 step 5: at the last session's plus15 tick, every VM holding more than 32 MiB of private
+memory (the leases; standbys hold a few MiB), with its pmem VMA's Rss and Pss and its cgroup's file_mapped,
+beside the rootfs file's resident bytes and the pin's charge. One host copy shows as rootfs_resident close to
+the largest pmem Rss rather than their sum, and as each VM's pmem Pss below its Rss.
+
+`gate` judges SPEC §6's gate on two `readings` outputs: saving = blk private - dax private at the
+reading, for the class's sessions (median when several). Pass when saving >= 32 MiB and >= 10% of blk.
+"""
+import argparse
+import json
+import statistics
+import sys
+
+MIB = 1 << 20
+WINDOW_S = 3.0
+
+
+def load_calls(path):
+    t0, calls = None, []
+    for line in open(path):
+        row = json.loads(line)
+        if row.get("header"):
+            t0 = row["t0_epoch"]
+        elif "session" in row and "call" in row:
+            calls.append(row)
+    if t0 is None:
+        raise SystemExit(f"{path}: no header row with t0_epoch")
+    for c in calls:
+        c["send_epoch"] = t0 + c["t_ms"] / 1000.0
+        c["end_epoch"] = c["send_epoch"] + c["observed_ms"] / 1000.0
+    return calls
+
+
+def load_samples(path):
+    return [json.loads(l) for l in open(path) if l.strip()]
+
+
+def private(vm):
+    r = vm.get("rollup") or {}
+    return r.get("Private_Clean", 0) + r.get("Private_Dirty", 0)
+
+
+def charge(vm):
+    s = vm.get("stat") or {}
+    cur = vm.get("memory_current") or 0
+    excl = s.get("file", 0) - s.get("file_mapped", 0) - s.get("shmem", 0) - s.get("file_dirty", 0) - s.get("file_writeback", 0)
+    return cur - max(excl, 0)
+
+
+def the_vm(tick):
+    vms = [v for v in tick.get("vms", []) if v.get("memory_current") is not None]
+    return max(vms, key=lambda v: v["memory_current"]) if vms else None
+
+
+def reading(tick):
+    if tick is None:
+        return None
+    vm = the_vm(tick)
+    h = tick.get("host", {})
+    out = {"t": tick["t"], "host_used": h.get("MemTotal", 0) - h.get("MemAvailable", 0), "pin": tick.get("pin"),
+           "files": tick.get("files", {})}
+    if vm:
+        r = vm.get("rollup") or {}
+        out.update({"cg": vm["cg"], "private": private(vm), "pss": r.get("Pss"), "rss": r.get("Rss"),
+                    "pmem_rss": (vm.get("pmem") or {}).get("Rss"), "memory_current": vm["memory_current"],
+                    "charge": charge(vm), "majflt": vm.get("majflt")})
+    return out
+
+
+def first_at(samples, t, window=WINDOW_S):
+    for s in samples:
+        if t <= s["t"] <= t + window:
+            return s
+    return None
+
+
+def last_before(samples, t, after):
+    best = None
+    for s in samples:
+        if after <= s["t"] <= t:
+            best = s
+    return best
+
+
+def readings(calls, samples, arm):
+    by = {}
+    for c in calls:
+        by.setdefault(c["session"], []).append(c)
+    out = []
+    for sess, cs in sorted(by.items()):
+        cs.sort(key=lambda c: c["call"])
+        if len(cs) < 2:
+            continue
+        first, second = cs[0], cs[1]
+        nxt = cs[2] if len(cs) > 2 else None
+        end = second["end_epoch"]
+        during = [s for s in samples if first["send_epoch"] <= s["t"] <= end and the_vm(s)]
+        peak = max(during, key=lambda s: private(the_vm(s)), default=None)
+        tail_t = (nxt["send_epoch"] - 1.0) if nxt else (samples[-1]["t"] if samples else end)
+        out.append({
+            "session": sess, "class": second["class"], "arm": arm,
+            "ok": all(c.get("status") == "ok" for c in cs[:2]),
+            "first_ms": first["observed_ms"], "second_ms": second["observed_ms"],
+            "readings": {
+                "peak": reading(peak),
+                "plus15": reading(first_at(samples, end + 15)),
+                "plus45": reading(first_at(samples, end + 45)),
+                "tail": reading(last_before(samples, tail_t, end + 1)),
+            },
+        })
+    return {"arm": arm, "sessions": out}
+
+
+def gate(blk, dax, cls="py_import", which="plus15"):
+    def vals(doc):
+        v = [s["readings"][which]["private"] for s in doc["sessions"]
+             if s["class"] == cls and s["readings"].get(which) and s["readings"][which].get("private") is not None]
+        if not v:
+            raise SystemExit(f"{doc['arm']}: no {cls} session with a {which} reading")
+        return statistics.median(v)
+    b, d = vals(blk), vals(dax)
+    saving = b - d
+    ok = saving >= 32 * MIB and saving >= 0.10 * b
+    return {"class": cls, "reading": which, "blk_private_mib": round(b / MIB, 1), "dax_private_mib": round(d / MIB, 1),
+            "saving_mib": round(saving / MIB, 1), "saving_share": round(saving / b, 3) if b else None,
+            "rule": "saving >= 32 MiB and >= 10% of blk", "pass": ok}
+
+
+def pair(calls, samples, min_private=32 * MIB):
+    by = {}
+    for c in calls:
+        by.setdefault(c["session"], []).append(c)
+    last = max(by.values(), key=lambda cs: min(c["send_epoch"] for c in cs))
+    last.sort(key=lambda c: c["call"])
+    if len(last) < 2:
+        raise SystemExit("pair: the last session has fewer than two calls")
+    t = first_at(samples, last[1]["end_epoch"] + 15)
+    if t is None:
+        raise SystemExit("pair: no tick at the last session's plus15")
+    vms = []
+    for v in t.get("vms", []):
+        if private(v) < min_private:
+            continue
+        pm = v.get("pmem") or {}
+        vms.append({"cg": v["cg"], "private": private(v), "pmem_rss": pm.get("Rss"), "pmem_pss": pm.get("Pss"),
+                    "file_mapped": (v.get("stat") or {}).get("file_mapped")})
+    rss = [v["pmem_rss"] or 0 for v in vms]
+    res = (t.get("files") or {}).get("rootfs")
+    return {"t": t["t"], "vms": vms, "rootfs_resident": res, "pin": t.get("pin"),
+            "max_pmem_rss": max(rss, default=0), "sum_pmem_rss": sum(rss),
+            "one_copy": bool(len(vms) >= 2 and res is not None and res < sum(rss))}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("readings")
+    r.add_argument("--calls", required=True)
+    r.add_argument("--samples", required=True)
+    r.add_argument("--arm", required=True)
+    g = sub.add_parser("gate")
+    g.add_argument("--blk", required=True)
+    g.add_argument("--dax", required=True)
+    g.add_argument("--class", dest="cls", default="py_import")
+    g.add_argument("--reading", default="plus15")
+    q = sub.add_parser("pair")
+    q.add_argument("--calls", required=True)
+    q.add_argument("--samples", required=True)
+    a = ap.parse_args(argv)
+    if a.cmd == "readings":
+        doc = readings(load_calls(a.calls), load_samples(a.samples), a.arm)
+    elif a.cmd == "pair":
+        doc = pair(load_calls(a.calls), load_samples(a.samples))
+    else:
+        doc = gate(json.load(open(a.blk)), json.load(open(a.dax)), a.cls, a.reading)
+    json.dump(doc, sys.stdout, indent=1)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
