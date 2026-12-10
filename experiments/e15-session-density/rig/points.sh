@@ -17,6 +17,8 @@
 #     E15_P_SCAN_CMD      the scan, run ONCE per recorded call of those classes (driver --scan-cmd)
 #     E15_P_FALLBACK      1: with no pooled runs of its own, the point may use the default point's
 #                         N=1 baseline (rung.sh); 0 for default itself and for mem512
+#     E15_P_FIXTURE       E20 only (E20=1; unset otherwise): the rootfs fixture of the point's E20 snapshot leaves
+#                         (lib.sh worker_snapimg): baked at pycache-baked, orig at every other point
 #     E15_P_PROBE_CAP_MS  the class probe's cap on planned durations (classprobe.sh -> make_probe.py
 #                         --cap-ms); set by the pycache points only, unset otherwise (classprobe.sh:
 #                         30000, make_probe.py's own default)
@@ -68,6 +70,11 @@
 # pycache-l2 runs sbx, ship-300 and ship-300-l2; squeeze-l2 is pycache-l2 under E17b's squeeze (E15_SQUEEZE_MEMMAX_MB,
 # the squeeze ladder rule; e15_is_squeeze) at ship-300 and ship-300-l2 only. ship-300-l2 replays library-l2.json, not
 # the point's library (lib.sh e17d_arm_library): the point's settings, and so its point_sig, name library.json.
+#
+# pycache-baked (E20: E20=1 and fresh-metal only, else return 1; experiments/e20-pmem-dax-rootfs/SPEC.md §4.1): pycache
+# exactly (its corpus, the E17 library, D=256, the 120000 ms probe cap, its arms) on the template whose venv is a
+# symlink to the rootfs's /opt/venv (template-pycache-d256-baked, built by experiments/e20-pmem-dax-rootfs/rig), with
+# the baked rootfs fixture (E15_P_FIXTURE=baked). The template is in the settings, so its point_sig is its own.
 
 E15_MEM512_SCAN_CLASSES=read,shell_read,search,test,interpreter,lint_check
 E15_MEM512_SCAN_CMD='cat /workspace/data.bin >/dev/null'
@@ -86,6 +93,9 @@ e15_point() {
   # Never defaulted: unset here so a pycache call cannot leak it into the next point's (setup.sh
   # calls e15_point for several points in one shell).
   unset E15_P_PROBE_CAP_MS
+  # E20 (E20=1): the rootfs fixture of the point's snapshot leaves; never set, and never left over, with E20 unset.
+  unset E15_P_FIXTURE
+  [ "${E20:-}" != 1 ] || E15_P_FIXTURE=orig
   case "$1" in
   default)
     E15_P_ARMS="sbx resident-inf resident-300 control"
@@ -113,8 +123,9 @@ e15_point() {
     E15_P_SCAN_CMD=$E15_MEM512_SCAN_CMD
     E15_P_FALLBACK=0
     ;;
-  pycache | pycache-low | pycache-d64 | pycache-d768 | squeeze | squeeze-256)
+  pycache | pycache-low | pycache-d64 | pycache-d768 | squeeze | squeeze-256 | pycache-baked)
     [ "$E15_HOST_PROFILE" = fresh-metal ] || return 1
+    [ "$1" != pycache-baked ] || [ "${E20:-}" = 1 ] || return 1
     E15_P_ARMS="sbx resident-300 lease-30 lease-120"
     if e15_is_squeeze "$1"; then
       [ "${E17B:-}" = 1 ] || return 1
@@ -138,6 +149,10 @@ e15_point() {
     esac
     E15_P_DATASET_SEED=1
     E15_P_TEMPLATE_STAMP=template-pycache-d$E15_P_DATASET_MIB
+    if [ "$1" = pycache-baked ]; then
+      E15_P_TEMPLATE_STAMP=template-pycache-d$E15_P_DATASET_MIB-baked
+      E15_P_FIXTURE=baked
+    fi
     E15_P_TEMPLATE=$E15_ROOT/$E15_P_TEMPLATE_STAMP/workspace.img
     E15_P_IMAGE_MB=1536
     E15_P_FALLBACK=0
@@ -164,12 +179,12 @@ e15_point() {
   esac
   # E17b (E17B=1, fresh-metal): the shipped-lease arms run the points sbx runs for criteria 1 and 2 (default, smoke, pycache*).
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17B:-}" = 1 ]; then
-    case "$1" in default | smoke | pycache | pycache-low | pycache-d64 | pycache-d768) E15_P_ARMS+=" ship-30 ship-120 ship-300" ;; esac
+    case "$1" in default | smoke | pycache | pycache-low | pycache-d64 | pycache-d768 | pycache-baked) E15_P_ARMS+=" ship-30 ship-120 ship-300" ;; esac
   fi
   # E17c (E17C=1, fresh-metal): ship-300-nd (ship-300 without the idle page-cache drop) runs the same points; the
   # squeeze points keep ship-300 and sbx. The arm list is not in E15_P_SETTINGS, so point_sig is unchanged.
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17C:-}" = 1 ]; then
-    case "$1" in default | smoke | pycache | pycache-low | pycache-d64 | pycache-d768) E15_P_ARMS+=" ship-300-nd" ;; esac
+    case "$1" in default | smoke | pycache | pycache-low | pycache-d64 | pycache-d768 | pycache-baked) E15_P_ARMS+=" ship-300-nd" ;; esac
   fi
   # E17d (E17D=1, fresh-metal): ship-300-l2 runs E17d's two points only (rung.sh refuses an arm its point does not list).
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17D:-}" = 1 ]; then

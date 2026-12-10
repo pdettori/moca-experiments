@@ -6,12 +6,14 @@
 #          | ship-30 | ship-120 | ship-300   (E17b: E17B=1, fresh-metal; the shipped lease at that idle timeout)
 #          | ship-300-nd   (E17c: E17C=1, fresh-metal; ship-300 with the idle page-cache drop off)
 #          | ship-300-l2   (E17d: E17D=1, fresh-metal; ship-300 at lease+processes, the level-2 restart rule, library-l2.json)
+#          (E20: E20=1, fresh-metal; E17c's arms on the E20_ROOTFS arm's leaf -- blk, pmem-nodax, pmem-dax, pmem-dax-pin)
 #   N      session population (>= 1)
 #   POINT  default | short | long | no-infra | no-chains | smoke | mem512 | lowduty   (points.sh: corpus
 #          /srv/e15/corpora/<its corpus>, library, workspace template, image size)
 #          | pycache | pycache-low | pycache-d64 | pycache-d768   (E17, fresh-metal)
 #          | squeeze | squeeze-256   (E17b: E17B=1, fresh-metal; arms ship-300 and sbx; 1024 and 256 MiB guests)
 #          | pycache-l2 | squeeze-l2   (E17d: E17D=1, fresh-metal; sbx ship-300 ship-300-l2, and ship-300 ship-300-l2)
+#          | pycache-baked   (E20: E20=1, fresh-metal; pycache on the baked fixture's template and leaves)
 #
 # Environment (defaults are SPEC §10.2's):
 #   E15_WARMUP_S 600 (fresh-metal resident arms 1200; lib.sh e15_default_warmup)   E15_WINDOW_S 900   E15_SPREAD_S 60   E15_GRACE_S 300   E15_SEED 1
@@ -26,6 +28,10 @@
 #                      with `systemctl set-property --runtime` before the worker starts; the slice's own values
 #                      (read with `systemctl show` first) are restored at the rung's end and on any error or signal
 #                      (EXIT trap). One manifest line, its UNDO the restore. Recorded in params.json.
+#   E20_ROOTFS         E20 (E20=1) only: the rootfs arm (lib.sh). pmem-dax-pin starts the pin helper on the leaf's
+#                      rootfs before the worker (pin-file.sh start; E20_PIN_SCRIPT overrides the script) and stops it
+#                      at the rung's end and on any exit (rung_host_restore); every other arm refuses a pin left held
+#                      (pin-file.sh status) before any host change. Recorded in params.json (e20_*).
 # The N=1 baseline is the pooled N1/baseline.json that baseline.sh writes (see "the N=1 baseline").
 #
 # Steps:
@@ -58,6 +64,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib.sh"
 # shellcheck source=points.sh
 . "$HERE/points.sh"
+# E20 profile (E20=1, which implies E17C=1 and E17B=1; never with E17D): the same for E20_MOCA_PIN, first.
+[ "${E20:-}" != 1 ] || e20_require_pin
 # E17d profile (E17D=1, which implies E17C=1 and E17B=1): the same for E17D_MOCA_PIN, first.
 [ "${E17D:-}" != 1 ] || e17d_require_pin
 # E17c profile (E17C=1, which implies E17B=1): the same for E17C_MOCA_PIN, before the E17b checks.
@@ -231,6 +239,11 @@ fi
 if [ "$ARM" != control ]; then
   # E17b (E17B-R17): the arm's snapshot leaf must exist before anything is stopped, wiped or restarted.
   e17b_require_snapshot
+  # E20 (E20=1): an unpinned arm must not run beside a pin a previous rung left held (it would charge the rootfs to
+  # the pin's cgroup, not this rung's VMs); checked before any host change. The pinned arm starts its own (step 3).
+  if [ "${E20:-}" = 1 ] && ! e20_pinned && e20_pin_status >/dev/null 2>&1; then
+    die "E20_ROOTFS=$E20_ROOTFS is unpinned but a pin-file.sh pin is still held ($(e20_pin_script) status exits 0): stop it first ($(e20_pin_script) stop)"
+  fi
   unit_active "$E15_UNIT_RELAY" || die "$E15_UNIT_RELAY is not running (run setup.sh)"
 fi
 
@@ -261,10 +274,24 @@ TOKEN_DIR=""
 # Never from the caller's environment: only e15_slice_squeeze in this rung marks the slice squeezed.
 E15_SQUEEZE_ACTIVE=0
 E15_SQUEEZE_RESTORED=0
+# E20 (E20=1, pmem-dax-pin): set only by this rung's pin start (step 3), never from the caller's environment.
+E20_PIN_ACTIVE=0
+E20_PIN_STARTED=0
+E20_PIN_STOP_FAILED=0
 unset E15_SQUEEZE_ORIG_MAX E15_SQUEEZE_ORIG_HIGH E15_SQUEEZE_MAX E15_SQUEEZE_HIGH
 rung_host_restore() {
   local rc=0
   e15_slice_unsqueeze || rc=1
+  # E20 (pmem-dax-pin): the pin this rung started, after the worker is stopped. A failed stop is reported at the end.
+  if [ "$E20_PIN_ACTIVE" = 1 ]; then
+    if e20_pin_stop >>"$DIR/pin-file.log" 2>&1; then
+      log "E20: pin-file.sh pin stopped"
+    else
+      log "WARNING: E20: $(e20_pin_script) stop failed (see $DIR/pin-file.log); the rootfs may still be pinned"
+      E20_PIN_STOP_FAILED=1
+    fi
+    E20_PIN_ACTIVE=0
+  fi
   if [ -n "$TOKEN_DIR" ]; then
     e17b_token_dir_remove "$TOKEN_DIR" || true
     TOKEN_DIR=""
@@ -401,6 +428,15 @@ if [ "$ARM" = control ]; then
   TARGET=127.0.0.1:$E15_PORT_NULL
 else
   [ -z "$SQUEEZE_MB" ] || e15_slice_squeeze "$SQUEEZE_MB" "squeeze rung $RUN_ID"
+  # E20 (E20=1, pmem-dax-pin): pin the leaf's rootfs before the worker starts, so its pages are charged to the pin's
+  # cgroup, not to the first VM that reads them (SPEC §3.2 item 5). Stopped by rung_host_restore on every exit path.
+  if e20_pinned; then
+    E20_PIN_ACTIVE=1
+    e20_pin_start "$E15_SNAPDIR/$(worker_snapimg)/rootfs" >"$DIR/pin-file.log" 2>&1 ||
+      die "E20: $(e20_pin_script) start $E15_SNAPDIR/$(worker_snapimg)/rootfs failed (see $DIR/pin-file.log); the worker was not started"
+    E20_PIN_STARTED=1
+    log "E20: rootfs pinned ($E15_SNAPDIR/$(worker_snapimg)/rootfs)"
+  fi
   start_worker "$ARM" "$DIR" "$E15_P_IMAGE_MB"
   TARGET=127.0.0.1:$E15_PORT_EXEC
   # E17b (E17B=1): every arm runs on the lease-v1 snapshot at the pin (the ship arms need it; sbx must run on the
@@ -623,6 +659,13 @@ if [ "${E17D:-}" = 1 ]; then
   e17d_mode=$(e17d_lease_mode "$ARM")
   ! e17d_snapshot_lease_processes "$E15_SNAPDIR/$(worker_snapimg)/manifest.json" || e17d_lp=1
 fi
+# E20 (E20=1): the rung's rootfs arm, fixture, leaf, and whether this rung held the pin.
+e20_rec=0 e20_fix="" e20_leaf=""
+if [ "${E20:-}" = 1 ]; then
+  e20_rec=1
+  e20_fix=$(e20_fixture)
+  e20_leaf=$(worker_snapimg)
+fi
 E15_LEASE_BANNER=$(grep -m1 'microvm-worker: relay=' "$DIR/worker.log" 2>/dev/null || true) E15_LEASE_CACHE_DROP=$lease_cache_drop \
   python3 - "$DIR" <<PY
 import hashlib, json, os, sys
@@ -730,6 +773,10 @@ p = {
     # recorded above)
     **({"lease_mode": "$e17d_mode", "l2_restart": "$e17d_mode" == "lease+processes",
         "snapshot_lease_processes": "$e17d_lp" == "1"} if "$e17d_rec" == "1" else {}),
+    # E20 (E20=1; experiments/e20-pmem-dax-rootfs/SPEC.md §4.2): the rootfs arm, its fixture and leaf, and whether the
+    # rung ran with the leaf's rootfs pinned (pin-file.sh started by this rung)
+    **({"e20_rootfs": "${E20_ROOTFS:-}", "e20_fixture": "$e20_fix", "e20_leaf": "$e20_leaf",
+        "e20_pinned": "$E20_PIN_STARTED" == "1"} if "$e20_rec" == "1" else {}),
     **({"squeeze_memmax_mb": int("$SQUEEZE_MB"), "committed_mb": int(env.get("SH_MAX_COMMITTED_MB", "0")),
         "squeeze_slice": {"MemoryMax": int("${E15_SQUEEZE_MAX:-0}"), "MemoryHigh": int("${E15_SQUEEZE_HIGH:-0}"),
                           "original_MemoryMax": "${E15_SQUEEZE_ORIG_MAX:-}", "original_MemoryHigh": "${E15_SQUEEZE_ORIG_HIGH:-}",
@@ -742,6 +789,8 @@ json.dump(p, open(os.path.join(d, "params.json"), "w"), indent=2, sort_keys=True
 PY
 [ "$restore_failed" = 0 ] ||
   die "e15.slice was not restored (see the WARNING above; params.json written, no record): rig error"
+[ "$E20_PIN_STOP_FAILED" = 0 ] ||
+  die "E20: the rootfs pin was not stopped (see the WARNING above and $DIR/pin-file.log; params.json written, no record): rig error"
 holds=$(python3 "$E15_SRC/analysis/record.py" "$DIR" --params "$DIR/params.json") ||
   die "record.py failed for $DIR"
 log "rung $ARM N=$N: holds=$holds ($DIR/record.json)"

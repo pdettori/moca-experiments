@@ -56,7 +56,10 @@ main() {
   sudo -n mv "$tmp" "$DST"
   trap - EXIT
   rmdir "$mnt"
-  m_purge "built $DST from $SRC (venv/ -> /opt/venv; $got)" "sudo -n rm -rf $DST_DIR"
+  # The state stamp E17's bringup.sh writes per template (its sha256), which rung.sh records as template_sha256.
+  stamp_set template-pycache-d256-baked "$(sudo -n sha256sum "$DST" | cut -d' ' -f1)"
+  m_purge "built $DST from $SRC (venv/ -> /opt/venv; $got; stamp $(stamp_get template-pycache-d256-baked))" \
+    "sudo -n rm -rf $DST_DIR; rm -f $E15_STATE/template-pycache-d256-baked"
   log "built $DST"
 }
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then main "$@"; fi

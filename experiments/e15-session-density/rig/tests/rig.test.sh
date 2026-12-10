@@ -3078,6 +3078,168 @@ test_e17d_pin_is_a_full_sha
 test_e17d_profile_off_is_unchanged
 test_e17d_profile_on
 
+# --- E20 profile (E20=1: E17C=1 with its own moca pin, checkout, runs root, rootfs arm and snapshot leaves; with E20
+# unset nothing changes). The pre-E20 goldens profile-e17d-on.txt and e17d-on.txt were written from the tree BEFORE E20
+# touched lib.sh and points.sh (e20/spec at 40087d5), as e17c-on.txt was before E17d:
+#   env -u E17B -u E17C -u E20 E17D=1 E15_HOST_PROFILE=fresh-metal E15_ROOT=$R E15_TEST_ROOT=$R bash -c
+#     '. .../lib.sh; . .../points.sh; . .../golden/dump.sh; e15_golden_profile' >.../golden/profile-e17d-on.txt
+#   (e17d-on.txt: e15_golden_e17c "$R/env" "$R/meminfo", then e15_golden_point pycache-l2 and squeeze-l2, each
+#   after a line "== point <p>"; $R/meminfo says MemTotal: 400000000 kB)
+RE20="$(cd "$RIG/../../e20-pmem-dax-rootfs/rig" 2>/dev/null && pwd || echo "$RIG/../../e20-pmem-dax-rootfs/rig")"
+e20_pin_file="$RE20/e20-pins.sh"
+t20() { # t20 E20-value|unset EXPR [VAR=val ...]: evaluate EXPR after sourcing lib.sh and points.sh at a scratch root
+  local ev=$1 expr=$2 un=(-u E17B -u E17C -u E17D -u E20_ROOTFS -u E20_PIN_SCRIPT) ea=()
+  shift 2
+  if [ "$ev" = unset ]; then un+=(-u E20); else ea+=(E20="$ev"); fi
+  env "${un[@]}" ${ea[@]+"${ea[@]}"} "$@" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash -c 'source "$1"; source "$2"; source "$3"; eval "$4"' \
+    _ "$RIG/lib.sh" "$RIG/points.sh" "$GOLD/dump.sh" "$expr" 2>&1
+}
+E20_FIXPIN=4444444444444444444444444444444444444444
+printf 'E20_MOCA_PIN=%s\n' "$E20_FIXPIN" >"$TMP/e20-test-pins.sh"
+test_e20_pin_is_a_full_sha() {
+  local want_pin
+  want_pin=$(grep -E '^E20_MOCA_PIN=' "$e20_pin_file" | cut -d= -f2)
+  check "e20: pins file sets E20_MOCA_PIN to 40 hex digits, not the placeholder" \
+    "$(printf '%s' "$want_pin" | grep -cE '^[0-9a-f]{40}$')/$(printf '%s' "$want_pin" | grep -c '^0*$')" "1/0"
+  check "e20: the pin is moca upstream/main of 2026-12-10 (b17233c8c7f8)" "${want_pin:0:12}" "b17233c8c7f8"
+  check "e20: pins file is not sourced (E20_MOCA_PIN undefined) with E20 unset (E17C unset / E17C=1 / E17D=1)" \
+    "$(t20 unset 'echo "${E20_MOCA_PIN:-none}"')/$(t20 unset 'echo "${E20_MOCA_PIN:-none}"' E17C=1)/$(t20 unset 'echo "${E20_MOCA_PIN:-none}"' E17D=1)" "none/none/none"
+  check "e20: the committed pin is accepted by e20_require_pin" "$(t20 1 'e20_require_pin && echo ok')" "ok"
+  printf 'E20_MOCA_PIN=0000000000000000000000000000000000000000\n' >"$TMP/e20-placeholder.sh"
+  check "e20: the placeholder sha is refused, naming e20-pins.sh" \
+    "$(t20 1 '(e20_require_pin)' E15_TEST_PINS="$TMP/e20-placeholder.sh" | grep -c 'E20_MOCA_PIN.*placeholder.*e20-pins.sh')/$(t20 1 '(e20_require_pin) >/dev/null 2>&1; echo $?' E15_TEST_PINS="$TMP/e20-placeholder.sh")" "1/1"
+  printf 'E20_MOCA_PIN=abc123\n' >"$TMP/e20-bad1.sh"
+  printf 'E20_MOCA_PIN=ZZZ%s\n' "${E20_FIXPIN:3}" >"$TMP/e20-bad2.sh"
+  check "e20: a short or non-hex pin is refused, naming e20-pins.sh" \
+    "$(t20 1 '(e20_require_pin) >/dev/null 2>&1; echo $?' E15_TEST_PINS="$TMP/e20-bad1.sh")/$(t20 1 '(e20_require_pin) >/dev/null 2>&1; echo $?' E15_TEST_PINS="$TMP/e20-bad2.sh")/$(t20 1 '(e20_require_pin)' E15_TEST_PINS="$TMP/e20-bad1.sh" | grep -c 'not a full 40-hex sha (e20-pins.sh)')" "1/1/1"
+  check "e20: setup.sh and rung.sh call e20_require_pin when E20=1, before the E17d check" \
+    "$(grep -A2 '^\[ "\${E20:-}" != 1 \] || e20_require_pin$' "$RIG/setup.sh" | grep -c 'e17d_require_pin$')/$(grep -A2 '^\[ "\${E20:-}" != 1 \] || e20_require_pin$' "$RIG/rung.sh" | grep -c 'e17d_require_pin$')" "1/1"
+  check "e20: a rung with E20=1 and the placeholder pin refuses to start (exit 1, names the pin file)" \
+    "$(env -u E17B -u E17C -u E17D E20=1 E15_TEST_PINS="$TMP/e20-placeholder.sh" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash "$RIG/rung.sh" sbx 1 default >"$TMP/e20-rung.out" 2>&1; echo $?)/$(grep -c 'E20_MOCA_PIN.*placeholder.*e20-pins.sh' "$TMP/e20-rung.out")" "1/1"
+  check "e20: the pin-file-not-found error names both candidate paths" \
+    "$(grep -c "but no e20-pins.sh at.*e20-pmem-dax-rootfs/rig/e20-pins.sh.*e20/rig/e20-pins.sh" "$RIG/lib.sh")" "1"
+  check "e20: pins.sh, e17b-pins.sh, e17c-pins.sh and e17d-pins.sh are not touched by the profile (no E20 in them)" \
+    "$(grep -c 'E20' "$RIG/pins.sh" "$RE17B/e17b-pins.sh" "$RE17B/e17c-pins.sh" "$RE17B/e17d-pins.sh" | cut -d: -f2 | tr '\n' ' ')" "0 0 0 0 "
+}
+test_e20_profile_off_is_unchanged() {
+  check "e20 off: with E20 unset no E20 variable is defined (E17C unset / E17C=1 / E17D=1), even with E20_ROOTFS in the environment" \
+    "$(t20 unset 'compgen -v E20 | wc -l | tr -d " "')/$(t20 unset 'compgen -v E20 | wc -l | tr -d " "' E17C=1)/$(t20 unset 'compgen -v E20 | grep -vx E20_ROOTFS | wc -l | tr -d " "' E17D=1 E20_ROOTFS=bogus)" "0/0/0"
+  check "e20 off: E20=0 or empty is E20 unset" \
+    "$(t20 0 'echo $E15_MOCA_PIN $E15_MOCA $E15_RUNS' E17C=1)/$(t20 '' 'echo $E15_MOCA_PIN $E15_MOCA $E15_RUNS' E17C=1)" "$(t20 unset 'echo $E15_MOCA_PIN $E15_MOCA $E15_RUNS' E17C=1)/$(t20 unset 'echo $E15_MOCA_PIN $E15_MOCA $E15_RUNS' E17C=1)"
+  t20 unset 'e15_golden_profile' E17D=1 E15_HOST_PROFILE=fresh-metal >"$TMP/gold.out"
+  check "e20 off: with E20 unset and E17D=1 every E15_/E17B/E17C/E17D variable lib.sh defines equals the pre-E20 golden" \
+    "$(gsame "$GOLD/profile-e17d-on.txt")" "same"
+  rm -f "$TROOT/env"
+  t20 unset 'e15_golden_e17c "$E15_ROOT/env" "'"$TMP/e17d-meminfo"'"; for p in pycache-l2 squeeze-l2; do echo "== point $p"; e15_golden_point $p; done' E17D=1 E15_HOST_PROFILE=fresh-metal >"$TMP/gold.out"
+  check "e20 off: with E20 unset and E17D=1 every E17c/E17d point and arm equals the pre-E20 golden" \
+    "$(gsame "$GOLD/e17d-on.txt")" "same"
+  check "e20 off: with E20 unset (E17C=1, fresh-metal) pycache-baked is not a point, and e15_point leaves no E15_P_FIXTURE" \
+    "$(t20 unset 'e15_point pycache-baked; echo $?; e15_point pycache; echo "${E15_P_FIXTURE-unset}"' E17C=1 E15_HOST_PROFILE=fresh-metal | tr '\n' ' ')" "1 unset "
+  check "e20 off: with E20 unset and E17C=1 sourcing lib.sh exports no new variable" \
+    "$(env -u E17D -u E17B -u E20 E17C=1 E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash -c 'b=$(env | cut -d= -f1 | sort); source "$1"; comm -13 <(echo "$b") <(env | cut -d= -f1 | sort) | tr "\n" " "' _ "$RIG/lib.sh" 2>&1)" "E17B "
+}
+test_e20_profile_on() {
+  local p="E15_TEST_PINS=$TMP/e20-test-pins.sh" pin8=${E20_FIXPIN:0:8} r pt got want
+  check "e20 on: E15_MOCA_PIN follows E20_MOCA_PIN (the committed pin, and a fixture pin)" \
+    "$(t20 1 'echo $E15_MOCA_PIN')/$(t20 1 'echo $E15_MOCA_PIN' "$p")" "$(grep -E '^E20_MOCA_PIN=' "$e20_pin_file" | cut -d= -f2)/$E20_FIXPIN"
+  check "e20 on: E15_MOCA is \$E15_ROOT/moca-e20" "$(t20 1 'echo $E15_MOCA' "$p")" "$TROOT/moca-e20"
+  check "e20 on: the runs root is \$E15_ROOT/runs-e20/<E20_ROOTFS> (blk by default), never \$E15_ROOT/runs" \
+    "$(t20 1 'echo $E15_RUNS' "$p")/$(t20 1 'echo $E15_RUNS' "$p" E20_ROOTFS=pmem-dax-pin)" "$TROOT/runs-e20/blk/$TROOT/runs-e20/pmem-dax-pin"
+  check "e20 on: E20=1 implies E17C=1 and E17B=1, exported to child processes; E17D stays unset" \
+    "$(t20 1 'echo $E17C $E17B; bash -c "echo \$E17C \$E17B \${E17D:-none}"' "$p" | tr '\n' ' ')" "1 1 1 1 none "
+  check "e20 on: E20=1 with E17D=1 is refused at source time (exit 3, names both)" \
+    "$(t20 1 'echo reached' "$p" E17D=1 | grep -c 'E20=1 and E17D=1 are exclusive')/$(env -u E17B -u E17C E20=1 E17D=1 "$p" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash -c 'source "$1"; echo reached' _ "$RIG/lib.sh" >/dev/null 2>&1; echo $?)" "1/3"
+  check "e20 on: a bad E20_ROOTFS is refused at source time (exit 3, lists the arms)" \
+    "$(t20 1 'echo reached' "$p" E20_ROOTFS=pmem | grep -c 'E20_ROOTFS=pmem is not an E20 rootfs arm (blk, pmem-nodax, pmem-dax, pmem-dax-pin)')/$(env -u E17B -u E17C -u E17D E20=1 E20_ROOTFS=dax "$p" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash -c 'source "$1"; echo reached' _ "$RIG/lib.sh" >/dev/null 2>&1; echo $?)" "1/3"
+  check "e20 on: the E17c semantics hold (ship-300-nd on fresh-metal, a ship arm is a lease arm, E17a arms refused)" \
+    "$(t20 1 'case " ${E15_ARMS[*]} " in *" ship-300-nd "*) echo arms ;; *) echo noarms ;; esac; e17b_lease_arm ship-300 && echo lease; e15_e17a_arm_refused lease-300 2>/dev/null && echo refused' "$p" E15_HOST_PROFILE=fresh-metal | tr '\n' ' ')" "arms lease refused "
+  got="" want=""
+  for pt in pycache pycache-baked; do
+    for r in blk pmem-nodax pmem-dax pmem-dax-pin; do
+      got+="$(t20 1 "e15_point $pt; worker_snapimg" "$p" E20_ROOTFS=$r E15_HOST_PROFILE=fresh-metal) "
+    done
+  done
+  want="e20-$pin8-orig-blk e20-$pin8-orig-pmem e20-$pin8-orig-dax e20-$pin8-orig-dax e20-$pin8-baked-blk e20-$pin8-baked-pmem e20-$pin8-baked-dax e20-$pin8-baked-dax "
+  check "e20 on: the snapshot leaf is e20-<pin8>-<fixture>-<dev> for each point x E20_ROOTFS" "$got" "$want"
+  check "e20 on: a point other than pycache-baked (default) is the orig fixture" "$(t20 1 'e15_point default; worker_snapimg' "$p")" "e20-$pin8-orig-blk"
+  check "e20 on: a 256 MiB guest is refused (E20's leaves are 1024 MiB)" \
+    "$(t20 1 '(worker_snapimg) >/dev/null 2>&1; echo $?' "$p" E17B_GUEST_RAM_MB=256)/$(t20 1 '(worker_snapimg)' "$p" E17B_GUEST_RAM_MB=256 | grep -c 'E20=1 runs 1024 MiB guests only')" "1/1"
+  check "e20 on: the stock build stamp key carries the E20 pin" \
+    "$(t20 1 'stamp_set() { :; }; mkdir -p "$E15_STATE"; echo "$E15_MOCA_PIN" >"$E15_STATE/go-stock-e17b"; e17b_require_build && echo built' "$p")" "built"
+  rm -rf "${TROOT:?}/state"
+  check "e20 on: the missing-snapshot message names snapshot-e20.sh and the leaf" \
+    "$(t20 1 'e15_point pycache-baked; (e17b_require_snapshot)' "$p" E20_ROOTFS=pmem-dax E15_HOST_PROFILE=fresh-metal | grep -c "no E20 snapshot .*/e20-$pin8-baked-dax (manifest.json): build it with E20=1 experiments/e20-pmem-dax-rootfs/rig/snapshot-e20.sh --fixture baked --dev dax")" "1"
+  mkdir -p "$TROOT/snapshots/e20-$pin8-orig-blk"
+  echo '{}' >"$TROOT/snapshots/e20-$pin8-orig-blk/manifest.json"
+  check "e20 on: an existing leaf passes e17b_require_snapshot" "$(t20 1 'e15_point pycache; e17b_require_snapshot && echo ok' "$p" E15_HOST_PROFILE=fresh-metal)" "ok"
+  rm -rf "${TROOT:?}/snapshots"
+  # pycache-baked: pycache's workload on the baked template, its own point_sig; fresh-metal only.
+  check "e20 on: pycache-baked is pycache on template-pycache-d256-baked (corpus, library, D, image, cap, arms; fixture baked)" \
+    "$(t20 1 'e15_point pycache; a="$E15_P_CORPUS $E15_P_LIBRARY $E15_P_DATASET_MIB $E15_P_IMAGE_MB $E15_P_PROBE_CAP_MS $E15_P_ARMS"; e15_point pycache-baked; b="$E15_P_CORPUS $E15_P_LIBRARY $E15_P_DATASET_MIB $E15_P_IMAGE_MB $E15_P_PROBE_CAP_MS $E15_P_ARMS"; [ "$a" = "$b" ] && echo same; echo "${E15_P_TEMPLATE#$E15_ROOT/} $E15_P_TEMPLATE_STAMP $E15_P_FIXTURE"' "$p" E15_HOST_PROFILE=fresh-metal | tr '\n' ' ')" \
+    "same template-pycache-d256-baked/workspace.img template-pycache-d256-baked baked "
+  check "e20 on: pycache-baked's point_sig differs from pycache's, and pycache's is unchanged by E20 (= E17c's)" \
+    "$(t20 1 '[ "$(e15_point_sig pycache-baked)" != "$(e15_point_sig pycache)" ] && echo differs; e15_point_sig pycache' "$p" E15_HOST_PROFILE=fresh-metal | tr '\n' ' ')" \
+    "differs $(t20 unset 'e15_point_sig pycache' E17C=1 E15_HOST_PROFILE=fresh-metal) "
+  check "e20 on: pycache-baked is refused on aws-prelim; pycache's fixture is orig" \
+    "$(t20 1 'e15_point pycache-baked; echo $?; e15_point pycache; echo $E15_P_FIXTURE' "$p" E15_HOST_PROFILE=aws-prelim | tr '\n' ' ')/$(t20 1 'e15_point pycache; echo $E15_P_FIXTURE' "$p" E15_HOST_PROFILE=fresh-metal)" "1 orig /orig"
+  check "e20 on: e20_pinned only for pmem-dax-pin" \
+    "$(for r in blk pmem-nodax pmem-dax pmem-dax-pin; do t20 1 'e20_pinned && echo y || echo n' "$p" E20_ROOTFS=$r; done | tr -d '\n')" "nnny"
+  check "e20 on: the pin script defaults to \$E15_ROOT/src/e20/rig/pin-file.sh; E20_PIN_SCRIPT overrides it" \
+    "$(t20 1 'e20_pin_script' "$p")/$(t20 1 'e20_pin_script' "$p" E20_PIN_SCRIPT=/x/pin.sh)" "$TROOT/src/e20/rig/pin-file.sh//x/pin.sh"
+  # The pin helpers run the script as root: sudo -n bash SCRIPT start FILE | stop | status, status's exit propagated.
+  printf '#!/usr/bin/env bash\necho "pin $*" >>"%s"\n[ "$1" != status ] || exit "${E20_FAKE_STATUS:-1}"\n' "$TMP/e20-pin.log" >"$TMP/e20-pin.sh"
+  : >"$TMP/e20-pin.log"
+  check "e20 on: e20_pin_start/stop/status call the script through sudo -n bash, status exits as the script does" \
+    "$(t20 1 'sudo() { [ "$1" = -n ] && shift; "$@"; }; e20_pin_start /s/rootfs; e20_pin_stop; e20_pin_status; echo "s=$?"; E20_FAKE_STATUS=0 e20_pin_status; echo "s=$?"' "$p" E20_PIN_SCRIPT="$TMP/e20-pin.sh" | tr '\n' ' ')/$(tr '\n' ';' <"$TMP/e20-pin.log")" \
+    "s=1 s=0 /pin start /s/rootfs;pin stop;pin status;pin status;"
+}
+# rung.sh under E20=1: the pin hooks' order and the params fields (structural), and the held-pin refusal, run.
+test_e20_rung() {
+  local pin8=${E20_FIXPIN:0:8} hdr=() rr="$TMP/e20-rr" out
+  check "e20 rung: the held-pin check follows e17b_require_snapshot and precedes the relay check (before any host change)" \
+    "$(awk '/^  e17b_require_snapshot$/{a=NR} /e20_pin_status >\/dev\/null 2>&1; then$/{b=NR} /^  unit_active "\$E15_UNIT_RELAY" \|\| die/{c=NR} END{print (a&&b&&c&&a<b&&b<c)?"order":"bad"}' "$RIG/rung.sh")" "order"
+  check "e20 rung: the pin starts after the squeeze and before start_worker, only for the pinned arm" \
+    "$(awk '/e15_slice_squeeze "\$SQUEEZE_MB"/{a=NR} /^  if e20_pinned; then$/{b=NR} /e20_pin_start "\$E15_SNAPDIR\/\$\(worker_snapimg\)\/rootfs"/{c=NR} /^  start_worker "\$ARM" "\$DIR" "\$E15_P_IMAGE_MB"$/{d=NR} END{print (a&&b&&c&&d&&a<b&&b<c&&c<d)?"order":"bad"}' "$RIG/rung.sh")" "order"
+  check "e20 rung: the pin is stopped in rung_host_restore (every exit path: the EXIT trap and the rung's end), once" \
+    "$(sed -n '/^rung_host_restore() {/,/^}/p' "$RIG/rung.sh" | grep -c 'e20_pin_stop')/$(grep -c 'e20_pin_stop' "$RIG/rung.sh")/$(sed -n '/^cleanup() {/,/^}/p' "$RIG/rung.sh" | grep -c 'rung_host_restore')" "1/1/1"
+  check "e20 rung: the pin state is never taken from the caller's environment" \
+    "$(grep -c '^E20_PIN_ACTIVE=0$' "$RIG/rung.sh")/$(grep -c '^E20_PIN_STARTED=0$' "$RIG/rung.sh")/$(grep -c '^E20_PIN_STOP_FAILED=0$' "$RIG/rung.sh")" "1/1/1"
+  check "e20 rung: a failed pin stop is a rig error after params.json" \
+    "$(grep -c 'die "E20: the rootfs pin was not stopped' "$RIG/rung.sh")" "1"
+  check "e20 rung: params.json gains e20_rootfs, e20_fixture, e20_leaf and e20_pinned under E20=1 only" \
+    "$(grep -c '"e20_rootfs": "${E20_ROOTFS:-}", "e20_fixture": "$e20_fix", "e20_leaf": "$e20_leaf",' "$RIG/rung.sh")/$(grep -c '"e20_pinned": "$E20_PIN_STARTED" == "1"} if "$e20_rec" == "1" else {}),' "$RIG/rung.sh")/$(grep -B1 -A4 '^e20_rec=0 e20_fix="" e20_leaf=""$' "$RIG/rung.sh" | grep -c 'if \[ "\${E20:-}" = 1 \]; then')" "1/1/1"
+  # A real rung up to the held-pin check: the point's corpus, library, driver, template, leaf and build stamp exist.
+  mkdir -p "$TROOT/corpora/default" "$TROOT/src/e15/commands" "$TROOT/bin" "$TROOT/template" "$TROOT/state" "$TROOT/snapshots/e20-$pin8-orig-blk"
+  : >"$TROOT/corpora/default/corpus.jsonl"
+  echo '{}' >"$TROOT/src/e15/commands/library.json"
+  printf '#!/bin/sh\n' >"$TROOT/bin/e15-driver-e17b"
+  chmod +x "$TROOT/bin/e15-driver-e17b"
+  : >"$TROOT/template/workspace.img"
+  echo '{}' >"$TROOT/snapshots/e20-$pin8-orig-blk/manifest.json"
+  printf '%s\n' "$E20_FIXPIN" >"$TROOT/state/go-stock-e17b"
+  hdr=(env -u E17B -u E17C -u E17D -u E20_ROOTFS E20=1 E15_TEST_PINS="$TMP/e20-test-pins.sh" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT"
+    E15_MANIFEST="$TMP/m.md" E20_PIN_SCRIPT="$TMP/e20-pin.sh")
+  : >"$TMP/e20-pin.log"
+  out=$(E20_FAKE_STATUS=0 PATH="$SPATH" "${hdr[@]}" bash "$RIG/rung.sh" sbx 1 default 2>&1; echo "rc=$?")
+  check "e20 rung: an unpinned arm refuses a held pin (exit 1, names the script) before any host change (no runs dir)" \
+    "$(printf '%s' "$out" | grep -c "E20_ROOTFS=blk is unpinned but a pin-file.sh pin is still held")/$(printf '%s' "$out" | grep -c '^rc=1$')/$([ -e "$TROOT/runs-e20" ] && echo dir || echo nodir)" "1/1/nodir"
+  # With no pin held the rung goes on, writing under runs-e20/blk (sudo runs the fake pin script, and only it).
+  mkdir -p "$rr"
+  cp "$STUB"/* "$rr/"
+  printf '#!/usr/bin/env bash\necho "sudo $*" >>"%s"\n[ "$1" = -n ] && shift\nif [ "$1" = bash ] && [ "$2" = "%s" ]; then shift; exec bash "$@"; fi\nexit 0\n' "$CALLS" "$TMP/e20-pin.sh" >"$rr/sudo"
+  chmod +x "$rr/sudo"
+  local e15runs_before
+  e15runs_before=$(find "$TROOT/runs" -print 2>/dev/null | LC_ALL=C sort | cksum)
+  out=$(E20_FAKE_STATUS=1 PATH="$rr:$PATH" "${hdr[@]}" bash "$RIG/rung.sh" sbx 1 default 2>&1; echo "rc=$?")
+  check "e20 rung: with no pin held an unpinned rung passes the check and writes its rung dir under runs-e20/blk, not runs/" \
+    "$(printf '%s' "$out" | grep -c 'pin is still held')/$([ -d "$TROOT/runs-e20/blk/default/sbx/N1" ] && echo dir || echo nodir)/$([ "$(find "$TROOT/runs" -print 2>/dev/null | LC_ALL=C sort | cksum)" = "$e15runs_before" ] && echo runs-untouched || echo runs-changed)/$(grep -c '^pin status$' "$TMP/e20-pin.log")" "0/dir/runs-untouched/1"
+  rm -rf "${TROOT:?}/corpora" "${TROOT:?}/src" "${TROOT:?}/bin" "${TROOT:?}/template" "${TROOT:?}/state" "${TROOT:?}/snapshots" "${TROOT:?}/runs-e20" "$rr"
+}
+test_e20_pin_is_a_full_sha
+test_e20_profile_off_is_unchanged
+test_e20_profile_on
+test_e20_rung
+
 test_e17b_setup_never_deletes_the_sealed_snapshot() {
   local snip="$TMP/e17b-snapstep.sh"
   # The snapshot step's opening (ruling E17B-R32): under E17B=1 it is SKIPPED with a log line, never a build; the

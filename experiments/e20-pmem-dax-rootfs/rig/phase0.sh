@@ -80,7 +80,8 @@ run_cell() { # FIXTURE ROOTFS MODE CLASS [SESSIONS]
     bash "$E15_RIG/rung.sh" "$mode" "$n" "$(point_of "$fx")" >"$out/rung.log" 2>&1 || rc=$?
   touch "$out/.stop"
   wait "$spid" || true
-  run=$E15_RUNS/$(point_of "$fx")/$mode/N$n-$tag
+  # lib.sh's E20 runs root is per rootfs arm: $E15_ROOT/runs-e20/<E20_ROOTFS>.
+  run=$E15_ROOT/runs-e20/$rootfs/$(point_of "$fx")/$mode/N$n-$tag
   [ "$rc" = 0 ] || die "rung.sh failed (rc $rc) for $fx/$rootfs/$mode/$cls; see $out/rung.log"
   [ -f "$run/calls.jsonl" ] || die "no $run/calls.jsonl after the rung"
   cp "$run/calls.jsonl" "$run/params.json" "$out/"
