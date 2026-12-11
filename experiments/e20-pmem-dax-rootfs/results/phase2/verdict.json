@@ -1,16 +1,16 @@
 {
  "crosscheck": {
   "rung3": 1.023637088709071,
-  "rung4": 0.9911482796257329,
+  "rung4": 1.0261043992718102,
   "ok": true
  },
  "criterion1": {
-  "saving": 0.19391753918063093,
+  "saving": 0.2088066022443581,
   "ok": false,
   "note": null
  },
  "criterion1b": {
-  "saving": 0.19935809490103795,
+  "saving": 0.21846083839928954,
   "ok": true,
   "note": null
  },
@@ -134,12 +134,12 @@
  "numbers": {
   "gain_py_import_sbx": 0.15688531948989548,
   "gain_py_grep_sbx": 0.3834726981477353,
-  "plus45_rung4": 275.7050332828444,
-  "plus45_rung5": 407.80295528893583,
+  "plus45_rung4": 269.1269082828444,
+  "plus45_rung5": 401.22483028893583,
   "post_idle_first_rung4": 606.368,
   "post_idle_first_rung5": 589.263,
   "skew_rung6": 0,
   "host_per_vm_rung6": 348.24518692223734,
-  "host_per_vm_rung4": 356.13464493245624
+  "host_per_vm_rung4": 349.55651993245624
  }
 }

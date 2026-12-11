@@ -12,7 +12,8 @@ Definitions (D3, fixed before any Phase 2 run):
                 call's send (worker.log, 1 s resolution)
   readings      for each ok in-window call of a lease rung whose session's next call is sent later than end + 15 s
                 (+45 s): the first sample in [end + 15, end + 21] s ([end + 45, end + 51]) that holds the session VM
-  host memory   per reading: the VM's own memory + (the rootfs file's resident bytes + the pin's charge) / N
+  host memory   per reading: the VM's own memory + max(the rootfs file's resident bytes, the pin's charge) / N
+                (deviation D5: D3 summed the two, which counts the pinned file twice)
   per VM        pooled over the rung's readings: their mean (and median)
   cross-check   over the window's ticks: mean of (MemTotal - MemAvailable - base) / N, against the mean of
                 (sum of every VM's own memory + rootfs resident + pin) / N; base is the last sample before the first
@@ -115,8 +116,12 @@ def tick_with(samples, lo, hi, vm_id):
 
 
 def shared(tick):
+    """The host's once-per-host rootfs cost at a tick (deviation D5): the rootfs file's resident bytes, or with a pin
+    the pin's charge when larger. The pin faults the file in from its own cgroup, so its charge IS those resident
+    pages (plus its page tables); adding the two would count the file twice."""
     f = tick.get("files") or {}
-    return (f.get("rootfs") or 0) + (tick.get("pin") or 0)
+    res, pin = f.get("rootfs") or 0, tick.get("pin") or 0
+    return max(res, pin)
 
 
 def host_used(tick):

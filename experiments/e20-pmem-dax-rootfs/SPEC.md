@@ -1,6 +1,6 @@
 # E20: the read-only rootfs on virtio-pmem with DAX
 
-2026-12-11: **E20 is run and reported** (`RESULTS.md`). Criterion 1 fails (19.4% against 25%), 1b holds (19.9%),
+2026-12-11: **E20 is run and reported** (`RESULTS.md`). Criterion 1 fails (20.9% against 25%, after the D5 correction), 1b holds (21.9%),
 criterion 2 fails on one class (`py_shmem` p95 +5.3%), criterion 3 holds; 5 of 10 predictions hold. The sealed
 decision: DAX is not needed as a memory measure.
 Version: 0.5, 2026-12-10. **`predictions.json` sealed** by the experimenter on 2026-12-10, before any Phase 1 or
@@ -302,6 +302,8 @@ They are marked (v0.5).
    `pmem-dax-pin` is at least 25% below `blk`.
    - **Host memory per VM** is the mean of the VMs' own memory at the reading, plus the rootfs
      file's resident bytes and the pin's charge, divided by N (v0.5).
+     Deviation D5 (2026-12-11, after the run) counts the shared cost as the larger of the two: the pin's
+     charge is the same file pages, so the sum counted the pinned file twice.
    - **Cross-check (v0.5).** At N = 128, the host's measured memory change divided by N must agree
      with that figure within 10%. If it does not, the instrument is suspect, and the report says so
      instead of giving a verdict.

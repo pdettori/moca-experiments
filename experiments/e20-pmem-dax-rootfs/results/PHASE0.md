@@ -181,4 +181,4 @@ Each arm has 37 to 40 restores. The pinned arm's p95 is 4.4% above blk's.
 "The saving outlasts the idle drop" stands, but the reason given was too broad. The guest's 30 s drop returned
 almost nothing on blk for **rootfs** reads (`py_import` 177 to 181 MiB). It does return **workspace** data:
 `py_analyze` fell from 645 to 376 MiB here, and from 630 to 320 MiB in Phase 1. At N = 128, turning the drop off
-cost 48% more memory at +45 s, even with DAX (`RESULTS.md`, prediction 7). The original text above is kept.
+cost 49% more memory at +45 s, even with DAX (`RESULTS.md`, prediction 7, after its D5 correction). The original text above is kept.

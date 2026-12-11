@@ -143,8 +143,8 @@
  },
  "crosscheck": {
   "host_measured_per_vm_mib": 40.285141071099886,
-  "vms_plus_shared_per_vm_mib": 38.72998222630685,
-  "ratio": 1.0401538744765215,
+  "vms_plus_shared_per_vm_mib": 32.15185722630685,
+  "ratio": 1.2529646666301544,
   "ticks": 191
  },
  "host_total_mib": 5156.498057100785,

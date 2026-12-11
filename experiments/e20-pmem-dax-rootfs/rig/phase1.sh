@@ -92,7 +92,8 @@ run_cell() { # FIXTURE ROOTFS MODE CLASS
   [ -f "$run/calls.jsonl" ] || die "no $run/calls.jsonl after the rung"
   cp "$run/calls.jsonl" "$run/params.json" "$run/worker.log" "$out/"
   local wl=()
-  [ "$mode" = sbx ] || wl=(--worker-log "$out/worker.log")
+  # Each session's own VM(s): lease sessions by the worker's lease start lines, per-Exec sessions by its exec lines.
+  if [ "$mode" = sbx ]; then wl=(--exec-log "$out/worker.log"); else wl=(--worker-log "$out/worker.log"); fi
   python3 -I "$E20_DIR/analysis/phase0_readings.py" readings --calls "$out/calls.jsonl" \
     --samples "$out/samples.jsonl" --arm "$fx/$rootfs/$mode" "${wl[@]}" >"$out/readings.json.tmp"
   mv "$out/readings.json.tmp" "$out/readings.json"

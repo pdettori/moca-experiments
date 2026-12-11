@@ -136,6 +136,13 @@
       "beforeRun": false,
       "what": "One Phase 1 cell (baked/pmem-dax-pin/sbx/py_test) had one failed session: its call 0 at 06:10:11Z ended 'worker disconnected' and call 1 'connection refused' at the relay. The cell is rerun after Phase 2 with the host's apt timers stopped; the original cell is kept as superseded and both are reported. The verdict counts the rerun; the failure is listed with its cause in RESULTS.md.",
       "why": "The host's apt-daily-upgrade.service ran unattended-upgrades from 06:09:29 to 06:11:32Z, re-executed systemd and stopped e15-relay.service at 06:10:24 (journal, /var/log/apt/history.log). The failure is the host's, not the rootfs arm's; apt-daily.timer and apt-daily-upgrade.timer were stopped for the rest of the runs (rig manifest)."
+    },
+    {
+      "id": "D5",
+      "recordedAt": "2026-12-11",
+      "beforeRun": false,
+      "what": "Correction to D3 and SPEC v0.5 §8's host memory per VM: the shared rootfs cost is max(rootfs resident bytes, the pin's charge), not their sum (analysis/phase2.py shared()). Criterion 1 becomes 20.9% (was 19.4%), 1b 21.9% (was 19.9%), rung 4's cross-check 1.026 (was 0.991). No criterion, control or prediction verdict changes.",
+      "why": "The pin (rig/pin-file) drops the file's cache and faults every page in from its own cgroup, so its charge is the file's resident pages plus its page tables; summing the two counted the pinned file twice (Phase 0: pin 889,872,384 B, resident 882,900,992 B). Found in review of PR #44."
     }
   ],
   "decisions_before_the_seal": [

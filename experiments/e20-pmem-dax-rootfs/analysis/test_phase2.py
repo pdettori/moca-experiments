@@ -63,3 +63,11 @@ def test_lease_starts_and_restores(tmp_path):
                  '2026-12-11T05:00:01Z vmpool: restore phases id=vm-4 prep_us=1 total_us=55000\n')
     assert phase2.lease_starts(str(p)) == {"k1": [(datetime.datetime(2026, 12, 11, 5, 0, tzinfo=datetime.timezone.utc).timestamp(), "vm-3")]}
     assert phase2.restores_ms(str(p)) == [55.0]
+
+
+def test_shared_counts_a_pinned_file_once():
+    # Phase 0's pinned record: the pin's charge is the resident file plus its page tables.
+    t = {"files": {"rootfs": 882900992}, "pin": 889872384}
+    assert phase2.shared(t) == 889872384
+    assert phase2.shared({"files": {"rootfs": 100 * MIB}, "pin": None}) == 100 * MIB
+    assert phase2.shared({"files": {}, "pin": None}) == 0
