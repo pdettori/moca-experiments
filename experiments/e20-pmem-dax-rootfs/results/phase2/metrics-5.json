@@ -1,0 +1,180 @@
+{
+ "n": 128,
+ "calls_in_window": 893,
+ "ok_in_window": 893,
+ "latency": {
+  "py_analyze": {
+   "first": {
+    "n": 2,
+    "median": 18734.076999999997,
+    "p95": 19082.194
+   },
+   "second": {
+    "n": 188,
+    "median": 16609.1385,
+    "p95": 19006.287
+   },
+   "all": {
+    "n": 190,
+    "median": 16625.783,
+    "p95": 19082.194
+   },
+   "post_idle_first": {
+    "n": 76,
+    "median": 16474.345999999998,
+    "p95": 18738.555
+   }
+  },
+  "py_grep": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 91,
+    "median": 177.635,
+    "p95": 297.309
+   },
+   "all": {
+    "n": 91,
+    "median": 177.635,
+    "p95": 297.309
+   },
+   "post_idle_first": {
+    "n": 32,
+    "median": 177.361,
+    "p95": 273.8
+   }
+  },
+  "py_import": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 91,
+    "median": 554.414,
+    "p95": 802.058
+   },
+   "all": {
+    "n": 91,
+    "median": 554.414,
+    "p95": 802.058
+   },
+   "post_idle_first": {
+    "n": 29,
+    "median": 589.263,
+    "p95": 807.552
+   }
+  },
+  "py_shmem": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 110,
+    "median": 15.011,
+    "p95": 21.227
+   },
+   "all": {
+    "n": 110,
+    "median": 15.011,
+    "p95": 21.227
+   },
+   "post_idle_first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   }
+  },
+  "py_short": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 326,
+    "median": 14.217500000000001,
+    "p95": 103.863
+   },
+   "all": {
+    "n": 326,
+    "median": 14.217500000000001,
+    "p95": 103.863
+   },
+   "post_idle_first": {
+    "n": 143,
+    "median": 14.809,
+    "p95": 118.025
+   }
+  },
+  "py_test": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 85,
+    "median": 65923.731,
+    "p95": 68137.322
+   },
+   "all": {
+    "n": 85,
+    "median": 65923.731,
+    "p95": 68137.322
+   },
+   "post_idle_first": {
+    "n": 29,
+    "median": 65439.897,
+    "p95": 67506.328
+   }
+  }
+ },
+ "restore_ms": {
+  "n": 350,
+  "median": 56.339,
+  "p95": 91.307
+ },
+ "crosscheck": {
+  "host_measured_per_vm_mib": 248.94417584004827,
+  "vms_plus_shared_per_vm_mib": 250.92349131319534,
+  "ratio": 0.992111876561304,
+  "ticks": 191
+ },
+ "host_total_mib": 31864.85450752618,
+ "readings": {
+  "plus15": {
+   "n": 441,
+   "host_per_vm_mib": {
+    "mean": 404.0510323799116,
+    "median": 524.1139221191406
+   },
+   "own_mib": {
+    "mean": 390.84726651077096
+   },
+   "skew_max_mib": 7.26953125,
+   "skew_over_100mib": 0
+  },
+  "plus45": {
+   "n": 293,
+   "host_per_vm_mib": {
+    "mean": 407.80295528893583,
+    "median": 526.3951721191406
+   },
+   "own_mib": {
+    "mean": 394.5991894197952
+   },
+   "skew_max_mib": 7.19140625,
+   "skew_over_100mib": 0
+  }
+ },
+ "arm": "ship-300-nd",
+ "e20_rootfs": "pmem-dax-pin",
+ "e20_pinned": true
+}

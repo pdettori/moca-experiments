@@ -1,0 +1,145 @@
+{
+ "crosscheck": {
+  "rung3": 1.023637088709071,
+  "rung4": 0.9911482796257329,
+  "ok": true
+ },
+ "criterion1": {
+  "saving": 0.19391753918063093,
+  "ok": false,
+  "note": null
+ },
+ "criterion1b": {
+  "saving": 0.19935809490103795,
+  "ok": true,
+  "note": null
+ },
+ "criterion2": {
+  "n1_ok": true,
+  "n128_ok": false,
+  "n128_worst": [
+   "lease",
+   "py_shmem",
+   "second",
+   1.0527068744823431
+  ],
+  "restore_sbx_ok": true,
+  "restore_lease_ok": true,
+  "ok": false,
+  "n1_fails": [],
+  "n128_fails": [
+   [
+    "lease",
+    "py_shmem",
+    "second",
+    1.0527068744823431
+   ]
+  ]
+ },
+ "criterion3": {
+  "failures": 0,
+  "ok": true
+ },
+ "control_nodax": {
+  "ok": false,
+  "misses": [
+   {
+    "mode": "sbx",
+    "class": "py_grep",
+    "reading": "peak",
+    "ratio": 0.6361331024245424,
+    "ok": false
+   },
+   {
+    "mode": "sbx",
+    "class": "py_import",
+    "reading": "peak",
+    "ratio": 1.5255948089401585,
+    "ok": false
+   },
+   {
+    "mode": "sbx",
+    "class": "py_short",
+    "reading": "peak",
+    "ratio": 0.6109704641350211,
+    "ok": false
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "reading": "peak",
+    "ratio": 0.6908638103583452,
+    "ok": false
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "reading": "plus45",
+    "ratio": 0.8423460311185158,
+    "ok": false
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "reading": "tail",
+    "ratio": 0.8423460311185158,
+    "ok": false
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_short",
+    "reading": "peak",
+    "ratio": 0.06835443037974684,
+    "ok": false
+   }
+  ]
+ },
+ "control_pin": {
+  "rung4_mib": 24497.347083606022,
+  "rung6_mib": 23974.13309882199,
+  "ok": true
+ },
+ "predictions": {
+  "1": {
+   "held": false
+  },
+  "2": {
+   "held": true
+  },
+  "3": {
+   "held": false
+  },
+  "4": {
+   "held": true
+  },
+  "5": {
+   "held": true
+  },
+  "6": {
+   "held": true
+  },
+  "7": {
+   "held": false
+  },
+  "8": {
+   "held": false
+  },
+  "9": {
+   "held": true
+  },
+  "10": {
+   "held": false
+  }
+ },
+ "numbers": {
+  "gain_py_import_sbx": 0.15688531948989548,
+  "gain_py_grep_sbx": 0.3834726981477353,
+  "plus45_rung4": 275.7050332828444,
+  "plus45_rung5": 407.80295528893583,
+  "post_idle_first_rung4": 606.368,
+  "post_idle_first_rung5": 589.263,
+  "skew_rung6": 0,
+  "host_per_vm_rung6": 348.24518692223734,
+  "host_per_vm_rung4": 356.13464493245624
+ }
+}

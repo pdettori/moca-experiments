@@ -1,0 +1,973 @@
+{
+ "arm": "orig/blk/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-0",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-2",
+   "first_send": 1796991035.4387288,
+   "ok": true,
+   "first_ms": 2348.792,
+   "second_ms": 456.626,
+   "readings": {
+    "peak": {
+     "t": 1796991037.331,
+     "host_used": 7156994048,
+     "pin": null,
+     "files": {
+      "rootfs": 17096704,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 182751232,
+     "private": 182751232,
+     "pmem_private": 0,
+     "pss": 203409408,
+     "rss": 224075776,
+     "pmem_rss": 0,
+     "memory_current": 285298688,
+     "charge": 191770624,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1796991053.332,
+     "host_used": 7112581120,
+     "pin": null,
+     "files": {
+      "rootfs": 17309696,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 215007232,
+     "private": 215007232,
+     "pmem_private": 0,
+     "pss": 239241216,
+     "rss": 263483392,
+     "pmem_rss": 0,
+     "memory_current": 336805888,
+     "charge": 224473088,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1796991083.335,
+     "host_used": 7033221120,
+     "pin": null,
+     "files": {
+      "rootfs": 17309696,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 209035264,
+     "private": 209035264,
+     "pmem_private": 0,
+     "pss": 231069696,
+     "rss": 253112320,
+     "pmem_rss": 0,
+     "memory_current": 330940416,
+     "charge": 212508672,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1796991096.337,
+     "host_used": 7013380096,
+     "pin": null,
+     "files": {
+      "rootfs": 17309696,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 209035264,
+     "private": 209035264,
+     "pmem_private": 0,
+     "pss": 231069696,
+     "rss": 253112320,
+     "pmem_rss": 0,
+     "memory_current": 330940416,
+     "charge": 212508672,
+     "majflt": 43
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-1",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-3",
+   "first_send": 1796991097.866529,
+   "ok": true,
+   "first_ms": 2086.857,
+   "second_ms": 454.385,
+   "readings": {
+    "peak": {
+     "t": 1796991100.344,
+     "host_used": 7231741952,
+     "pin": null,
+     "files": {
+      "rootfs": 21331968,
+      "memfile": 1073741824
+     },
+     "cg": "pool-1",
+     "own": 214593536,
+     "private": 214593536,
+     "pmem_private": 0,
+     "pss": 229258240,
+     "rss": 255877120,
+     "pmem_rss": 0,
+     "memory_current": 318480384,
+     "charge": 223453184,
+     "majflt": 44
+    },
+    "plus15": {
+     "t": 1796991116.343,
+     "host_used": 7213879296,
+     "pin": null,
+     "files": {
+      "rootfs": 21331968,
+      "memfile": 1073741824
+     },
+     "cg": "pool-1",
+     "own": 215199744,
+     "private": 215199744,
+     "pmem_private": 0,
+     "pss": 232206336,
+     "rss": 263544832,
+     "pmem_rss": 0,
+     "memory_current": 319266816,
+     "charge": 224239616,
+     "majflt": 44
+    },
+    "plus45": {
+     "t": 1796991146.346,
+     "host_used": 7205564416,
+     "pin": null,
+     "files": {
+      "rootfs": 21331968,
+      "memfile": 1073741824
+     },
+     "cg": "pool-1",
+     "own": 204972032,
+     "private": 204972032,
+     "pmem_private": 0,
+     "pss": 219739136,
+     "rss": 248918016,
+     "pmem_rss": 0,
+     "memory_current": 308854784,
+     "charge": 207728640,
+     "majflt": 44
+    },
+    "tail": {
+     "t": 1796991158.347,
+     "host_used": 7185641472,
+     "pin": null,
+     "files": {
+      "rootfs": 21331968,
+      "memfile": 1073741824
+     },
+     "cg": "pool-1",
+     "own": 204972032,
+     "private": 204972032,
+     "pmem_private": 0,
+     "pss": 219744256,
+     "rss": 248918016,
+     "pmem_rss": 0,
+     "memory_current": 308854784,
+     "charge": 207728640,
+     "majflt": 44
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-10",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-12",
+   "first_send": 1796991656.7605774,
+   "ok": true,
+   "first_ms": 2092.388,
+   "second_ms": 447.684,
+   "readings": {
+    "peak": {
+     "t": 1796991658.425,
+     "host_used": 8015994880,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-10",
+     "own": 182353920,
+     "private": 182353920,
+     "pmem_private": 0,
+     "pss": 190123008,
+     "rss": 223703040,
+     "pmem_rss": 0,
+     "memory_current": 267214848,
+     "charge": 191135744,
+     "majflt": 46
+    },
+    "plus15": {
+     "t": 1796991674.419,
+     "host_used": 8042967040,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-10",
+     "own": 215179264,
+     "private": 215179264,
+     "pmem_private": 0,
+     "pss": 223870976,
+     "rss": 263577600,
+     "pmem_rss": 0,
+     "memory_current": 319074304,
+     "charge": 224129024,
+     "majflt": 46
+    },
+    "plus45": {
+     "t": 1796991704.422,
+     "host_used": 8030072832,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-10",
+     "own": 202899456,
+     "private": 202899456,
+     "pmem_private": 0,
+     "pss": 209308672,
+     "rss": 246898688,
+     "pmem_rss": 0,
+     "memory_current": 306900992,
+     "charge": 205856768,
+     "majflt": 46
+    },
+    "tail": {
+     "t": 1796991717.422,
+     "host_used": 7821103104,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-10",
+     "own": 202899456,
+     "private": 202899456,
+     "pmem_private": 0,
+     "pss": 210364416,
+     "rss": 246898688,
+     "pmem_rss": 0,
+     "memory_current": 306900992,
+     "charge": 205856768,
+     "majflt": 46
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-2",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-4",
+   "first_send": 1796991159.9759078,
+   "ok": true,
+   "first_ms": 2079.876,
+   "second_ms": 453.331,
+   "readings": {
+    "peak": {
+     "t": 1796991162.356,
+     "host_used": 7406833664,
+     "pin": null,
+     "files": {
+      "rootfs": 21331968,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 214298624,
+     "private": 214298624,
+     "pmem_private": 0,
+     "pss": 225899520,
+     "rss": 255602688,
+     "pmem_rss": 0,
+     "memory_current": 318332928,
+     "charge": 223002624,
+     "majflt": 44
+    },
+    "plus15": {
+     "t": 1796991178.354,
+     "host_used": 7406043136,
+     "pin": null,
+     "files": {
+      "rootfs": 21331968,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 215314432,
+     "private": 215314432,
+     "pmem_private": 0,
+     "pss": 228663296,
+     "rss": 263680000,
+     "pmem_rss": 0,
+     "memory_current": 319381504,
+     "charge": 224051200,
+     "majflt": 44
+    },
+    "plus45": {
+     "t": 1796991208.357,
+     "host_used": 7392927744,
+     "pin": null,
+     "files": {
+      "rootfs": 21331968,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 194658304,
+     "private": 194658304,
+     "pmem_private": 0,
+     "pss": 205749248,
+     "rss": 238628864,
+     "pmem_rss": 0,
+     "memory_current": 298573824,
+     "charge": 197144576,
+     "majflt": 44
+    },
+    "tail": {
+     "t": 1796991220.358,
+     "host_used": 7382843392,
+     "pin": null,
+     "files": {
+      "rootfs": 21331968,
+      "memfile": 1073741824
+     },
+     "cg": "pool-2",
+     "own": 194658304,
+     "private": 194658304,
+     "pmem_private": 0,
+     "pss": 205754368,
+     "rss": 238628864,
+     "pmem_rss": 0,
+     "memory_current": 298573824,
+     "charge": 197144576,
+     "majflt": 44
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-3",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-5",
+   "first_send": 1796991222.0798361,
+   "ok": true,
+   "first_ms": 2078.181,
+   "second_ms": 453.852,
+   "readings": {
+    "peak": {
+     "t": 1796991224.368,
+     "host_used": 7599120384,
+     "pin": null,
+     "files": {
+      "rootfs": 21639168,
+      "memfile": 1073741824
+     },
+     "cg": "pool-3",
+     "own": 214208512,
+     "private": 214208512,
+     "pmem_private": 0,
+     "pss": 223964160,
+     "rss": 255496192,
+     "pmem_rss": 0,
+     "memory_current": 318746624,
+     "charge": 223117312,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1796991240.364,
+     "host_used": 7598710784,
+     "pin": null,
+     "files": {
+      "rootfs": 21639168,
+      "memfile": 1073741824
+     },
+     "cg": "pool-3",
+     "own": 215228416,
+     "private": 215228416,
+     "pmem_private": 0,
+     "pss": 226371584,
+     "rss": 263565312,
+     "pmem_rss": 0,
+     "memory_current": 319795200,
+     "charge": 224165888,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1796991270.368,
+     "host_used": 7599960064,
+     "pin": null,
+     "files": {
+      "rootfs": 21639168,
+      "memfile": 1073741824
+     },
+     "cg": "pool-3",
+     "own": 204992512,
+     "private": 204992512,
+     "pmem_private": 0,
+     "pss": 213864448,
+     "rss": 248930304,
+     "pmem_rss": 0,
+     "memory_current": 309198848,
+     "charge": 207470592,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1796991282.369,
+     "host_used": 7595057152,
+     "pin": null,
+     "files": {
+      "rootfs": 21639168,
+      "memfile": 1073741824
+     },
+     "cg": "pool-3",
+     "own": 204992512,
+     "private": 204992512,
+     "pmem_private": 0,
+     "pss": 213869568,
+     "rss": 248930304,
+     "pmem_rss": 0,
+     "memory_current": 309198848,
+     "charge": 207470592,
+     "majflt": 43
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-4",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-6",
+   "first_send": 1796991284.1806748,
+   "ok": true,
+   "first_ms": 2063.087,
+   "second_ms": 452.779,
+   "readings": {
+    "peak": {
+     "t": 1796991286.38,
+     "host_used": 7802241024,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-4",
+     "own": 214114304,
+     "private": 214114304,
+     "pmem_private": 0,
+     "pss": 222718976,
+     "rss": 255483904,
+     "pmem_rss": 0,
+     "memory_current": 317911040,
+     "charge": 222932992,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1796991302.375,
+     "host_used": 7797886976,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-4",
+     "own": 215171072,
+     "private": 215171072,
+     "pmem_private": 0,
+     "pss": 224914432,
+     "rss": 263491584,
+     "pmem_rss": 0,
+     "memory_current": 318959616,
+     "charge": 223920128,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1796991332.378,
+     "host_used": 7806877696,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-4",
+     "own": 202895360,
+     "private": 202895360,
+     "pmem_private": 0,
+     "pss": 210360320,
+     "rss": 246816768,
+     "pmem_rss": 0,
+     "memory_current": 306528256,
+     "charge": 205389824,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1796991344.38,
+     "host_used": 7795884032,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-4",
+     "own": 202895360,
+     "private": 202895360,
+     "pmem_private": 0,
+     "pss": 210360320,
+     "rss": 246816768,
+     "pmem_rss": 0,
+     "memory_current": 306528256,
+     "charge": 205389824,
+     "majflt": 43
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-5",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-7",
+   "first_send": 1796991346.263073,
+   "ok": true,
+   "first_ms": 2079.41,
+   "second_ms": 457.356,
+   "readings": {
+    "peak": {
+     "t": 1796991348.39,
+     "host_used": 8018522112,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-5",
+     "own": 214163456,
+     "private": 214163456,
+     "pmem_private": 0,
+     "pss": 221872128,
+     "rss": 255483904,
+     "pmem_rss": 0,
+     "memory_current": 317874176,
+     "charge": 223047680,
+     "majflt": 46
+    },
+    "plus15": {
+     "t": 1796991364.385,
+     "host_used": 8003874816,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-5",
+     "own": 215195648,
+     "private": 215195648,
+     "pmem_private": 0,
+     "pss": 223889408,
+     "rss": 263573504,
+     "pmem_rss": 0,
+     "memory_current": 318922752,
+     "charge": 224096256,
+     "majflt": 46
+    },
+    "plus45": {
+     "t": 1796991394.388,
+     "host_used": 8007311360,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-5",
+     "own": 205389824,
+     "private": 205389824,
+     "pmem_private": 0,
+     "pss": 211799040,
+     "rss": 249368576,
+     "pmem_rss": 0,
+     "memory_current": 309088256,
+     "charge": 208162816,
+     "majflt": 46
+    },
+    "tail": {
+     "t": 1796991406.386,
+     "host_used": 7793487872,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-5",
+     "own": 205389824,
+     "private": 205389824,
+     "pmem_private": 0,
+     "pss": 212837376,
+     "rss": 249368576,
+     "pmem_rss": 0,
+     "memory_current": 309084160,
+     "charge": 208158720,
+     "majflt": 46
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-6",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-8",
+   "first_send": 1796991408.3646278,
+   "ok": true,
+   "first_ms": 2083.97,
+   "second_ms": 453.702,
+   "readings": {
+    "peak": {
+     "t": 1796991410.398,
+     "host_used": 8009945088,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-6",
+     "own": 213786624,
+     "private": 213786624,
+     "pmem_private": 0,
+     "pss": 221500416,
+     "rss": 255074304,
+     "pmem_rss": 0,
+     "memory_current": 316944384,
+     "charge": 222580736,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1796991426.392,
+     "host_used": 8004345856,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-6",
+     "own": 215367680,
+     "private": 215367680,
+     "pmem_private": 0,
+     "pss": 224046080,
+     "rss": 263778304,
+     "pmem_rss": 0,
+     "memory_current": 319422464,
+     "charge": 224575488,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1796991456.395,
+     "host_used": 7978889216,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-6",
+     "own": 186351616,
+     "private": 186351616,
+     "pmem_private": 0,
+     "pss": 192752640,
+     "rss": 230379520,
+     "pmem_rss": 0,
+     "memory_current": 290000896,
+     "charge": 189054976,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1796991469.393,
+     "host_used": 7773847552,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-6",
+     "own": 186351616,
+     "private": 186351616,
+     "pmem_private": 0,
+     "pss": 193808384,
+     "rss": 230379520,
+     "pmem_rss": 0,
+     "memory_current": 290000896,
+     "charge": 189054976,
+     "majflt": 43
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-7",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-9",
+   "first_send": 1796991470.4698305,
+   "ok": true,
+   "first_ms": 2083.053,
+   "second_ms": 454.349,
+   "readings": {
+    "peak": {
+     "t": 1796991472.405,
+     "host_used": 7988195328,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-7",
+     "own": 208732160,
+     "private": 208732160,
+     "pmem_private": 0,
+     "pss": 216451072,
+     "rss": 250015744,
+     "pmem_rss": 0,
+     "memory_current": 309026816,
+     "charge": 217796608,
+     "majflt": 44
+    },
+    "plus15": {
+     "t": 1796991488.4,
+     "host_used": 7987662848,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-7",
+     "own": 215085056,
+     "private": 215085056,
+     "pmem_private": 0,
+     "pss": 223758336,
+     "rss": 263487488,
+     "pmem_rss": 0,
+     "memory_current": 319692800,
+     "charge": 224534528,
+     "majflt": 44
+    },
+    "plus45": {
+     "t": 1796991518.402,
+     "host_used": 8012181504,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-7",
+     "own": 211210240,
+     "private": 211210240,
+     "pmem_private": 0,
+     "pss": 217601024,
+     "rss": 255213568,
+     "pmem_rss": 0,
+     "memory_current": 315170816,
+     "charge": 213913600,
+     "majflt": 44
+    },
+    "tail": {
+     "t": 1796991531.4,
+     "host_used": 7803793408,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-7",
+     "own": 211210240,
+     "private": 211210240,
+     "pmem_private": 0,
+     "pss": 218659840,
+     "rss": 255213568,
+     "pmem_rss": 0,
+     "memory_current": 315039744,
+     "charge": 213782528,
+     "majflt": 44
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-8",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-10",
+   "first_send": 1796991532.5724857,
+   "ok": true,
+   "first_ms": 2071.327,
+   "second_ms": 449.961,
+   "readings": {
+    "peak": {
+     "t": 1796991534.412,
+     "host_used": 7999787008,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-8",
+     "own": 202268672,
+     "private": 202268672,
+     "pmem_private": 0,
+     "pss": 210022400,
+     "rss": 243548160,
+     "pmem_rss": 0,
+     "memory_current": 298213376,
+     "charge": 210649088,
+     "majflt": 44
+    },
+    "plus15": {
+     "t": 1796991550.406,
+     "host_used": 8022331392,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-8",
+     "own": 215130112,
+     "private": 215130112,
+     "pmem_private": 0,
+     "pss": 223814656,
+     "rss": 263520256,
+     "pmem_rss": 0,
+     "memory_current": 319074304,
+     "charge": 224038912,
+     "majflt": 44
+    },
+    "plus45": {
+     "t": 1796991580.409,
+     "host_used": 8005365760,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-8",
+     "own": 202842112,
+     "private": 202842112,
+     "pmem_private": 0,
+     "pss": 209244160,
+     "rss": 246833152,
+     "pmem_rss": 0,
+     "memory_current": 306630656,
+     "charge": 205496320,
+     "majflt": 44
+    },
+    "tail": {
+     "t": 1796991593.407,
+     "host_used": 7798128640,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-8",
+     "own": 202842112,
+     "private": 202842112,
+     "pmem_private": 0,
+     "pss": 210285568,
+     "rss": 246833152,
+     "pmem_rss": 0,
+     "memory_current": 306626560,
+     "charge": 205492224,
+     "majflt": 44
+    }
+   }
+  },
+  {
+   "session": "e15-pycache-ship-300-n1-e20p1-orig-blk-py_import-1796991026-0-9",
+   "class": "py_import",
+   "arm": "orig/blk/ship-300",
+   "vm_id": "vm-11",
+   "first_send": 1796991594.6612358,
+   "ok": true,
+   "first_ms": 2081.295,
+   "second_ms": 445.28,
+   "readings": {
+    "peak": {
+     "t": 1796991596.418,
+     "host_used": 7988092928,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-9",
+     "own": 195063808,
+     "private": 195063808,
+     "pmem_private": 0,
+     "pss": 202830848,
+     "rss": 236376064,
+     "pmem_rss": 0,
+     "memory_current": 287625216,
+     "charge": 203644928,
+     "majflt": 44
+    },
+    "plus15": {
+     "t": 1796991612.413,
+     "host_used": 8018010112,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-9",
+     "own": 215257088,
+     "private": 215257088,
+     "pmem_private": 0,
+     "pss": 223941632,
+     "rss": 263602176,
+     "pmem_rss": 0,
+     "memory_current": 319787008,
+     "charge": 224096256,
+     "majflt": 44
+    },
+    "plus45": {
+     "t": 1796991642.415,
+     "host_used": 8040693760,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-9",
+     "own": 198709248,
+     "private": 198709248,
+     "pmem_private": 0,
+     "pss": 205111296,
+     "rss": 242655232,
+     "pmem_rss": 0,
+     "memory_current": 303230976,
+     "charge": 201441280,
+     "majflt": 44
+    },
+    "tail": {
+     "t": 1796991655.414,
+     "host_used": 7818686464,
+     "pin": null,
+     "files": {
+      "rootfs": 21774336,
+      "memfile": 1073741824
+     },
+     "cg": "pool-9",
+     "own": 198709248,
+     "private": 198709248,
+     "pmem_private": 0,
+     "pss": 206147584,
+     "rss": 242655232,
+     "pmem_rss": 0,
+     "memory_current": 303120384,
+     "charge": 201330688,
+     "majflt": 44
+    }
+   }
+  }
+ ]
+}

@@ -1,5 +1,8 @@
 # E20: the read-only rootfs on virtio-pmem with DAX
 
+2026-12-11: **E20 is run and reported** (`RESULTS.md`). Criterion 1 fails (19.4% against 25%), 1b holds (19.9%),
+criterion 2 fails on one class (`py_shmem` p95 +5.3%), criterion 3 holds; 5 of 10 predictions hold. The sealed
+decision: DAX is not needed as a memory measure.
 Version: 0.5, 2026-12-10. **`predictions.json` sealed** by the experimenter on 2026-12-10, before any Phase 1 or
 Phase 2 run. The experimenter agreed four changes to §8 after Phase 0, before the seal:
 

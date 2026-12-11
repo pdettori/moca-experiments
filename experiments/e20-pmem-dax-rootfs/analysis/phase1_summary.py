@@ -57,6 +57,8 @@ def load(root):
         if "readings.json" not in files:
             continue
         rel = tuple(os.path.relpath(d, root).split(os.sep))
+        if any(".superseded" in part for part in rel):
+            continue  # a cell rerun under a recorded deviation (D4): the rerun counts, the original is reported
         if len(rel) == 4:
             cells[rel] = cell_stats(json.load(open(os.path.join(d, "readings.json"))), rel[2])
     return cells
