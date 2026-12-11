@@ -7,7 +7,7 @@ the sealed `predictions*.json`, and the analysis code. The raw traces are only n
 re-derive those summaries from scratch.
 
 They are published as release assets of this repository, one archive per experiment arm.
-E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below. E17's derived results are in git under
+E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`). E17's derived results are in git under
 `experiments/e17-lease/results/`.
 The `data-v1` and `data-v2` archives were built before the 2026-11 experiments/ reorganization,
 so their members still use the old paths (`e15/results/...`, `e16/results/...`). The fetch
@@ -130,6 +130,57 @@ experiments/e17-lease/results/raw/e17d/runs --moca-commit a9a11a228b6f5ba0200ca3
 --predictions experiments/e17-lease/predictions-e17d.json --out /tmp/verdict.json` reproduces
 `e17d/verdict.json` (all four criteria identical, 0 missing).
 
+### E20 rung traces (`data-v9`)
+
+Every E20 run, pulled from the AWS metal rig on 2026-12-11 (moca `b17233c8`,
+`experiments/e20-pmem-dax-rootfs`). It holds Phase 0's 46 cells, Phase 1's 44 cells and the deviation D4 rerun,
+and Phase 2's six N = 128 rungs. **Raw files only**: no `readings.json`, `pair.json`, `gate.json` or `summary.md`.
+The derived records are in git under `experiments/e20-pmem-dax-rootfs/results/`, and the steps below rebuild
+them. Under `experiments/e20-pmem-dax-rootfs/results/raw/`:
+
+- `runs/<rootfs>/<point>/<arm>/<rung>/`: every rung directory, as `rung.sh` wrote it under the rig's
+  `runs-e20/`. Superseded attempts are kept: `.prev-*` rung directories, and the D4 cell as
+  `phase1/.../py_test.superseded-d4`. `worker.raw.log` is not included, as in `data-v3` to `data-v6`.
+- `phase0/`, `phase1/`, `phase2/`: the per-cell and per-rung directories the phase scripts wrote. Each has:
+  - `vm_sampler.py`'s `samples.jsonl` (per VM and host, 1 s in Phases 0 and 1, 5 s in Phase 2);
+  - the copied `calls.jsonl`, `params.json` and `worker.log`;
+  - the rootfs drop record.
+
+  The phase corpora are beside them.
+- `logs/run/`: the phase, chain and setup logs. `logs/build/`: the snapshot and rootfs build logs, the
+  verify VMs' device checks (`e20-verify-*.txt`), the write test and the snapshot manifests.
+- `rig/`: the E20 rig change manifest (`e20-manifest.md`) and the two rootfs trees' content hashes.
+
+The files are plain, as in `data-v7`. Uncompressed, the members total 417.6 MB (417,631,858 bytes).
+
+| Archive                           | Files | Size  | Extracts under                                                                 | sha256                                                             |
+| --------------------------------- | ----- | ----- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `moca-experiments-e20-raw.tar.gz` | 1826  | 31 MB | `experiments/e20-pmem-dax-rootfs/results/raw/` (members carry full paths)      | `c1bd309fd540a155ddd99fa504848ae1c86c9dd89aae7e30ad4702e123cb21eb` |
+
+The file list is `data/e20.files`. To rebuild the derived records, run the analysis in
+`experiments/e20-pmem-dax-rootfs/analysis/` from `results/raw/`:
+
+1. **Phase 1.** In `phase1/`, run `phase0_readings.py readings --calls C --samples S --arm A` on each cell
+   except `*.superseded-d4`. Add `--exec-log worker.log` for `sbx` cells and `--worker-log worker.log` for
+   lease cells, as `rig/phase1.sh` does. Then run `phase1_summary.py . --json p1.json`. The result equals the
+   committed `results/phase1/summary.json`.
+2. **Phase 2.** Run `phase2.py` on each `phase2/<rung>`, writing `metrics-<k>.json`. The results equal the
+   committed `results/phase2/metrics-*.json`.
+3. **Verdict.** Run `verdict.py --p1 p1.json --p2 <metrics dir>`. The result equals the committed
+   `results/phase2/verdict.json`.
+4. **Phase 0.** Run `phase0_readings.py readings` with no log flag, then `phase0_readings.py gate`. The gate
+   equals the committed `results/phase0/gate.json`. Every session's own-memory readings and latencies equal
+   the committed cells, which were written by an earlier version (`89c9190`) and lack only the fields later
+   versions add.
+
+This was verified on 2026-12-11 with the analysis at PR #44's `4bb06b7`.
+
+**`data-v8` is superseded** (published 2026-12-11, about 45 minutes before `data-v9`). It also shipped derived
+`readings.json` files, and its 23 per-Exec Phase 1 copies had been made without `--exec-log`, so they disagree
+with the report. For example, `phase1/baked/blk/sbx/py_import`'s peak own memory read 2.7 MiB, a standby VM,
+where the committed cell has 92.1 MiB. Its asset is kept unchanged, with sha256
+`f99e0ef5b204a217498dc4b9029fe383c4ecd1884b7537373c08d8cc60a69f2d`. Use `data-v9`.
+
 ### Analysis inputs (`data-v2`)
 
 The tracelab analysis (`analysis/tracelab/`) also needs the E15 AWS preliminary results and the
@@ -148,7 +199,7 @@ the analysis; `data/fetch-data.sh` covers the per-experiment archives only.
 
 ```bash
 data/fetch-data.sh            # all archives
-data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d)
+data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20)
 ```
 
 The script downloads from the release, verifies the sha256 against this table, and extracts
@@ -164,7 +215,7 @@ at the repo root. It refuses to extract an archive whose checksum does not match
 | `driver-cpu.jsonl`                  | driver process CPU samples                                 |
 | `worker.log`, `worker.log.gz`       | worker log for the run                                     |
 
-Only `data-v7` ships the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
+Only `data-v7`, `data-v8` and `data-v9` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
 
 Files with the same names under `experiments/e15-session-density/results/calibration/` and `experiments/e16-low-duty/results/calibration/`,
 `experiments/e16-low-duty/results/control/` are small and stay in git.
