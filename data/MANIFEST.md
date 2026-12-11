@@ -151,7 +151,7 @@ them. Under `experiments/e20-pmem-dax-rootfs/results/raw/`:
   verify VMs' device checks (`e20-verify-*.txt`), the write test and the snapshot manifests.
 - `rig/`: the E20 rig change manifest (`e20-manifest.md`) and the two rootfs trees' content hashes.
 
-The files are plain, as in `data-v7`. 404 MB uncompressed.
+The files are plain, as in `data-v7`. Uncompressed, the members total 417.6 MB (417,631,858 bytes).
 
 | Archive                           | Files | Size  | Extracts under                                                                 | sha256                                                             |
 | --------------------------------- | ----- | ----- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
