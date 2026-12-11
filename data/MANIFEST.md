@@ -7,7 +7,7 @@ the sealed `predictions*.json`, and the analysis code. The raw traces are only n
 re-derive those summaries from scratch.
 
 They are published as release assets of this repository, one archive per experiment arm.
-E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below. E17's derived results are in git under
+E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v8`. E17's derived results are in git under
 `experiments/e17-lease/results/`.
 The `data-v1` and `data-v2` archives were built before the 2026-11 experiments/ reorganization,
 so their members still use the old paths (`e15/results/...`, `e16/results/...`). The fetch
@@ -130,6 +130,36 @@ experiments/e17-lease/results/raw/e17d/runs --moca-commit a9a11a228b6f5ba0200ca3
 --predictions experiments/e17-lease/predictions-e17d.json --out /tmp/verdict.json` reproduces
 `e17d/verdict.json` (all four criteria identical, 0 missing).
 
+### E20 rung traces (`data-v8`)
+
+Every E20 run, pulled from the AWS metal rig on 2026-12-11 (moca `b17233c8`,
+`experiments/e20-pmem-dax-rootfs`). It holds Phase 0's 46 cells, Phase 1's 44 cells and the deviation D4 rerun,
+and Phase 2's six N = 128 rungs. Under `experiments/e20-pmem-dax-rootfs/results/raw/`:
+
+- `runs/<rootfs>/<point>/<arm>/<rung>/`: every rung directory, as `rung.sh` wrote it under the rig's
+  `runs-e20/`. Superseded attempts are kept: `.prev-*` rung directories, and the D4 cell as
+  `phase1/.../py_test.superseded-d4`. `worker.raw.log` is not included, as in `data-v3` to `data-v6`.
+- `phase0/`, `phase1/`, `phase2/`: the per-cell and per-rung directories the phase scripts wrote. Each has
+  `vm_sampler.py`'s `samples.jsonl` (per VM and host, 1 s in Phases 0 and 1, 5 s in Phase 2), the copied
+  `calls.jsonl`, `params.json` and `worker.log`, and the readings.
+- `logs/run/`: the phase, chain and setup logs. `logs/build/`: the snapshot and rootfs build logs, the
+  verify VMs' device checks (`e20-verify-*.txt`), the write test and the snapshot manifests.
+- `rig/`: the E20 rig change manifest (`e20-manifest.md`) and the two rootfs trees' content hashes.
+
+The files are plain, as in `data-v7`. 405 MB uncompressed.
+
+| Archive                           | Files | Size  | Extracts under                                                                 | sha256                                                             |
+| --------------------------------- | ----- | ----- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `moca-experiments-e20-raw.tar.gz` | 1920  | 31 MB | `experiments/e20-pmem-dax-rootfs/results/raw/` (members carry full paths)      | `f99e0ef5b204a217498dc4b9029fe383c4ecd1884b7537373c08d8cc60a69f2d` |
+
+The file list is `data/e20.files`. To reproduce `experiments/e20-pmem-dax-rootfs/results/phase2/verdict.json`
+exactly from the extracted tree, run these from `results/raw/`:
+
+1. In `phase1/`, run `analysis/phase0_readings.py readings` on each cell, with `--exec-log` for `sbx` cells and
+   `--worker-log` for lease cells. Then run `analysis/phase1_summary.py . --json p1.json`.
+2. Run `analysis/phase2.py` on each `phase2/<rung>`, writing `metrics-<k>.json`.
+3. Run `analysis/verdict.py --p1 p1.json --p2 <metrics dir>`.
+
 ### Analysis inputs (`data-v2`)
 
 The tracelab analysis (`analysis/tracelab/`) also needs the E15 AWS preliminary results and the
@@ -148,7 +178,7 @@ the analysis; `data/fetch-data.sh` covers the per-experiment archives only.
 
 ```bash
 data/fetch-data.sh            # all archives
-data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d)
+data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20)
 ```
 
 The script downloads from the release, verifies the sha256 against this table, and extracts
@@ -164,7 +194,7 @@ at the repo root. It refuses to extract an archive whose checksum does not match
 | `driver-cpu.jsonl`                  | driver process CPU samples                                 |
 | `worker.log`, `worker.log.gz`       | worker log for the run                                     |
 
-Only `data-v7` ships the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
+Only `data-v7` and `data-v8` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
 
 Files with the same names under `experiments/e15-session-density/results/calibration/` and `experiments/e16-low-duty/results/calibration/`,
 `experiments/e16-low-duty/results/control/` are small and stay in git.
