@@ -244,7 +244,9 @@ e20_build_script() {
   local d=$E15_ROOT/e20/scripts-${E15_MOCA_PIN:0:8} # the login user's: the stage root is root-owned
   # Built under a temp name and renamed once patched, so a failed attempt never leaves an unpatched copy here;
   # an existing copy is used only while it carries the patch's marker.
-  if ! grep -q 'E20_ROOTFS_DEV' "$d/deploy/microvm/build-snapshot.sh" 2>/dev/null; then
+  # Both markers: E20's device switch and E21's boot-argument hook (a copy patched before the hook lacks it).
+  if ! grep -q 'E20_ROOTFS_DEV' "$d/deploy/microvm/build-snapshot.sh" 2>/dev/null ||
+    ! grep -q 'E20_EXTRA_BOOT_ARGS' "$d/deploy/microvm/build-snapshot.sh" 2>/dev/null; then
     local t=$d.tmp
     rm -rf -- "${d:?}" "${t:?}"
     mkdir -p "$t"
@@ -252,7 +254,8 @@ e20_build_script() {
     (cd "$t" && patch -p1 --forward --dry-run <"$E20_PATCH" >/dev/null) ||
       die "build-snapshot-pmem.patch does not apply to $E15_MOCA_PIN's deploy/microvm/build-snapshot.sh"
     (cd "$t" && patch -p1 --forward --quiet <"$E20_PATCH")
-    grep -q 'E20_ROOTFS_DEV' "$t/deploy/microvm/build-snapshot.sh" || die "the patched copy has no E20_ROOTFS_DEV"
+    grep -q 'E20_ROOTFS_DEV' "$t/deploy/microvm/build-snapshot.sh" && grep -q 'E20_EXTRA_BOOT_ARGS' "$t/deploy/microvm/build-snapshot.sh" ||
+      die "the patched copy lacks E20_ROOTFS_DEV or E20_EXTRA_BOOT_ARGS"
     mv "$t" "$d"
   fi
   echo "$d/deploy/microvm/build-snapshot.sh"
