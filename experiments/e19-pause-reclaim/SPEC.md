@@ -1,5 +1,6 @@
 # E19: pause and reclaim for idle lease VMs
 
+Version: 0.2.2, 2026-12-11 (draft): §5.5 defines the guard-interference audit §3.2 cites.
 Version: 0.2.1, 2026-12-11 (draft): review of PR #45. The swap guard is one-shot at cgroup creation
 (§3.2 item 1); the free-page check gates only T = 35 s (§6.3); the T = 0/5 s baseline wording (§7).
 Version: 0.2, 2026-12-10 (draft). Not approved: no measured cycle until `predictions.json` is sealed
@@ -331,8 +332,13 @@ first cycle. The cycles run in a seeded random order. There are 59 cycles of abo
 - **Host CPU** during the act and resume windows: the reclaim writers' total system CPU, and
   `/proc/stat` busy time.
 - **PSI.** `total=` deltas for memory, CPU and I/O, per window.
-- **Contamination.** Any background cgroup with `memory.swap.current` above 0 at any sample flags
-  the cycles it overlaps. Those cycles are reported and left out of the verdict.
+- **Contamination.** Two rules, and a cycle that breaks either is reported and left out of the verdict:
+  - **Background swap:** any background cgroup with `memory.swap.current` above 0 at any sample flags
+    the cycles it overlaps.
+  - **Guard interference:** a probe whose `memory.swap.max` reads 0 at any sample of its act window,
+    from the moment the cycle script raised it until the reclaim write returns, flags its cycle (the
+    audit of §3.2 item 1). Such a cycle is not counted as an ordinary partial `EAGAIN` reclaim. The
+    same rule applies to Stage A's single probe.
 - **Memory.** Net per probe VM, which is the zram growth over the cycle divided over the 32 probes.
   It counts only if the contamination check is clean.
 
