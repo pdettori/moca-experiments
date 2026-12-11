@@ -1,5 +1,7 @@
 # E19: pause and reclaim for idle lease VMs
 
+Version: 0.2.1, 2026-12-11 (draft): review of PR #45. The swap guard is one-shot at cgroup creation
+(§3.2 item 1); the free-page check gates only T = 35 s (§6.3); the T = 0/5 s baseline wording (§7).
 Version: 0.2, 2026-12-10 (draft). Not approved: no measured cycle until `predictions.json` is sealed
 with the experimenter.
 2026-12-10 (v0.2): the experimenter chose the AWS metal rig as the host (§5.1). Stage B is added: the
@@ -85,6 +87,17 @@ Checked at moca `upstream/main` `f65d7098` (2026-12-10).
    `memory.swap.max` to 0 on every cgroup under them as it appears: the worker's and every VM's. The
    cycle script raises one probe VM's limit only for the duration of its reclaim write (§5.3). No
    VM swaps while it runs, and Stage B's background VMs never swap (§5.5).
+
+   **The guard is one-shot, never a sweep.** It watches the VM slice for new cgroup directories (inotify
+   `IN_CREATE`) and writes 0 once, at each cgroup's creation. It never revisits a cgroup. So a probe's
+   raised limit cannot be reset during its reclaim write, even while per-`Exec` cgroups keep appearing
+   beside it. Two safety nets cover the gaps:
+   - **Startup:** if the guard starts after cgroups already exist, it sets each existing one once.
+   - **Probe write ownership:** the cycle script writes each probe's limit after the guard's
+     creation-time write, and is the only writer afterwards.
+   - **Audit:** the contamination check (§5.5) is a separate reader. It flags any probe whose
+     `memory.swap.max` reads 0 during its act window as guard interference, and that cycle is
+     excluded. Such a cycle is not recorded as an ordinary partial `EAGAIN` reclaim.
 2. **The worker would see a reclaimed VM as free.** The lease charge (`LeaseBytes`, from moca #974)
    is `memory.current` less the clean page cache. Swapped pages leave `memory.current` and appear in
    `memory.swap.current`. zram's own pool is not charged to the VM's cgroup. The worker's per-VM
@@ -358,7 +371,10 @@ first cycle. The cycles run in a seeded random order. There are 59 cycles of abo
   T and the same idle age.
 - **Cross-check**: `ΔMemAvailable` across step 3, on a host with nothing else running.
 - **Free-page reporting finished before the pause**: `memory.current` fell by no more than 1 MiB
-  over the last 2 s before step 3. Reported per cycle.
+  over the last 2 s before step 3. It is a check only at T = 35 s, where reporting has had time to
+  finish. At T = 0 s and 5 s, step 3 comes 0–5 s after the prime, while the balloon may still be
+  returning the pages the prime freed. A larger fall there is expected: it is recorded per cycle,
+  not counted as an instrument fault.
 - **Reclaim cost**: the wall time of the write, and the writing process's system CPU time.
   Proactive reclaim and zram compression run in the writer's context.
 - **First-command time**: `F_total = resume_ms + F.observed_ms`. A worker patch would resume on the
@@ -387,8 +403,9 @@ These follow the prompt's proposed criteria. Criteria 1 to 3 are Stage A's, at N
 and 4L are Stage B's, under load.
 
 1. **Memory.** At T = 35 s, the median net ratio of `lease-zram` is at most 0.50. T = 0 s and 5 s
-   are reported against their own `lease` baselines but not judged: the guest's drop makes them a
-   different baseline.
+   are reported against their own `lease` baselines but not judged. They are measured before the
+   guest's 30 s drop (F arrives at idle 15 s and 20 s), so their `lease` baseline is the pre-drop
+   footprint, while T = 35 s is measured after the drop.
 2. **Latency, quiet host.** For `py_short` and `py_import`, at each T, the median `F_total` of
    `lease-zram` is below the `sbx` median. Its p95 is no higher than the `sbx` p95. With 10 reps,
    p95 is close to the maximum, so one slow cycle fails it. That is stated, not corrected after the
