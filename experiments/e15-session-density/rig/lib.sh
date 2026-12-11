@@ -110,6 +110,12 @@ if [ "${E20:-}" = 1 ]; then
     exit 3
     ;;
   esac
+  # E21 (experiments/e21-fpr-order): E20_FPR_ORDER (unset, or 0-10) selects the leaf built with the guest's
+  # page_reporting.page_reporting_order=N (suffix -o<N>) and its own runs root. Unset: E20 exactly.
+  if [ -n "${E20_FPR_ORDER:-}" ] && ! [[ $E20_FPR_ORDER =~ ^([0-9]|10)$ ]]; then
+    printf 'lib.sh: E20_FPR_ORDER=%s is not a page reporting order (0-10, or unset for the default)\n' "$E20_FPR_ORDER" >&2
+    exit 3
+  fi
   export E17C=1
 fi
 [ "${E17D:-}" != 1 ] || export E17C=1
@@ -850,7 +856,7 @@ E15_JAIL=$E15_ROOT/jail
 E15_RUNS=$E15_ROOT/runs
 # E20 profile (above): its own runs root, one per rootfs arm, so a blk and a pmem rung of the same POINT/ARM/N never
 # share a rung directory, and nothing is written under $E15_ROOT/runs (E17's).
-[ "${E20:-}" != 1 ] || E15_RUNS=$E15_ROOT/runs-e20/$E20_ROOTFS
+[ "${E20:-}" != 1 ] || E15_RUNS=$E15_ROOT/runs-e20/$E20_ROOTFS${E20_FPR_ORDER:+-o$E20_FPR_ORDER}
 E15_CORPORA=$E15_ROOT/corpora
 E15_CG=/sys/fs/cgroup/e15.slice
 E15_VMCG=$E15_CG/e15-vms.slice
@@ -1180,7 +1186,7 @@ worker_snapimg() {
     # E20 (E20=1): e20-<E20 pin8>-<fixture>-<dev>, 1024 MiB guests only (experiments/e20-pmem-dax-rootfs/rig/snapshot-e20.sh)
     if [ "${E20:-}" = 1 ]; then
       [ "$ram" = 1024 ] || die "E20=1 runs 1024 MiB guests only (E17B_GUEST_RAM_MB=$ram): E20's leaves are built at 1024 MiB"
-      echo "e20-${E15_MOCA_PIN:0:8}-$(e20_fixture)-$(e20_rootfs_dev)"
+      echo "e20-${E15_MOCA_PIN:0:8}-$(e20_fixture)-$(e20_rootfs_dev)${E20_FPR_ORDER:+-o$E20_FPR_ORDER}"
     elif [ "${E17D:-}" = 1 ]; then
       echo "e17d-${E15_MOCA_PIN:0:8}-$ram"
     elif [ "${E17C:-}" = 1 ]; then echo "e17c-${E15_MOCA_PIN:0:8}-$ram"; else echo "e17b-${E15_MOCA_PIN:0:8}-$ram"; fi

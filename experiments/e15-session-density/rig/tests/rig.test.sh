@@ -3088,7 +3088,7 @@ test_e17d_profile_on
 RE20="$(cd "$RIG/../../e20-pmem-dax-rootfs/rig" 2>/dev/null && pwd || echo "$RIG/../../e20-pmem-dax-rootfs/rig")"
 e20_pin_file="$RE20/e20-pins.sh"
 t20() { # t20 E20-value|unset EXPR [VAR=val ...]: evaluate EXPR after sourcing lib.sh and points.sh at a scratch root
-  local ev=$1 expr=$2 un=(-u E17B -u E17C -u E17D -u E20_ROOTFS -u E20_PIN_SCRIPT) ea=()
+  local ev=$1 expr=$2 un=(-u E17B -u E17C -u E17D -u E20_ROOTFS -u E20_PIN_SCRIPT -u E20_FPR_ORDER) ea=()
   shift 2
   if [ "$ev" = unset ]; then un+=(-u E20); else ea+=(E20="$ev"); fi
   env "${un[@]}" ${ea[@]+"${ea[@]}"} "$@" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash -c 'source "$1"; source "$2"; source "$3"; eval "$4"' \
@@ -3145,6 +3145,17 @@ test_e20_profile_on() {
   check "e20 on: E15_MOCA is \$E15_ROOT/moca-e20" "$(t20 1 'echo $E15_MOCA' "$p")" "$TROOT/moca-e20"
   check "e20 on: the runs root is \$E15_ROOT/runs-e20/<E20_ROOTFS> (blk by default), never \$E15_ROOT/runs" \
     "$(t20 1 'echo $E15_RUNS' "$p")/$(t20 1 'echo $E15_RUNS' "$p" E20_ROOTFS=pmem-dax-pin)" "$TROOT/runs-e20/blk/$TROOT/runs-e20/pmem-dax-pin"
+  # E21: E20_FPR_ORDER selects the -o<N> leaf and its own runs root; a bad value is refused; unset is E20's.
+  check "e21: E20_FPR_ORDER=0 adds -o0 to the leaf and the runs root" \
+    "$(t20 1 'e15_point pycache-baked; worker_snapimg; echo $E15_RUNS' "$p" E20_FPR_ORDER=0 E15_HOST_PROFILE=fresh-metal | tr '\n' ' ')" "e20-$pin8-baked-blk-o0 $TROOT/runs-e20/blk-o0 "
+  check "e21: E20_FPR_ORDER=4 with pmem-dax-pin: the dax leaf with -o4" \
+    "$(t20 1 'e15_point pycache-baked; worker_snapimg' "$p" E20_FPR_ORDER=4 E20_ROOTFS=pmem-dax-pin E15_HOST_PROFILE=fresh-metal)" "e20-$pin8-baked-dax-o4"
+  check "e21: unset E20_FPR_ORDER leaves the E20 leaf and runs root" \
+    "$(t20 1 'e15_point pycache-baked; worker_snapimg; echo $E15_RUNS' "$p" E15_HOST_PROFILE=fresh-metal | tr '\n' ' ')" "e20-$pin8-baked-blk $TROOT/runs-e20/blk "
+  check "e21: a bad E20_FPR_ORDER is refused at source time (exit 3)" \
+    "$(t20 1 'echo reached' "$p" E20_FPR_ORDER=11 | grep -c 'E20_FPR_ORDER=11 is not a page reporting order')/$(t20 1 'echo reached' "$p" E20_FPR_ORDER=x | grep -c 'reached')" "1/0"
+  check "e21: params.json records e20_fpr_order under E20=1 only" \
+    "$(grep -c '"e20_fpr_order": int("${E20_FPR_ORDER:-}") if "${E20_FPR_ORDER:-}" else None} if "$e20_rec" == "1" else {}),' "$RIG/rung.sh")" "1"
   check "e20 on: E20=1 implies E17C=1 and E17B=1, exported to child processes; E17D stays unset" \
     "$(t20 1 'echo $E17C $E17B; bash -c "echo \$E17C \$E17B \${E17D:-none}"' "$p" | tr '\n' ' ')" "1 1 1 1 none "
   check "e20 on: E20=1 with E17D=1 is refused at source time (exit 3, names both)" \
@@ -3207,7 +3218,7 @@ test_e20_rung() {
   check "e20 rung: a failed pin stop is a rig error after params.json" \
     "$(grep -c 'die "E20: the rootfs pin was not stopped' "$RIG/rung.sh")" "1"
   check "e20 rung: params.json gains e20_rootfs, e20_fixture, e20_leaf and e20_pinned under E20=1 only" \
-    "$(grep -c '"e20_rootfs": "${E20_ROOTFS:-}", "e20_fixture": "$e20_fix", "e20_leaf": "$e20_leaf",' "$RIG/rung.sh")/$(grep -c '"e20_pinned": "$E20_PIN_STARTED" == "1"} if "$e20_rec" == "1" else {}),' "$RIG/rung.sh")/$(grep -B1 -A4 '^e20_rec=0 e20_fix="" e20_leaf=""$' "$RIG/rung.sh" | grep -c 'if \[ "\${E20:-}" = 1 \]; then')" "1/1/1"
+    "$(grep -c '"e20_rootfs": "${E20_ROOTFS:-}", "e20_fixture": "$e20_fix", "e20_leaf": "$e20_leaf",' "$RIG/rung.sh")/$(grep -c '"e20_pinned": "$E20_PIN_STARTED" == "1",$' "$RIG/rung.sh")/$(grep -B1 -A4 '^e20_rec=0 e20_fix="" e20_leaf=""$' "$RIG/rung.sh" | grep -c 'if \[ "\${E20:-}" = 1 \]; then')" "1/1/1"
   # A real rung up to the held-pin check: the point's corpus, library, driver, template, leaf and build stamp exist.
   mkdir -p "$TROOT/corpora/default" "$TROOT/src/e15/commands" "$TROOT/bin" "$TROOT/template" "$TROOT/state" "$TROOT/snapshots/e20-$pin8-orig-blk"
   : >"$TROOT/corpora/default/corpus.jsonl"
