@@ -1,7 +1,8 @@
 # E21: free-page reporting order for idle lease VMs
 
-Version: 0.1, 2026-12-11 (draft). Not approved: no rig time until the experimenter approves this SPEC and
-`PLAN.md`, and no measured run until `predictions.json` is sealed with the experimenter.
+Version: 0.2, 2026-12-11. **Approved** by the experimenter on 2026-12-11, with `PLAN.md` and the §7 criteria
+as proposed. No measured run until `predictions.json` is sealed with the experimenter.
+Version: 0.1, 2026-12-11 (draft).
 
 ## 1. Question
 
@@ -127,7 +128,7 @@ E20 §5's measurements, with these as the headline:
 
   Rung 1 repeats E20's rung 3 as this run's own control.
 
-## 7. Proposed criteria (to confirm before the seal)
+## 7. Criteria (approved 2026-12-11)
 
 1. **Memory.** At N = 128 in lease mode, host memory per VM at **+45 s** with `o0` is at least 15% below
    `o-def`. +45 s is the judged reading because the drop runs at 30 s, and reporting acts on what it frees.

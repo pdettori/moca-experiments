@@ -1,7 +1,9 @@
 # E21 plan: free-page reporting order
 
-Version: 0.1, 2026-12-11 (draft), for `SPEC.md` v0.1. Nothing runs on the rig until the experimenter
-approves this plan. No measured run starts until `predictions.json` is sealed.
+Version: 0.2, 2026-12-11, for `SPEC.md` v0.2. **Approved** by the experimenter on 2026-12-11. No measured run
+starts until `predictions.json` is sealed. As in E20, the analysis half of step 4 may follow Phase 0; Phase 0
+needs steps 1, 2, 3 and 5.
+Version: 0.1, 2026-12-11 (draft).
 
 The pin is E20's `b17233c8`. The rig is the AWS metal rig, which still holds E20's checkout, tree, leaves and
 pin helper.
