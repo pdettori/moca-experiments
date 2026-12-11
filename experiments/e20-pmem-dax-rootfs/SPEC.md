@@ -1,5 +1,12 @@
 # E20: the read-only rootfs on virtio-pmem with DAX
 
+Version: 0.5, 2026-12-10. The experimenter agreed four changes to §8 after Phase 0, before the seal:
+
+- the `pmem-nodax` control is judged on per-class medians, with a fallback;
+- the restore bar is 5% or 5 ms, whichever is larger;
+- the per-VM figure is confirmed as own memory, with a host cross-check;
+- the +45 s reading is judged as criterion 1b, at 15%.
+
 Version: 0.4, 2026-12-10. Phase 0 ran, and its gate passed (`results/PHASE0.md`).
 
 - **Per-VM figure.** The figure is now the VM's **own** memory: Firecracker's private pages less
@@ -282,20 +289,33 @@ The `orig` fixture is read once per arm for context. It is not gated.
   The unpinned rung measures the charge skew and eviction at scale. There are no capacity ladders.
   Memory was not the binding limit in E15 and E16, and ladders need the experimenter's approval.
 
-## 8. Criteria (approved 2026-12-10)
+## 8. Criteria (approved 2026-12-10, revised on Phase 0 on 2026-12-10)
+
+The experimenter agreed four changes after Phase 0, before the seal and before any measured run.
+They are marked (v0.5).
 
 1. **Memory.** At N = 128, in `lease` mode, at the +15 s reading, host memory per VM with
-   `pmem-dax-pin` is at least X% below `blk`, with X = 25%, approved on 2026-12-10. Phase 0 can
-   only lower it with the experimenter's agreement, before the seal. The +45 s and idle-tail readings, and `sbx`'s peak, are reported but not judged.
-2. **Latency.** No class's p95, first or second command, is more than 5% slower with
-   `pmem-dax-pin` than with `blk`, in either mode, at N = 1 or N = 128. Medians are reported.
-   Restore time p95 is no more than 5% slower.
+   `pmem-dax-pin` is at least 25% below `blk`.
+   - **Host memory per VM** is the mean of the VMs' own memory at the reading, plus the rootfs
+     file's resident bytes and the pin's charge, divided by N (v0.5).
+   - **Cross-check (v0.5).** At N = 128, the host's measured memory change divided by N must agree
+     with that figure within 10%. If it does not, the instrument is suspect, and the report says so
+     instead of giving a verdict.
+
+   **1b. Idle memory (v0.5).** The same, at the +45 s reading, after the idle drop: at least 15%
+   below `blk`. The idle-tail readings and `sbx`'s peak are reported but not judged.
+2. **Latency.** No class's p95, first or second command, is more than 5% slower with `pmem-dax-pin`
+   than with `blk`, in either mode, at N = 1 or N = 128. Medians are reported. Restore p95 is no
+   more than 5% or 5 ms slower, whichever is larger (v0.5): a restore takes about 55 ms, and 5% of
+   it is below any command's noise.
 3. **Correctness.** No failure under §5, and the Phase 0 write test passes.
 
 **Controls**, which must hold for 1 and 2 to count:
 
-- `pmem-nodax` memory is within 10% of `blk` at every reading, so a saving belongs to DAX and not to
-  the transport.
+- `pmem-nodax` memory is within 10% of `blk`, judged on each class's median at each reading in
+  Phase 1 (v0.5; Phase 0 had one sample per cell). This shows a saving belongs to DAX and not to
+  the transport. If it misses, the report quotes DAX's saving against `pmem-nodax`, the DAX-only
+  figure, in place of the saving against `blk`.
 - `pmem-dax-pin` and `pmem-dax` give the same host total within 5% when the host has no memory
   pressure, so pinning changes the attribution and not the amount.
 
@@ -304,7 +324,7 @@ The `orig` fixture is read once per arm for context. It is not gated.
 | outcome | meaning |
 |---|---|
 | 1, 2 and 3 hold | DAX is worth a moca design: a worker pin, a build-script option and a security-review entry |
-| 1 holds and the drop-off rung is as fast or faster | DAX could replace the idle drop, and that goes to the design |
+| 1b also holds and the drop-off rung is as fast or faster | DAX could replace the idle drop, and that goes to the design |
 | 1 fails | record the null result; DAX is not needed |
 
 ## 9. Relation to E19

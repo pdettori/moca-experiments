@@ -5,16 +5,29 @@
   "section": "§8 criteria, §10 predictions (revised on Phase 0)",
   "recordedAt": "2026-12-10",
   "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
-  "note": "DRAFT for the experimenter's seal. Phase 0 (results/PHASE0.md) is the calibration. These predictions are for Phase 1 (N = 1, 10 samples per class) and Phase 2 (N = 128, E17's pycache corpus, baked fixture). 'own' is the VM's own memory: Firecracker private pages less the pmem VMA's (SPEC v0.4). Host memory per VM = mean own memory of the VMs at the reading + (the rootfs file's resident bytes + the pin's charge) / N.",
+  "note": "DRAFT for the experimenter's seal; the four questions raised after Phase 0 are decided (decisions_before_the_seal). Phase 0 (results/PHASE0.md) is the calibration. These predictions are for Phase 1 (N = 1, 10 samples per class) and Phase 2 (N = 128, E17's pycache corpus, baked fixture). 'own' is the VM's own memory: Firecracker private pages less the pmem VMA's (SPEC v0.4). Host memory per VM = mean own memory of the VMs at the reading + (the rootfs file's resident bytes + the pin's charge) / N.",
   "calibration": {
     "phase0_gate": "pass: baked py_import +15 s own, blk 176.7 vs pmem-dax-pin 89.0 MiB (saving 87.7 MiB, 49.6%)",
-    "phase0_restore_p95_ms": {"blk": 60.9, "pmem-nodax": 65.0, "pmem-dax": 63.1, "pmem-dax-pin": 63.6},
-    "phase0_shared_file_mib": {"blk": "87-139", "pmem-dax": "129-167", "pmem-dax-pin": 842}
+    "phase0_restore_p95_ms": {
+      "blk": 60.9,
+      "pmem-nodax": 65.0,
+      "pmem-dax": 63.1,
+      "pmem-dax-pin": 63.6
+    },
+    "phase0_shared_file_mib": {
+      "blk": "87-139",
+      "pmem-dax": "129-167",
+      "pmem-dax-pin": 842
+    }
   },
   "criterion_thresholds": {
-    "1_memory": "N = 128, lease, +15 s: host memory per VM with pmem-dax-pin at least 25% below blk",
-    "2_latency": "no class's p95, first or second command, more than 5% slower with pmem-dax-pin than blk, either mode, N = 1 and N = 128; restore p95 no more than 5% slower",
-    "3_correctness": "no failure; the Phase 0 write test passed (it did)"
+    "1_memory": "N = 128, lease, +15 s: host memory per VM with pmem-dax-pin at least 25% below blk. Host memory per VM = mean own memory at the reading + (rootfs resident bytes + pin charge) / N",
+    "1_crosscheck": "N = 128: the host's measured memory change / N agrees with the host memory per VM figure within 10%, else no verdict (instrument suspect)",
+    "1b_memory_idle": "N = 128, lease, +45 s: the same figure at least 15% below blk",
+    "2_latency": "no class's p95, first or second command, more than 5% slower with pmem-dax-pin than blk, either mode, N = 1 and N = 128; restore p95 no more than max(5%, 5 ms) slower",
+    "3_correctness": "no failure; the Phase 0 write test passed (it did)",
+    "control_nodax": "pmem-nodax within 10% of blk on each class's Phase 1 median at each reading; if it misses, DAX's saving is quoted against pmem-nodax",
+    "control_pin": "pmem-dax-pin and pmem-dax host totals within 5% without memory pressure"
   },
   "predictions": [
     {
@@ -22,13 +35,13 @@
       "claim": "Criterion 1 HOLDS: at N = 128 in lease mode, host memory per VM at +15 s is 25-45% lower with pmem-dax-pin than with blk.",
       "metric": "host memory per VM (note) at the +15 s readings, pooled over the rung's sessions",
       "falsifiedBy": "a saving below 25%",
-      "note": "Phase 0 own savings at +15 s: py_import 50%, py_grep 76%, py_analyze 23%, py_test 39%, py_short 0%. The corpus mixes classes, and py_analyze's workspace dataset is outside DAX. The pin adds 842/128 = 6.6 MiB per VM."
+      "note": "Phase 0 own savings at +15 s: py_import 50%, py_grep 76%, py_analyze 23%, py_test 39%, py_short 0%. The corpus mixes classes, and py_analyze's workspace dataset is outside DAX. The pin adds 842/128 = 6.6 MiB per VM. The cross-check (host measured change / N within 10%) must hold for a verdict."
     },
     {
       "id": 2,
-      "claim": "The saving survives the idle drop: at +45 s pmem-dax-pin is still 15-40% below blk.",
+      "claim": "Criterion 1b HOLDS: the saving survives the idle drop; at +45 s host memory per VM with pmem-dax-pin is 15-40% below blk.",
       "metric": "host memory per VM at the +45 s readings, N = 128, lease",
-      "falsifiedBy": "a saving below 15%, or above 40%",
+      "falsifiedBy": "a saving below 15% (criterion 1b fails), or above 40% (the range is wrong)",
       "note": "Replaces SPEC draft P5 (saving under 20 MiB), which Phase 0 contradicts: blk's 30 s drop returned almost nothing to the host (py_import 177 -> 181 MiB), and DAX still saved 74 MiB there."
     },
     {
@@ -47,10 +60,10 @@
     },
     {
       "id": 5,
-      "claim": "Restore time p95 is within 5% of blk's with pmem-dax-pin at N = 128 (criterion 2's restore half).",
+      "claim": "Restore p95 with pmem-dax-pin is no more than max(5%, 5 ms) above blk's at N = 128 (criterion 2's restore half).",
       "metric": "worker restore phases total_us p95, all restores in the rung",
-      "falsifiedBy": "a p95 more than 5% above blk's",
-      "note": "Phase 0: +4.4% at N = 1 (63.6 against 60.9 ms), so this is close to its bar. Stated as a coin toss: 50%."
+      "falsifiedBy": "a p95 more than max(5%, 5 ms) above blk's",
+      "note": "Phase 0: +2.7 ms (+4.4%) at N = 1 over about 40 restores per arm. Under the max(5%, 5 ms) bar this is expected to hold; about 80%."
     },
     {
       "id": 6,
@@ -79,13 +92,20 @@
       "metric": "failed or refused calls, vsock, clock, filesystem and process checks",
       "falsifiedBy": "any failure",
       "note": "Phase 0: 0 failures in 46 cells; the write test discarded a root guest's DAX writes."
+    },
+    {
+      "id": 10,
+      "claim": "The pmem-nodax control holds on Phase 1 medians: within 10% of blk for every class at every reading.",
+      "metric": "Phase 1 per-class median own memory at peak, +15 s, +45 s and the idle tail, pmem-nodax / blk",
+      "falsifiedBy": "any class and reading outside 0.90-1.10",
+      "note": "Phase 0 single samples: within 8% at +15 s; 11% below at py_analyze +45 s. If it misses, DAX's saving is quoted against pmem-nodax."
     }
   ],
-  "open_for_the_seal": [
-    "The pmem-nodax control is 'within 10% of blk at every reading'. Phase 0 had it 11% below at py_analyze's +45 s reading (334 against 376 MiB). Keep it per reading, or judge it pooled per class?",
-    "Restore p95 within 5% (prediction 5) is near its bar on Phase 0's evidence. Keep 5%, or set another bar before the seal?",
-    "The gate and per-VM figure is 'own' (SPEC v0.4), which excludes the pmem VMA's pages. Confirm it as criterion 1's per-VM term, with the shared file cost amortised over N.",
-    "Criterion 1 is read at +15 s, as approved. Phase 0 suggests +45 s also shows a large saving; it is reported (prediction 2) but not judged unless the experimenter says otherwise."
-  ],
-  "deviations": []
+  "deviations": [],
+  "decisions_before_the_seal": [
+    "2026-12-10, experimenter: the pmem-nodax control is judged on per-class Phase 1 medians at each reading, 10%; if it misses, DAX's saving is quoted against pmem-nodax.",
+    "2026-12-10, experimenter: restore p95 bar is max(5%, 5 ms).",
+    "2026-12-10, experimenter: the per-VM figure is own memory (SPEC v0.4), with the shared file cost amortised over N, and a host cross-check within 10% at N = 128.",
+    "2026-12-10, experimenter: the +45 s reading is judged as criterion 1b at 15%."
+  ]
 }
