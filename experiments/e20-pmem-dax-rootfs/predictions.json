@@ -1,11 +1,11 @@
 {
-  "status": "draft",
-  "sealed": false,
+  "status": "sealed",
+  "sealed": true,
   "spec": "experiments/e20-pmem-dax-rootfs/SPEC.md",
   "section": "§8 criteria, §10 predictions (revised on Phase 0)",
   "recordedAt": "2026-12-10",
   "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
-  "note": "DRAFT for the experimenter's seal; the four questions raised after Phase 0 are decided (decisions_before_the_seal). Phase 0 (results/PHASE0.md) is the calibration. These predictions are for Phase 1 (N = 1, 10 samples per class) and Phase 2 (N = 128, E17's pycache corpus, baked fixture). 'own' is the VM's own memory: Firecracker private pages less the pmem VMA's (SPEC v0.4). Host memory per VM = mean own memory of the VMs at the reading + (the rootfs file's resident bytes + the pin's charge) / N.",
+  "note": "Sealed. The four questions raised after Phase 0 were decided before the seal (decisions_before_the_seal). Phase 0 (results/PHASE0.md) is the calibration. These predictions are for Phase 1 (N = 1, 10 samples per class) and Phase 2 (N = 128, E17's pycache corpus, baked fixture). 'own' is the VM's own memory: Firecracker private pages less the pmem VMA's (SPEC v0.4). Host memory per VM = mean own memory of the VMs at the reading + (the rootfs file's resident bytes + the pin's charge) / N.",
   "calibration": {
     "phase0_gate": "pass: baked py_import +15 s own, blk 176.7 vs pmem-dax-pin 89.0 MiB (saving 87.7 MiB, 49.6%)",
     "phase0_restore_p95_ms": {
@@ -107,5 +107,7 @@
     "2026-12-10, experimenter: restore p95 bar is max(5%, 5 ms).",
     "2026-12-10, experimenter: the per-VM figure is own memory (SPEC v0.4), with the shared file cost amortised over N, and a host cross-check within 10% at N = 128.",
     "2026-12-10, experimenter: the +45 s reading is judged as criterion 1b at 15%."
-  ]
+  ],
+  "sealedAt": "2026-12-11T03:12:23Z",
+  "sealNote": "Sealed by the experimenter (\"seal\", 2026-12-10) after Phase 0, before any Phase 1 or Phase 2 run. Never edited after this commit; deviations are appended to 'deviations' only."
 }

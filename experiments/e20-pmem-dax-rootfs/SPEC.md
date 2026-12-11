@@ -1,6 +1,7 @@
 # E20: the read-only rootfs on virtio-pmem with DAX
 
-Version: 0.5, 2026-12-10. The experimenter agreed four changes to §8 after Phase 0, before the seal:
+Version: 0.5, 2026-12-10. **`predictions.json` sealed** by the experimenter on 2026-12-10, before any Phase 1 or
+Phase 2 run. The experimenter agreed four changes to §8 after Phase 0, before the seal:
 
 - the `pmem-nodax` control is judged on per-class medians, with a fallback;
 - the restore bar is 5% or 5 ms, whichever is larger;
