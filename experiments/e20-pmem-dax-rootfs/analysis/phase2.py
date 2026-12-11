@@ -16,7 +16,7 @@ Definitions (D3, fixed before any Phase 2 run):
                 (deviation D5: D3 summed the two, which counts the pinned file twice)
   per VM        pooled over the rung's readings: their mean (and median)
   cross-check   over the window's ticks: mean of (MemTotal - MemAvailable - base) / N, against the mean of
-                (sum of every VM's own memory + rootfs resident + pin) / N; base is the last sample before the first
+                (sum of every VM's own memory + max(rootfs resident, pin)) / N (D5); base is the last sample before the first
                 call of the rung (the worker is up, no session has run). Their ratio must be within 0.90-1.10.
   host total    mean over the window's ticks of MemTotal - MemAvailable - base (control_pin)
   latency       per class, ok in-window calls: 'first' = a session's first call (call 0), 'second' = every later

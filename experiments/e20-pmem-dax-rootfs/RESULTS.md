@@ -128,8 +128,10 @@ stays the larger lever.
 - **The fixture.** These are the `baked` fixture's numbers, with the venv in the rootfs image. With the venv
   on the workspace drive (`orig`), DAX saved only 7% (prediction 6).
 - **One rig, one corpus.** All runs used one rig, one corpus (E17's pycache, seed 1) and N = 128, in one
-  seeded rung order. Rung 1's cross-check was 1.21. It is not a criterion: per-`Exec` VMs that live under 5 s
-  are missed by the 5 s sampler, so the VM sum undercounts.
+  seeded rung order. The per-`Exec` rungs' cross-checks are outside 0.90–1.10: rung 1 (blk) 1.212 and rung 2
+  (pmem-dax-pin) 1.253. Neither is a criterion, because the verdict applies the band only to the lease rungs 3
+  and 4. Per-`Exec` VMs that live under 5 s are missed by the 5 s sampler, so the VM sum undercounts. The lease
+  rungs 3 to 6 read 1.019 to 1.026.
 - **Sub-second peaks** are poorly measured at 1 Hz, which is most of control_nodax's misses.
 - **The D4 failure.** A Phase 1 session failed when the host's unattended upgrade stopped the relay at
   06:10:24Z. The cell was rerun with the apt timers stopped. The original is kept as
