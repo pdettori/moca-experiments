@@ -1,6 +1,7 @@
 # E21: free-page reporting order for idle lease VMs
 
-Version: 0.2, 2026-12-11. **Approved** by the experimenter on 2026-12-11, with `PLAN.md` and the §7 criteria
+Version: 0.2, 2026-12-11. **`predictions.json` sealed** after Phase 0 (gate passed), before Phases 1 and 2.
+**Approved** by the experimenter on 2026-12-11, with `PLAN.md` and the §7 criteria
 as proposed. No measured run until `predictions.json` is sealed with the experimenter.
 Version: 0.1, 2026-12-11 (draft).
 

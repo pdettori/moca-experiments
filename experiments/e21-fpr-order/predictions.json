@@ -1,11 +1,11 @@
 {
-  "status": "draft",
-  "sealed": false,
+  "status": "sealed",
+  "sealed": true,
   "spec": "experiments/e21-fpr-order/SPEC.md",
   "section": "§7 criteria, §8 predictions (revised on Phase 0)",
   "recordedAt": "2026-12-11",
   "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
-  "note": "DRAFT for the experimenter's seal. Phase 0 (results/PHASE0.md) is the calibration; these predictions are for Phase 1 (N = 1, ten samples a cell) and Phase 2 (five N = 128 rungs). Host memory per VM is E20's after D5: own memory + max(rootfs resident, pin) / N (no pin in E21).",
+  "note": "Sealed. Phase 0 (results/PHASE0.md) is the calibration; these predictions are for Phase 1 (N = 1, ten samples a cell) and Phase 2 (five N = 128 rungs). Host memory per VM is E20's after D5: own memory + max(rootfs resident, pin) / N (no pin in E21).",
   "calibration": {
     "phase0_gate": "pass: py_import +45 s own, o-def 168.8 vs o0 72.1 MiB (saving 96.7 MiB, 57.3%)",
     "default_order": "9 (scratch verify of e20-b17233c8-baked-blk)",
@@ -111,5 +111,7 @@
       "note": ""
     }
   ],
-  "deviations": []
+  "deviations": [],
+  "sealedAt": "2026-12-11T21:34:48Z",
+  "sealNote": "Sealed by the experimenter (\"seal\", 2026-12-11) after Phase 0, before any Phase 1 or Phase 2 run. Never edited after this commit; deviations are appended to 'deviations' only."
 }
