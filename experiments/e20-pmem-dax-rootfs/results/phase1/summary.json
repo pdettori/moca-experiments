@@ -1,0 +1,1386 @@
+{
+ "cells": {
+  "baked/blk/sbx/py_analyze": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 16287.445,
+    "p95": 16470.924
+   },
+   "second_ms": {
+    "median": 15226.4335,
+    "p95": 15707.692
+   },
+   "own_mib": {
+    "peak": 769.1171875,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/blk/sbx/py_grep": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 411.174,
+    "p95": 420.854
+   },
+   "second_ms": {
+    "median": 400.62699999999995,
+    "p95": 403.951
+   },
+   "own_mib": {
+    "peak": 63.15625,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 8,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/blk/sbx/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 794.0835,
+    "p95": 806.713
+   },
+   "second_ms": {
+    "median": 774.316,
+    "p95": 788.096
+   },
+   "own_mib": {
+    "peak": 92.10546875,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 9,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/blk/sbx/py_short": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 104.84800000000001,
+    "p95": 211.816
+   },
+   "second_ms": {
+    "median": 92.50800000000001,
+    "p95": 115.067
+   },
+   "own_mib": {
+    "peak": 4.62890625,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 1,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/blk/sbx/py_test": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 61621.723,
+    "p95": 62002.044
+   },
+   "second_ms": {
+    "median": 61386.490999999995,
+    "p95": 61879.022
+   },
+   "own_mib": {
+    "peak": 296.951171875,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/blk/ship-300/py_analyze": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 16275.5615,
+    "p95": 17806.821
+   },
+   "second_ms": {
+    "median": 14639.2785,
+    "p95": 14752.047
+   },
+   "own_mib": {
+    "peak": 814.228515625,
+    "plus15": 629.587890625,
+    "plus45": 320.326171875,
+    "tail": 320.326171875
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/blk/ship-300/py_grep": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 414.274,
+    "p95": 416.846
+   },
+   "second_ms": {
+    "median": 113.422,
+    "p95": 115.703
+   },
+   "own_mib": {
+    "peak": 84.69921875,
+    "plus15": 96.828125,
+    "plus45": 69.166015625,
+    "tail": 69.166015625
+   },
+   "own_n": {
+    "peak": 5,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/blk/ship-300/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 791.812,
+    "p95": 803.173
+   },
+   "second_ms": {
+    "median": 457.7835,
+    "p95": 462.627
+   },
+   "own_mib": {
+    "peak": 173.2109375,
+    "plus15": 176.6015625,
+    "plus45": 180.7109375,
+    "tail": 180.7109375
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/blk/ship-300/py_short": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 110.7055,
+    "p95": 198.899
+   },
+   "second_ms": {
+    "median": 6.747,
+    "p95": 37.018
+   },
+   "own_mib": {
+    "peak": 1.54296875,
+    "plus15": 11.734375,
+    "plus45": 33.740234375,
+    "tail": 33.740234375
+   },
+   "own_n": {
+    "peak": 1,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/blk/ship-300/py_test": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 61475.215,
+    "p95": 61872.583
+   },
+   "second_ms": {
+    "median": 61044.5885,
+    "p95": 61486.232
+   },
+   "own_mib": {
+    "peak": 302.978515625,
+    "plus15": 293.228515625,
+    "plus45": 237.001953125,
+    "tail": 237.001953125
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax-pin/sbx/py_analyze": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 16111.198499999999,
+    "p95": 16230.083
+   },
+   "second_ms": {
+    "median": 15136.911,
+    "p95": 15212.993
+   },
+   "own_mib": {
+    "peak": 663.37890625,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax-pin/sbx/py_grep": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 274.2845,
+    "p95": 280.636
+   },
+   "second_ms": {
+    "median": 261.38,
+    "p95": 268.048
+   },
+   "own_mib": {
+    "peak": 18.984375,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 7,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax-pin/sbx/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 681.826,
+    "p95": 691.055
+   },
+   "second_ms": {
+    "median": 670.034,
+    "p95": 683.495
+   },
+   "own_mib": {
+    "peak": 60.568359375,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax-pin/sbx/py_short": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 109.326,
+    "p95": 128.857
+   },
+   "second_ms": {
+    "median": 91.61349999999999,
+    "p95": 116.852
+   },
+   "own_mib": {
+    "peak": 6.658203125,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 2,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax-pin/sbx/py_test": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 61340.441999999995,
+    "p95": 61572.185
+   },
+   "second_ms": {
+    "median": 61299.483,
+    "p95": 61693.511
+   },
+   "own_mib": {
+    "peak": 182.927734375,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax-pin/ship-300/py_analyze": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 16083.177,
+    "p95": 16174.477
+   },
+   "second_ms": {
+    "median": 14605.9525,
+    "p95": 14700.731
+   },
+   "own_mib": {
+    "peak": 696.0625,
+    "plus15": 497.326171875,
+    "plus45": 291.1953125,
+    "tail": 291.1953125
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax-pin/ship-300/py_grep": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 279.98400000000004,
+    "p95": 283.099
+   },
+   "second_ms": {
+    "median": 114.14699999999999,
+    "p95": 114.875
+   },
+   "own_mib": {
+    "peak": 14.818359375,
+    "plus15": 23.369140625,
+    "plus45": 35.541015625,
+    "tail": 35.541015625
+   },
+   "own_n": {
+    "peak": 4,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax-pin/ship-300/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 681.2665,
+    "p95": 689.172
+   },
+   "second_ms": {
+    "median": 460.038,
+    "p95": 465.654
+   },
+   "own_mib": {
+    "peak": 84.98046875,
+    "plus15": 88.580078125,
+    "plus45": 106.767578125,
+    "tail": 106.767578125
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax-pin/ship-300/py_short": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 112.14150000000001,
+    "p95": 138.889
+   },
+   "second_ms": {
+    "median": 7.6815,
+    "p95": 33.735
+   },
+   "own_mib": {
+    "peak": 2.8046875,
+    "plus15": 11.619140625,
+    "plus45": 33.51953125,
+    "tail": 33.51953125
+   },
+   "own_n": {
+    "peak": 1,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax-pin/ship-300/py_test": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 61420.785,
+    "p95": 62629.121
+   },
+   "second_ms": {
+    "median": 61045.766,
+    "p95": 61360.987
+   },
+   "own_mib": {
+    "peak": 190.177734375,
+    "plus15": 167.626953125,
+    "plus45": 184.849609375,
+    "tail": 184.849609375
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax/sbx/py_analyze": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 16152.034,
+    "p95": 16240.991
+   },
+   "second_ms": {
+    "median": 15194.078,
+    "p95": 15546.928
+   },
+   "own_mib": {
+    "peak": 663.064453125,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax/sbx/py_grep": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 275.432,
+    "p95": 284.565
+   },
+   "second_ms": {
+    "median": 260.1,
+    "p95": 268.553
+   },
+   "own_mib": {
+    "peak": 18.45703125,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 3,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax/sbx/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 683.803,
+    "p95": 697.27
+   },
+   "second_ms": {
+    "median": 677.056,
+    "p95": 679.919
+   },
+   "own_mib": {
+    "peak": 61.7109375,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 9,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax/sbx/py_short": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 111.264,
+    "p95": 198.528
+   },
+   "second_ms": {
+    "median": 88.7715,
+    "p95": 111.001
+   },
+   "own_mib": {
+    "peak": 8.33203125,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 1,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax/sbx/py_test": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 61294.9845,
+    "p95": 61645.188
+   },
+   "second_ms": {
+    "median": 61294.9565,
+    "p95": 61777.018
+   },
+   "own_mib": {
+    "peak": 183.830078125,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-dax/ship-300/py_analyze": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 16100.7055,
+    "p95": 16678.88
+   },
+   "second_ms": {
+    "median": 14549.310000000001,
+    "p95": 14720.055
+   },
+   "own_mib": {
+    "peak": 689.34375,
+    "plus15": 501.083984375,
+    "plus45": 293.4765625,
+    "tail": 293.4765625
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax/ship-300/py_grep": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 281.2505,
+    "p95": 287.019
+   },
+   "second_ms": {
+    "median": 114.42500000000001,
+    "p95": 115.003
+   },
+   "own_mib": {
+    "peak": 19.4609375,
+    "plus15": 23.36328125,
+    "plus45": 35.53125,
+    "tail": 35.53125
+   },
+   "own_n": {
+    "peak": 3,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax/ship-300/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 684.1155,
+    "p95": 694.472
+   },
+   "second_ms": {
+    "median": 463.23749999999995,
+    "p95": 467.964
+   },
+   "own_mib": {
+    "peak": 87.326171875,
+    "plus15": 88.541015625,
+    "plus45": 106.755859375,
+    "tail": 106.755859375
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax/ship-300/py_short": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 111.4195,
+    "p95": 190.541
+   },
+   "second_ms": {
+    "median": 7.781499999999999,
+    "p95": 33.953
+   },
+   "own_mib": {
+    "peak": 0.36328125,
+    "plus15": 11.66015625,
+    "plus45": 33.5703125,
+    "tail": 33.5703125
+   },
+   "own_n": {
+    "peak": 1,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-dax/ship-300/py_test": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 61547.985,
+    "p95": 62268.354
+   },
+   "second_ms": {
+    "median": 61284.395000000004,
+    "p95": 61764.596
+   },
+   "own_mib": {
+    "peak": 188.505859375,
+    "plus15": 169.19140625,
+    "plus45": 185.56640625,
+    "tail": 185.56640625
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-nodax/sbx/py_analyze": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 16239.413499999999,
+    "p95": 17323.176
+   },
+   "second_ms": {
+    "median": 15391.4025,
+    "p95": 15598.974
+   },
+   "own_mib": {
+    "peak": 770.765625,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-nodax/sbx/py_grep": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 340.0315,
+    "p95": 347.229
+   },
+   "second_ms": {
+    "median": 329.99350000000004,
+    "p95": 333.969
+   },
+   "own_mib": {
+    "peak": 40.17578125,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 7,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-nodax/sbx/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 790.8295,
+    "p95": 801.576
+   },
+   "second_ms": {
+    "median": 778.369,
+    "p95": 788.096
+   },
+   "own_mib": {
+    "peak": 140.515625,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 9,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-nodax/sbx/py_short": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 106.2095,
+    "p95": 201.439
+   },
+   "second_ms": {
+    "median": 90.95150000000001,
+    "p95": 116.767
+   },
+   "own_mib": {
+    "peak": 2.828125,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 1,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-nodax/sbx/py_test": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 61595.0725,
+    "p95": 62819.05
+   },
+   "second_ms": {
+    "median": 61395.003,
+    "p95": 62863.878
+   },
+   "own_mib": {
+    "peak": 296.671875,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "baked/pmem-nodax/ship-300/py_analyze": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 16248.319,
+    "p95": 16889.085
+   },
+   "second_ms": {
+    "median": 14570.397,
+    "p95": 14665.621
+   },
+   "own_mib": {
+    "peak": 809.71875,
+    "plus15": 628.052734375,
+    "plus45": 342.951171875,
+    "tail": 342.951171875
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-nodax/ship-300/py_grep": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 339.3965,
+    "p95": 344.352
+   },
+   "second_ms": {
+    "median": 115.98949999999999,
+    "p95": 116.563
+   },
+   "own_mib": {
+    "peak": 58.515625,
+    "plus15": 96.630859375,
+    "plus45": 58.26171875,
+    "tail": 58.26171875
+   },
+   "own_n": {
+    "peak": 4,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-nodax/ship-300/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 780.988,
+    "p95": 786.605
+   },
+   "second_ms": {
+    "median": 458.334,
+    "p95": 461.971
+   },
+   "own_mib": {
+    "peak": 174.615234375,
+    "plus15": 176.30859375,
+    "plus45": 172.638671875,
+    "tail": 172.638671875
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-nodax/ship-300/py_short": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 107.07050000000001,
+    "p95": 200.073
+   },
+   "second_ms": {
+    "median": 6.7395,
+    "p95": 36.994
+   },
+   "own_mib": {
+    "peak": 0.10546875,
+    "plus15": 11.787109375,
+    "plus45": 33.78515625,
+    "tail": 33.78515625
+   },
+   "own_n": {
+    "peak": 1,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "baked/pmem-nodax/ship-300/py_test": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 61553.963,
+    "p95": 62662.565
+   },
+   "second_ms": {
+    "median": 61050.3115,
+    "p95": 61442.263
+   },
+   "own_mib": {
+    "peak": 304.6328125,
+    "plus15": 295.021484375,
+    "plus45": 233.927734375,
+    "tail": 233.927734375
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "orig/blk/sbx/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 1960.3135,
+    "p95": 1972.551
+   },
+   "second_ms": {
+    "median": 789.3875,
+    "p95": 802.059
+   },
+   "own_mib": {
+    "peak": 176.732421875,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "orig/blk/ship-300/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 2080.5855,
+    "p95": 2092.388
+   },
+   "second_ms": {
+    "median": 453.5165,
+    "p95": 457.356
+   },
+   "own_mib": {
+    "peak": 204.0390625,
+    "plus15": 205.228515625,
+    "plus45": 193.498046875,
+    "tail": 193.498046875
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  },
+  "orig/pmem-dax-pin/sbx/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 1956.859,
+    "p95": 1963.333
+   },
+   "second_ms": {
+    "median": 774.021,
+    "p95": 803.985
+   },
+   "own_mib": {
+    "peak": 160.6328125,
+    "plus15": null,
+    "plus45": null,
+    "tail": null
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 0,
+    "plus45": 0,
+    "tail": 0
+   }
+  },
+  "orig/pmem-dax-pin/ship-300/py_import": {
+   "n": 10,
+   "ok": 10,
+   "first_ms": {
+    "median": 2066.8275000000003,
+    "p95": 2094.214
+   },
+   "second_ms": {
+    "median": 456.21950000000004,
+    "p95": 463.902
+   },
+   "own_mib": {
+    "peak": 189.625,
+    "plus15": 190.732421875,
+    "plus45": 182.619140625,
+    "tail": 182.619140625
+   },
+   "own_n": {
+    "peak": 10,
+    "plus15": 10,
+    "plus45": 10,
+    "tail": 10
+   }
+  }
+ },
+ "checks": {
+  "criterion2_n1": [
+   {
+    "mode": "sbx",
+    "class": "py_analyze",
+    "call": "first",
+    "ratio": 0.9853778087980979,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_analyze",
+    "call": "second",
+    "ratio": 0.9685059396377266,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_grep",
+    "call": "first",
+    "ratio": 0.6668250747290035,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_grep",
+    "call": "second",
+    "ratio": 0.6635656304848855,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_import",
+    "call": "first",
+    "ratio": 0.8566305489064884,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_import",
+    "call": "second",
+    "ratio": 0.8672737839044989,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_short",
+    "call": "first",
+    "ratio": 0.60834403444499,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_short",
+    "call": "second",
+    "ratio": 1.015512701295767,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_test",
+    "call": "first",
+    "ratio": 0.9930670188873127,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_test",
+    "call": "second",
+    "ratio": 0.9970020372978746,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_analyze",
+    "call": "first",
+    "ratio": 0.9083304088921881,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_analyze",
+    "call": "second",
+    "ratio": 0.9965214319070431,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "call": "first",
+    "ratio": 0.6791452958646598,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "call": "second",
+    "ratio": 0.9928437464888551,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_import",
+    "call": "first",
+    "ratio": 0.8580617127318773,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_import",
+    "call": "second",
+    "ratio": 1.0065430681737122,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_short",
+    "call": "first",
+    "ratio": 0.6982890813930689,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_short",
+    "call": "second",
+    "ratio": 0.911313415095359,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_test",
+    "call": "first",
+    "ratio": 1.0122273544002518,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_test",
+    "call": "second",
+    "ratio": 0.997963039920872,
+    "ok": true
+   }
+  ],
+  "control_nodax": [
+   {
+    "mode": "sbx",
+    "class": "py_analyze",
+    "reading": "peak",
+    "ratio": 1.0021432852194583,
+    "ok": true
+   },
+   {
+    "mode": "sbx",
+    "class": "py_grep",
+    "reading": "peak",
+    "ratio": 0.6361331024245424,
+    "ok": false
+   },
+   {
+    "mode": "sbx",
+    "class": "py_import",
+    "reading": "peak",
+    "ratio": 1.5255948089401585,
+    "ok": false
+   },
+   {
+    "mode": "sbx",
+    "class": "py_short",
+    "reading": "peak",
+    "ratio": 0.6109704641350211,
+    "ok": false
+   },
+   {
+    "mode": "sbx",
+    "class": "py_test",
+    "reading": "peak",
+    "ratio": 0.9990594518511697,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_analyze",
+    "reading": "peak",
+    "ratio": 0.9944613022776065,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_analyze",
+    "reading": "plus15",
+    "ratio": 0.9975616490201614,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_analyze",
+    "reading": "plus45",
+    "ratio": 1.0706311315980415,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_analyze",
+    "reading": "tail",
+    "ratio": 1.0706311315980415,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "reading": "peak",
+    "ratio": 0.6908638103583452,
+    "ok": false
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "reading": "plus15",
+    "ratio": 0.9979627238986607,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "reading": "plus45",
+    "ratio": 0.8423460311185158,
+    "ok": false
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_grep",
+    "reading": "tail",
+    "ratio": 0.8423460311185158,
+    "ok": false
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_import",
+    "reading": "peak",
+    "ratio": 1.0081074376437689,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_import",
+    "reading": "plus15",
+    "ratio": 0.9983410749834107,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_import",
+    "reading": "plus45",
+    "ratio": 0.9553305088409494,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_import",
+    "reading": "tail",
+    "ratio": 0.9553305088409494,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_short",
+    "reading": "peak",
+    "ratio": 0.06835443037974684,
+    "ok": false
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_short",
+    "reading": "plus15",
+    "ratio": 1.0044940079893476,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_short",
+    "reading": "plus45",
+    "ratio": 1.0013314037626628,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_short",
+    "reading": "tail",
+    "ratio": 1.0013314037626628,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_test",
+    "reading": "peak",
+    "ratio": 1.0054601128122482,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_test",
+    "reading": "plus15",
+    "ratio": 1.0061145784071457,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_test",
+    "reading": "plus45",
+    "ratio": 0.9870287197659565,
+    "ok": true
+   },
+   {
+    "mode": "ship-300",
+    "class": "py_test",
+    "reading": "tail",
+    "ratio": 0.9870287197659565,
+    "ok": true
+   }
+  ],
+  "control_nodax_unmeasured": [],
+  "prediction6": {
+   "saving": 0.07063391608058855,
+   "ok": true
+  }
+ }
+}

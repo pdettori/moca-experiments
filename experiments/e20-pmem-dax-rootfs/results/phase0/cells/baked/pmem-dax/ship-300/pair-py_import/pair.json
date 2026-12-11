@@ -1,0 +1,24 @@
+{
+ "t": 1796944110.937,
+ "vms": [
+  {
+   "cg": "pool-0",
+   "private": 112607232,
+   "pmem_rss": 104865792,
+   "pmem_pss": 52592640,
+   "file_mapped": 108396544
+  },
+  {
+   "cg": "pool-1",
+   "private": 93892608,
+   "pmem_rss": 105619456,
+   "pmem_pss": 53346304,
+   "file_mapped": 2457600
+  }
+ ],
+ "rootfs_resident": 137158656,
+ "pin": null,
+ "max_pmem_rss": 105619456,
+ "sum_pmem_rss": 210485248,
+ "one_copy": true
+}

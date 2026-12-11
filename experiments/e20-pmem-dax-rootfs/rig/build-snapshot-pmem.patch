@@ -1,0 +1,46 @@
+--- a/deploy/microvm/build-snapshot.sh
++++ b/deploy/microvm/build-snapshot.sh
+@@ -2020,8 +2020,21 @@
+   # mounts its root rw by default, and a rw mount of a read-only block device fails --
+   # which surfaces as an early boot failure, not as a clear message. With it the kernel
+   # mounts ro and init's tmpfs mounts supply every writable path the guest needs.
++  # E20 (moca-experiments experiments/e20-pmem-dax-rootfs, NOT a moca change): E20_ROOTFS_DEV selects the
++  # root device. blk (the default) is the shipped virtio-blk root, unchanged. pmem and dax boot from a
++  # read-only virtio-pmem device on the same /rootfs file; dax also mounts it with DAX.
++  local e20_boot_args="console=ttyS0 ro reboot=k panic=1 pci=off"
++  case "${E20_ROOTFS_DEV:-blk}" in
++    blk) ;;
++    pmem) e20_boot_args="$e20_boot_args root=/dev/pmem0" ;;
++    dax) e20_boot_args="$e20_boot_args root=/dev/pmem0 rootflags=dax" ;;
++    *)
++      log "E20_ROOTFS_DEV='${E20_ROOTFS_DEV}' is not blk, pmem or dax"
++      exit 1
++      ;;
++  esac
+   api_put "$api_sock" /boot-source \
+-    "{\"kernel_image_path\":\"/kernel\",\"boot_args\":\"console=ttyS0 ro reboot=k panic=1 pci=off\"}"
++    "{\"kernel_image_path\":\"/kernel\",\"boot_args\":\"$e20_boot_args\"}"
+   # is_read_only TRUE. A writable root device silently CORRUPTS THIS SNAPSHOT: the
+   # launcher hardlinks the golden rootfs into every jail (os.Link, one shared inode), so
+   # anything the guest writes to /dev/vda lands on the golden file itself. Measured on the
+@@ -2035,8 +2048,18 @@
+   # /var (see assemble_rootfs), so everything a run writes there is ephemeral by design, and /workspace is a
+   # SEPARATE rw drive. The Cloud Hypervisor path in this same script already passed
+   # `readonly=on` for its rootfs -- this makes the Firecracker arm agree with it.
+-  api_put "$api_sock" /drives/rootfs \
+-    "{\"drive_id\":\"rootfs\",\"path_on_host\":\"/rootfs\",\"is_root_device\":true,\"is_read_only\":true}"
++  if [ "${E20_ROOTFS_DEV:-blk}" = blk ]; then
++    api_put "$api_sock" /drives/rootfs \
++      "{\"drive_id\":\"rootfs\",\"path_on_host\":\"/rootfs\",\"is_root_device\":true,\"is_read_only\":true}"
++  else
++    # E20: the rootfs drive stays attached, read-only and NOT the root device, so the guest still
++    # names the workspace drive /dev/vdb (launcher_firecracker.go mounts /dev/vdb by name). The guest
++    # never mounts /dev/vda. Root is the pmem device on the same file, mapped read-only.
++    api_put "$api_sock" /drives/rootfs \
++      "{\"drive_id\":\"rootfs\",\"path_on_host\":\"/rootfs\",\"is_root_device\":false,\"is_read_only\":true}"
++    api_put "$api_sock" /pmem/rootfs \
++      "{\"id\":\"rootfs\",\"path_on_host\":\"/rootfs\",\"root_device\":true,\"read_only\":true}"
++  fi
+   api_put "$api_sock" /drives/workspace \
+     "{\"drive_id\":\"workspace\",\"path_on_host\":\"/workspace.img\",\"is_root_device\":false,\"is_read_only\":false}"
+   api_put "$api_sock" /vsock \

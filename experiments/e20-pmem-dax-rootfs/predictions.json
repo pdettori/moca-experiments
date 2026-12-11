@@ -1,0 +1,156 @@
+{
+  "status": "sealed",
+  "sealed": true,
+  "spec": "experiments/e20-pmem-dax-rootfs/SPEC.md",
+  "section": "§8 criteria, §10 predictions (revised on Phase 0)",
+  "recordedAt": "2026-12-10",
+  "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
+  "note": "Sealed. The four questions raised after Phase 0 were decided before the seal (decisions_before_the_seal). Phase 0 (results/PHASE0.md) is the calibration. These predictions are for Phase 1 (N = 1, 10 samples per class) and Phase 2 (N = 128, E17's pycache corpus, baked fixture). 'own' is the VM's own memory: Firecracker private pages less the pmem VMA's (SPEC v0.4). Host memory per VM = mean own memory of the VMs at the reading + (the rootfs file's resident bytes + the pin's charge) / N.",
+  "calibration": {
+    "phase0_gate": "pass: baked py_import +15 s own, blk 176.7 vs pmem-dax-pin 89.0 MiB (saving 87.7 MiB, 49.6%)",
+    "phase0_restore_p95_ms": {
+      "blk": 60.9,
+      "pmem-nodax": 65.0,
+      "pmem-dax": 63.1,
+      "pmem-dax-pin": 63.6
+    },
+    "phase0_shared_file_mib": {
+      "blk": "87-139",
+      "pmem-dax": "129-167",
+      "pmem-dax-pin": 842
+    }
+  },
+  "criterion_thresholds": {
+    "1_memory": "N = 128, lease, +15 s: host memory per VM with pmem-dax-pin at least 25% below blk. Host memory per VM = mean own memory at the reading + (rootfs resident bytes + pin charge) / N",
+    "1_crosscheck": "N = 128: the host's measured memory change / N agrees with the host memory per VM figure within 10%, else no verdict (instrument suspect)",
+    "1b_memory_idle": "N = 128, lease, +45 s: the same figure at least 15% below blk",
+    "2_latency": "no class's p95, first or second command, more than 5% slower with pmem-dax-pin than blk, either mode, N = 1 and N = 128; restore p95 no more than max(5%, 5 ms) slower",
+    "3_correctness": "no failure; the Phase 0 write test passed (it did)",
+    "control_nodax": "pmem-nodax within 10% of blk on each class's Phase 1 median at each reading; if it misses, DAX's saving is quoted against pmem-nodax",
+    "control_pin": "pmem-dax-pin and pmem-dax host totals within 5% without memory pressure"
+  },
+  "predictions": [
+    {
+      "id": 1,
+      "claim": "Criterion 1 HOLDS: at N = 128 in lease mode, host memory per VM at +15 s is 25-45% lower with pmem-dax-pin than with blk.",
+      "metric": "host memory per VM (note) at the +15 s readings, pooled over the rung's sessions",
+      "falsifiedBy": "a saving below 25%",
+      "note": "Phase 0 own savings at +15 s: py_import 50%, py_grep 76%, py_analyze 23%, py_test 39%, py_short 0%. The corpus mixes classes, and py_analyze's workspace dataset is outside DAX. The pin adds 842/128 = 6.6 MiB per VM. The cross-check (host measured change / N within 10%) must hold for a verdict."
+    },
+    {
+      "id": 2,
+      "claim": "Criterion 1b HOLDS: the saving survives the idle drop; at +45 s host memory per VM with pmem-dax-pin is 15-40% below blk.",
+      "metric": "host memory per VM at the +45 s readings, N = 128, lease",
+      "falsifiedBy": "a saving below 15% (criterion 1b fails), or above 40% (the range is wrong)",
+      "note": "Replaces SPEC draft P5 (saving under 20 MiB), which Phase 0 contradicts: blk's 30 s drop returned almost nothing to the host (py_import 177 -> 181 MiB), and DAX still saved 74 MiB there."
+    },
+    {
+      "id": 3,
+      "claim": "Criterion 2 HOLDS: no class is more than 5% slower at p95 with pmem-dax-pin, first or second command, either mode, N = 1 and N = 128.",
+      "metric": "per class p95 observed_ms, pmem-dax-pin / blk",
+      "falsifiedBy": "any ratio above 1.05",
+      "note": "Phase 0 single samples: no class slower in any mode. Per-Exec warm-host calls 14-16% faster on py_import, 34-36% on py_grep."
+    },
+    {
+      "id": 4,
+      "claim": "Per-Exec py_import and py_grep get faster: at N = 128 the pmem-dax-pin median is 10-30% (py_import) and 25-45% (py_grep) below blk's.",
+      "metric": "per-Exec median observed_ms per class, N = 128",
+      "falsifiedBy": "a gain outside those ranges",
+      "note": "Phase 0 per-Exec second calls (warm host cache, fresh VM): py_import 791 -> 679 ms (14%), py_grep 405 -> 266 ms (34%). E17c N = 128 per-Exec py_import median: 929 ms."
+    },
+    {
+      "id": 5,
+      "claim": "Restore p95 with pmem-dax-pin is no more than max(5%, 5 ms) above blk's at N = 128 (criterion 2's restore half).",
+      "metric": "worker restore phases total_us p95, all restores in the rung",
+      "falsifiedBy": "a p95 more than max(5%, 5 ms) above blk's",
+      "note": "Phase 0: +2.7 ms (+4.4%) at N = 1 over about 40 restores per arm. Under the max(5%, 5 ms) bar this is expected to hold; about 80%."
+    },
+    {
+      "id": 6,
+      "claim": "The orig fixture's saving stays small: py_import +15 s own memory 5-12% below blk at N = 1.",
+      "metric": "Phase 1 orig cells, median own at +15 s",
+      "falsifiedBy": "a saving outside 5-12%",
+      "note": "Phase 0: 205 -> 191 MiB (7%). With the venv on the workspace drive, DAX covers the interpreter and standard library only."
+    },
+    {
+      "id": 7,
+      "claim": "With DAX, the idle drop no longer matters: pmem-dax-pin with the drop off (ship-300-nd) is within 10% of the drop on, in own memory at +45 s, and its first call after idle is no slower.",
+      "metric": "N = 128 lease rungs 4 and 5, pooled +45 s own memory and the median first call after an idle gap over 30 s",
+      "falsifiedBy": "a memory difference over 10%, or the drop-off rung's post-idle calls slower by more than 5%",
+      "note": "The drop frees the guest's workspace cache too, which DAX does not cover, but Phase 0 shows free-page reporting returns little of what the drop frees."
+    },
+    {
+      "id": 8,
+      "claim": "Unpinned DAX skews the charge at N = 128: some VMs' LeaseBytes exceed their own memory by more than 100 MiB, while host memory per VM matches the pinned rung within 5%.",
+      "metric": "rung 6: per VM LeaseBytes - own at +15 s; host memory per VM against rung 4",
+      "falsifiedBy": "no VM over 100 MiB, or a host total more than 5% apart",
+      "note": "Phase 0 pair: the first VM's cgroup was charged 103 MiB of mapped rootfs pages, the second 2 MiB."
+    },
+    {
+      "id": 9,
+      "claim": "No correctness failure in Phases 1 and 2.",
+      "metric": "failed or refused calls, vsock, clock, filesystem and process checks",
+      "falsifiedBy": "any failure",
+      "note": "Phase 0: 0 failures in 46 cells; the write test discarded a root guest's DAX writes."
+    },
+    {
+      "id": 10,
+      "claim": "The pmem-nodax control holds on Phase 1 medians: within 10% of blk for every class at every reading.",
+      "metric": "Phase 1 per-class median own memory at peak, +15 s, +45 s and the idle tail, pmem-nodax / blk",
+      "falsifiedBy": "any class and reading outside 0.90-1.10",
+      "note": "Phase 0 single samples: within 8% at +15 s; 11% below at py_analyze +45 s. If it misses, DAX's saving is quoted against pmem-nodax."
+    }
+  ],
+  "deviations": [
+    {
+      "id": "D1",
+      "recordedAt": "2026-12-11",
+      "beforeRun": true,
+      "what": "Phase 1 uses Phase 0's session shape (rig/phase1.sh) instead of E17's classprobe.sh: per cell eleven sessions in one N = 1 rung, the class twice, then 55 s idle and py_short in lease mode (no closing call per-Exec); session 00 warms the host page cache and is excluded, sessions 01-10 are the ten samples.",
+      "why": "classprobe.sh's corpora draw calls with the corpus's gaps, so the +15 s and +45 s readings that control_nodax and prediction 6 need would mostly not exist. The warm-up session makes every sample's first call read a warm host cache, the steady state; Phase 0 recorded the cold case."
+    },
+    {
+      "id": "D2",
+      "recordedAt": "2026-12-11",
+      "beforeRun": true,
+      "what": "Phase 2 rungs run without E15's N = 1 baseline.json (rung.sh under E20=1 records baseline_source 'none (E20: ...)').",
+      "why": "E20's criteria compare rootfs arms directly; E15's condition 4 (the baseline's use) is not one of them. Building six baselines (baseline.sh) would take about a day of rig time for an unused number."
+    },
+    {
+      "id": "D1a",
+      "recordedAt": "2026-12-11",
+      "beforeRun": true,
+      "what": "Correction to D1: per-Exec Phase 1 sessions do have a closing call, py_short 1 s after the session's second call (rig/phase1.sh --idle 1).",
+      "why": "The E15 driver refuses a corpus with no session of at least three calls (its sampler); the first Phase 1 attempt stopped there with no call run, and its empty cell was removed."
+    },
+    {
+      "id": "D3",
+      "recordedAt": "2026-12-11",
+      "beforeRun": true,
+      "what": "Phase 2's measures are defined in analysis/phase2.py's docstring before any Phase 2 run: readings at end + 15 s and end + 45 s for each ok in-window lease call whose next call is later (the first 5 s sample in a 6 s window holding the session's VM, found by its latest 'lease start'); host memory per VM = own + (rootfs resident + pin) / 128, pooled by mean; latency 'first' = a session's call 0 and 'second' = its later calls; restore = every 'restore phases' line. The cross-check compares, over the window's samples, the host's measured change since the last sample before the rung's first call (worker up, no session run) divided by 128 with the VMs' summed own memory plus the shared file cost divided by 128.",
+      "why": "The sealed criteria name these quantities but not their operational definitions at N = 128. The cross-check is taken at the population level (sum of VMs against the host) because a per-reading host change cannot be attributed to one VM. The base excludes the worker's memfile pin and standbys, which both arms share and which are not session cost."
+    },
+    {
+      "id": "D4",
+      "recordedAt": "2026-12-11",
+      "beforeRun": false,
+      "what": "One Phase 1 cell (baked/pmem-dax-pin/sbx/py_test) had one failed session: its call 0 at 06:10:11Z ended 'worker disconnected' and call 1 'connection refused' at the relay. The cell is rerun after Phase 2 with the host's apt timers stopped; the original cell is kept as superseded and both are reported. The verdict counts the rerun; the failure is listed with its cause in RESULTS.md.",
+      "why": "The host's apt-daily-upgrade.service ran unattended-upgrades from 06:09:29 to 06:11:32Z, re-executed systemd and stopped e15-relay.service at 06:10:24 (journal, /var/log/apt/history.log). The failure is the host's, not the rootfs arm's; apt-daily.timer and apt-daily-upgrade.timer were stopped for the rest of the runs (rig manifest)."
+    },
+    {
+      "id": "D5",
+      "recordedAt": "2026-12-11",
+      "beforeRun": false,
+      "what": "Correction to D3 and SPEC v0.5 §8's host memory per VM: the shared rootfs cost is max(rootfs resident bytes, the pin's charge), not their sum (analysis/phase2.py shared()). Criterion 1 becomes 20.9% (was 19.4%), 1b 21.9% (was 19.9%), rung 4's cross-check 1.026 (was 0.991). No criterion, control or prediction verdict changes.",
+      "why": "The pin (rig/pin-file) drops the file's cache and faults every page in from its own cgroup, so its charge is the file's resident pages plus its page tables; summing the two counted the pinned file twice (Phase 0: pin 889,872,384 B, resident 882,900,992 B). Found in review of PR #44."
+    }
+  ],
+  "decisions_before_the_seal": [
+    "2026-12-10, experimenter: the pmem-nodax control is judged on per-class Phase 1 medians at each reading, 10%; if it misses, DAX's saving is quoted against pmem-nodax.",
+    "2026-12-10, experimenter: restore p95 bar is max(5%, 5 ms).",
+    "2026-12-10, experimenter: the per-VM figure is own memory (SPEC v0.4), with the shared file cost amortised over N, and a host cross-check within 10% at N = 128.",
+    "2026-12-10, experimenter: the +45 s reading is judged as criterion 1b at 15%."
+  ],
+  "sealedAt": "2026-12-11T03:12:23Z",
+  "sealNote": "Sealed by the experimenter (\"seal\", 2026-12-10) after Phase 0, before any Phase 1 or Phase 2 run. Never edited after this commit; deviations are appended to 'deviations' only."
+}

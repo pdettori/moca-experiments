@@ -1,0 +1,91 @@
+{
+ "arm": "baked/blk/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e20p0-baked-blk-py_test-1796938528-0-0",
+   "class": "py_test",
+   "arm": "baked/blk/ship-300",
+   "ok": true,
+   "first_ms": 63247.114,
+   "second_ms": 60953.179,
+   "readings": {
+    "peak": {
+     "t": 1796938635.803,
+     "host_used": 7013720064,
+     "pin": null,
+     "files": {
+      "rootfs": 145510400,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 316346368,
+     "private": 316346368,
+     "pmem_private": 0,
+     "pss": 347527168,
+     "rss": 378716160,
+     "pmem_rss": 0,
+     "memory_current": 467873792,
+     "charge": 320028672,
+     "majflt": 47
+    },
+    "plus15": {
+     "t": 1796938677.807,
+     "host_used": 7000432640,
+     "pin": null,
+     "files": {
+      "rootfs": 145510400,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 293359616,
+     "private": 293359616,
+     "pmem_private": 0,
+     "pss": 324614144,
+     "rss": 355876864,
+     "pmem_rss": 0,
+     "memory_current": 444858368,
+     "charge": 297013248,
+     "majflt": 47
+    },
+    "plus45": {
+     "t": 1796938707.811,
+     "host_used": 6923501568,
+     "pin": null,
+     "files": {
+      "rootfs": 145510400,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 242204672,
+     "private": 242204672,
+     "pmem_private": 0,
+     "pss": 267626496,
+     "rss": 293056512,
+     "pmem_rss": 0,
+     "memory_current": 393510912,
+     "charge": 245665792,
+     "majflt": 47
+    },
+    "tail": {
+     "t": 1796938764.818,
+     "host_used": 6906109952,
+     "pin": null,
+     "files": {
+      "rootfs": 145510400,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 242208768,
+     "private": 242208768,
+     "pmem_private": 0,
+     "pss": 267628544,
+     "rss": 293056512,
+     "pmem_rss": 0,
+     "memory_current": 393433088,
+     "charge": 245587968,
+     "majflt": 47
+    }
+   }
+  }
+ ]
+}

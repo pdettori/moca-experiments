@@ -1,0 +1,20 @@
+{
+  "hash_version": 2,
+  "image": "e20-b17233c8-baked-blk",
+  "vmm": "firecracker",
+  "instance_type": "m7i.metal-24xl",
+  "kernel_release": "6.18.44+",
+  "guest_ram_mb": 1024,
+  "vcpus": 1,
+  "capabilities": ["base64","bash","curl","file","git","python3","rg"],
+  "features": ["lease-v1", "lease-processes-v1", "balloon-fpr-v1"],
+  "built_at": "2026-12-10T21:13:27Z",
+  "kernel_sha256": "sha256:d8ced68bd61e27b6813e2c993cc53a4029c59e13210672180591c84109684fe4",
+  "rootfs_sha256": "sha256:ad7d70f521982d0721781c20b30638ef2b7f7f05bd6c09c8e4517180dc0c6bd3",
+  "agent_sha256": "sha256:82678951a8447a63eec58f6b01d9282691e47d19daf61929896d7bdd807d2b7b",
+  "vmstate_sha256": "sha256:6443b54945d02d97f9f48b9e4b2ec444a2e9cbe0c40bf114e4dbb8c41938edf8",
+  "memfile_sha256": "sha256:1886f075b30d4c1b0d48fbff4db76d63c94d3366599e8b2cb4ca9799b210d22a",
+  "source_image_digest": "sha256:e8207aef109eeb16e47885a069a76242a5c3a08259e4a09a50d2a0fea0b97e91",
+  "workspace_mb": 2048,
+  "hash": "sha256:89ad08bfead40365100b9113894c4fe90913d84ed18bbf833ee5a5fbc01a2405"
+}

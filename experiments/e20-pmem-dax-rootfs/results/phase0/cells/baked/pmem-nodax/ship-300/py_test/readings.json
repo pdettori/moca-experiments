@@ -1,0 +1,91 @@
+{
+ "arm": "baked/pmem-nodax/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e20p0-baked-pmem-nodax-py_test-1796939816-0-0",
+   "class": "py_test",
+   "arm": "baked/pmem-nodax/ship-300",
+   "ok": true,
+   "first_ms": 63119.476,
+   "second_ms": 61681.135,
+   "readings": {
+    "peak": {
+     "t": 1796939947.145,
+     "host_used": 7005356032,
+     "pin": null,
+     "files": {
+      "rootfs": 189054976,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 316444672,
+     "private": 468840448,
+     "pmem_private": 152395776,
+     "pss": 499824640,
+     "rss": 530817024,
+     "pmem_rss": 152395776,
+     "memory_current": 512761856,
+     "charge": 473788416,
+     "majflt": 1437
+    },
+    "plus15": {
+     "t": 1796939966.148,
+     "host_used": 6992343040,
+     "pin": null,
+     "files": {
+      "rootfs": 189054976,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 314994688,
+     "private": 467390464,
+     "pmem_private": 152395776,
+     "pss": 498366464,
+     "rss": 529350656,
+     "pmem_rss": 152395776,
+     "memory_current": 511610880,
+     "charge": 472637440,
+     "majflt": 1437
+    },
+    "plus45": {
+     "t": 1796939996.151,
+     "host_used": 6938947584,
+     "pin": null,
+     "files": {
+      "rootfs": 189054976,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 241025024,
+     "private": 393420800,
+     "pmem_private": 152395776,
+     "pss": 419006464,
+     "rss": 444600320,
+     "pmem_rss": 152395776,
+     "memory_current": 437166080,
+     "charge": 398192640,
+     "majflt": 1437
+    },
+    "tail": {
+     "t": 1796940052.158,
+     "host_used": 6918410240,
+     "pin": null,
+     "files": {
+      "rootfs": 189054976,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 241029120,
+     "private": 393424896,
+     "pmem_private": 152395776,
+     "pss": 419008512,
+     "rss": 444600320,
+     "pmem_rss": 152395776,
+     "memory_current": 437428224,
+     "charge": 398454784,
+     "majflt": 1437
+    }
+   }
+  }
+ ]
+}

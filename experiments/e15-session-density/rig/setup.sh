@@ -61,6 +61,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib.sh"
 # shellcheck source=points.sh
 . "$HERE/points.sh"
+# E20 profile (E20=1, which implies E17C=1 and E17B=1; never with E17D): the same for E20_MOCA_PIN, first. Its
+# checkout ($E15_ROOT/moca-e20), node and stock-build stamps follow E15_MOCA_PIN (lib.sh) like E17d's; no snapshot
+# is built here (E20's leaves are experiments/e20-pmem-dax-rootfs/rig/snapshot-e20.sh's).
+[ "${E20:-}" != 1 ] || e20_require_pin
 # E17d profile (E17D=1, which implies E17C=1 and E17B=1): the same for E17D_MOCA_PIN, first.
 [ "${E17D:-}" != 1 ] || e17d_require_pin
 # E17c profile (E17C=1, which implies E17B=1): the same for E17C_MOCA_PIN, before the E17b checks.
@@ -158,7 +162,11 @@ if [ "$METAL" = 1 ]; then
   for d in "$E15_ROOT/template" "$E15_ROOT/template-mem512"; do e15_require_reflink "$E15_WORKSPACES" "$d"; done
   m_note "workspace_copy=reflink (cp --reflink=always probe from the template dirs into $E15_WORKSPACES)"
 fi
-for d in "$E15_BIN" "$E15_SECRETS" "$E15_STATE" "$E15_LOGS" "$E15_RUNS" "$E15_WORKSPACES" \
+# E20 (E20=1): E15_RUNS is runs-e20/<E20_ROOTFS>, so runs-e20 itself is created (and owned by the login user) first;
+# each rung's mkdir -p makes the other arms' roots under it.
+e20_runs_parent=()
+[ "${E20:-}" != 1 ] || e20_runs_parent=("$(dirname "$E15_RUNS")")
+for d in "$E15_BIN" "$E15_SECRETS" "$E15_STATE" "$E15_LOGS" "${e20_runs_parent[@]}" "$E15_RUNS" "$E15_WORKSPACES" \
   "$E15_JAIL" "$E15_ROOT/go" "$E15_ROOT/template" "$E15_ROOT/template-mem512"; do
   if [ ! -d "$d" ]; then
     sudo -n mkdir -p "$d"

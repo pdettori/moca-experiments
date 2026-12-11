@@ -1,0 +1,91 @@
+{
+ "arm": "baked/pmem-dax-pin/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e20p0-baked-pmem-dax-pin-py_analyze-1796942159-0-0",
+   "class": "py_analyze",
+   "arm": "baked/pmem-dax-pin/ship-300",
+   "ok": true,
+   "first_ms": 16035.608,
+   "second_ms": 14464.58,
+   "readings": {
+    "peak": {
+     "t": 1796942189.53,
+     "host_used": 8318767104,
+     "pin": 889569280,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 710946816,
+     "private": 710946816,
+     "pmem_private": 0,
+     "pss": 815566848,
+     "rss": 920195072,
+     "pmem_rss": 164495360,
+     "memory_current": 989020160,
+     "charge": 718462976,
+     "majflt": 44
+    },
+    "plus15": {
+     "t": 1796942215.527,
+     "host_used": 8091496448,
+     "pin": 889569280,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 520413184,
+     "private": 520413184,
+     "pmem_private": 0,
+     "pss": 625053696,
+     "rss": 729702400,
+     "pmem_rss": 164495360,
+     "memory_current": 797908992,
+     "charge": 527183872,
+     "majflt": 44
+    },
+    "plus45": {
+     "t": 1796942245.529,
+     "host_used": 7907364864,
+     "pin": 889323520,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 312483840,
+     "private": 312483840,
+     "pmem_private": 0,
+     "pss": 412164096,
+     "rss": 511852544,
+     "pmem_rss": 164495360,
+     "memory_current": 589205504,
+     "charge": 318480384,
+     "majflt": 44
+    },
+    "tail": {
+     "t": 1796942289.534,
+     "host_used": 7901954048,
+     "pin": 889323520,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 312483840,
+     "private": 312483840,
+     "pmem_private": 0,
+     "pss": 412164096,
+     "rss": 511852544,
+     "pmem_rss": 164495360,
+     "memory_current": 589205504,
+     "charge": 318480384,
+     "majflt": 44
+    }
+   }
+  }
+ ]
+}

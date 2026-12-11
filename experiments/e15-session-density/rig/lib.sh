@@ -90,6 +90,28 @@ E15_MOCA_URL=${E15_MOCA_URL:-https://github.com/rossoctl/moca.git}
 # scripts) except that the pin is E17D_MOCA_PIN (experiments/e17-lease/rig/e17d-pins.sh), the checkout
 # $E15_ROOT/moca-e17d and the snapshot leaves e17d-<pin8>-<ram> (set below). With E17D unset (or anything but 1)
 # nothing here runs and E17c, E17b and the sealed procedures resolve as before.
+# E20 profile (experiments/e20-pmem-dax-rootfs/PLAN.md): E20=1 is E17C=1 (and so E17B=1; both exported to child
+# scripts) except that the pin is E20_MOCA_PIN (experiments/e20-pmem-dax-rootfs/rig/e20-pins.sh), the checkout
+# $E15_ROOT/moca-e20, the runs root $E15_ROOT/runs-e20/<E20_ROOTFS> and the snapshot leaves
+# e20-<pin8>-<fixture>-<dev> (lib.sh worker_snapimg; the fixture is the point's, points.sh E15_P_FIXTURE). E20_ROOTFS
+# (blk, the default; pmem-nodax; pmem-dax; pmem-dax-pin) picks the rootfs arm; pmem-dax-pin runs the rung with the
+# leaf's rootfs pinned by experiments/e20-pmem-dax-rootfs/rig/pin-file.sh (rung.sh). E20 and E17D are exclusive.
+# With E20 unset (or anything but 1) nothing here runs and E17d, E17c, E17b and the sealed procedures resolve as before.
+if [ "${E20:-}" = 1 ]; then
+  if [ "${E17D:-}" = 1 ]; then
+    printf 'lib.sh: E20=1 and E17D=1 are exclusive profiles (E20 is E17C=1 with its own pin, not E17d)\n' >&2
+    exit 3
+  fi
+  E20_ROOTFS=${E20_ROOTFS:-blk}
+  case "$E20_ROOTFS" in
+  blk | pmem-nodax | pmem-dax | pmem-dax-pin) ;;
+  *)
+    printf 'lib.sh: E20_ROOTFS=%s is not an E20 rootfs arm (blk, pmem-nodax, pmem-dax, pmem-dax-pin)\n' "$E20_ROOTFS" >&2
+    exit 3
+    ;;
+  esac
+  export E17C=1
+fi
 [ "${E17D:-}" != 1 ] || export E17C=1
 [ "${E17C:-}" != 1 ] || export E17B=1
 if [ "${E17B:-}" = 1 ]; then
@@ -126,6 +148,17 @@ if [ "${E17B:-}" = 1 ]; then
     # shellcheck disable=SC1090
     . "$_e17d_f"
   fi
+  if [ "${E20:-}" = 1 ]; then
+    for _e20_f in "$_e17b_here/../../e20-pmem-dax-rootfs/rig/e20-pins.sh" "$_e17b_here/../../e20/rig/e20-pins.sh"; do
+      [ -f "$_e20_f" ] && break
+    done
+    [ -f "$_e20_f" ] || {
+      printf 'lib.sh: E20=1 but no e20-pins.sh at %s or %s\n' "$_e17b_here/../../e20-pmem-dax-rootfs/rig/e20-pins.sh" "$_e17b_here/../../e20/rig/e20-pins.sh" >&2
+      exit 3
+    }
+    # shellcheck disable=SC1090
+    . "$_e20_f"
+  fi
   case "$E15_ROOT" in
   */e15-rig-test.*)
     # shellcheck disable=SC1090
@@ -138,6 +171,8 @@ if [ "${E17B:-}" = 1 ]; then
   [ "${E17C:-}" != 1 ] || E15_MOCA_PIN=$E17C_MOCA_PIN
   # shellcheck disable=SC2153 # assigned by the pin file sourced above
   [ "${E17D:-}" != 1 ] || E15_MOCA_PIN=$E17D_MOCA_PIN
+  # shellcheck disable=SC2153 # assigned by the pin file sourced above
+  [ "${E20:-}" != 1 ] || E15_MOCA_PIN=$E20_MOCA_PIN
 fi
 # e17b_require_pin: refuse an E17B_MOCA_PIN that is not a full 40-hex sha or is the all-zero placeholder.
 # setup.sh and rung.sh call it when E17B=1; teardown.sh does not (it must always be able to undo).
@@ -172,6 +207,18 @@ e17d_require_pin() {
   esac
   printf '%s' "${E17D_MOCA_PIN:-}" | grep -qE '^[0-9a-f]{40}$' ||
     die "E17D_MOCA_PIN '${E17D_MOCA_PIN:-}' is not a full 40-hex sha (e17d-pins.sh)"
+}
+
+# e20_require_pin: the same for E20_MOCA_PIN (e20-pins.sh). setup.sh and rung.sh call it when E20=1, before
+# the E17d, E17c and E17b checks; teardown.sh does not.
+e20_require_pin() {
+  case "${E20_MOCA_PIN:-}" in
+  0000000000000000000000000000000000000000)
+    die "E20_MOCA_PIN is still the placeholder (all zeros) in e20-pins.sh; replace it with the upstream/main sha before any rig run"
+    ;;
+  esac
+  printf '%s' "${E20_MOCA_PIN:-}" | grep -qE '^[0-9a-f]{40}$' ||
+    die "E20_MOCA_PIN '${E20_MOCA_PIN:-}' is not a full 40-hex sha (e20-pins.sh)"
 }
 
 # Ports (SPEC §4): relay attach, relay exec, null-responder (control arm), worker /stats, Redis.
@@ -794,12 +841,16 @@ E15_MOCA=$E15_ROOT/moca
 [ "${E17B:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e17b # E17b profile (above): its own checkout
 [ "${E17C:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e17c # E17c profile (above): its own checkout
 [ "${E17D:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e17d # E17d profile (above): its own checkout
+[ "${E20:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e20   # E20 profile (above): its own checkout
 E15_SNAPDIR=$E15_ROOT/snapshots
 E15_SNAPIMG=e15
 E15_TEMPLATE=$E15_ROOT/template/workspace.img
 E15_WORKSPACES=$E15_ROOT/workspaces
 E15_JAIL=$E15_ROOT/jail
 E15_RUNS=$E15_ROOT/runs
+# E20 profile (above): its own runs root, one per rootfs arm, so a blk and a pmem rung of the same POINT/ARM/N never
+# share a rung directory, and nothing is written under $E15_ROOT/runs (E17's).
+[ "${E20:-}" != 1 ] || E15_RUNS=$E15_ROOT/runs-e20/$E20_ROOTFS
 E15_CORPORA=$E15_ROOT/corpora
 E15_CG=/sys/fs/cgroup/e15.slice
 E15_VMCG=$E15_CG/e15-vms.slice
@@ -1126,7 +1177,11 @@ worker_snapimg() {
     ram=$(e17b_guest_ram_mb) || exit 1
     # E17c (E17C=1, ruling R-i): its own leaves e17c-<E17C pin8>-<ram> (snapshot-e17b.sh under E17C=1)
     # E17d (E17D=1): its own leaves e17d-<E17D pin8>-<ram> (snapshot-e17b.sh under E17D=1)
-    if [ "${E17D:-}" = 1 ]; then
+    # E20 (E20=1): e20-<E20 pin8>-<fixture>-<dev>, 1024 MiB guests only (experiments/e20-pmem-dax-rootfs/rig/snapshot-e20.sh)
+    if [ "${E20:-}" = 1 ]; then
+      [ "$ram" = 1024 ] || die "E20=1 runs 1024 MiB guests only (E17B_GUEST_RAM_MB=$ram): E20's leaves are built at 1024 MiB"
+      echo "e20-${E15_MOCA_PIN:0:8}-$(e20_fixture)-$(e20_rootfs_dev)"
+    elif [ "${E17D:-}" = 1 ]; then
       echo "e17d-${E15_MOCA_PIN:0:8}-$ram"
     elif [ "${E17C:-}" = 1 ]; then echo "e17c-${E15_MOCA_PIN:0:8}-$ram"; else echo "e17b-${E15_MOCA_PIN:0:8}-$ram"; fi
   else
@@ -1141,6 +1196,11 @@ e17b_require_snapshot() {
   local leaf ram
   leaf=$(worker_snapimg) || exit 1
   ram=$(e17b_guest_ram_mb) || exit 1
+  if [ "${E20:-}" = 1 ]; then
+    [ -f "$E15_SNAPDIR/$leaf/manifest.json" ] ||
+      die "no E20 snapshot $E15_SNAPDIR/$leaf (manifest.json): build it with E20=1 experiments/e20-pmem-dax-rootfs/rig/snapshot-e20.sh --fixture $(e20_fixture) --dev $(e20_rootfs_dev)"
+    return 0
+  fi
   [ -f "$E15_SNAPDIR/$leaf/manifest.json" ] ||
     die "no E17b snapshot $E15_SNAPDIR/$leaf (manifest.json): build it with $(if [ "${E17D:-}" = 1 ]; then echo E17D=1; elif [ "${E17C:-}" = 1 ]; then echo E17C=1; else echo E17B=1; fi) experiments/e17-lease/rig/snapshot-e17b.sh --ram-mb $ram --leaf $leaf"
   # E17d (E17D=1): every arm runs on one leaf, and ship-300-l2 needs the process kinds, so the leaf must advertise
@@ -1150,6 +1210,26 @@ e17b_require_snapshot() {
       die "the snapshot $E15_SNAPDIR/$leaf does not advertise lease-processes-v1 (its manifest.json features): E17d's arms need it; build the leaf with E17D=1 experiments/e17-lease/rig/snapshot-e17b.sh"
   fi
 }
+# E20 (E20=1; experiments/e20-pmem-dax-rootfs/SPEC.md §4.2). e20_rootfs_dev: the leaf's device token for E20_ROOTFS
+# (blk -> blk, pmem-nodax -> pmem, pmem-dax and pmem-dax-pin -> dax: the pinned arm runs the DAX leaf). e20_fixture:
+# the point's rootfs fixture (points.sh E15_P_FIXTURE: orig, or baked at pycache-baked). e20_pinned: true for the
+# pinned arm under E20=1. e20_pin_start FILE / e20_pin_stop / e20_pin_status: the pin helper
+# (experiments/e20-pmem-dax-rootfs/rig/pin-file.sh, staged at $E15_ROOT/src/e20/rig; E20_PIN_SCRIPT overrides it for
+# rig.test.sh), run as root; status exits 0 only while a pin is held.
+e20_rootfs_dev() {
+  case "${E20_ROOTFS:-blk}" in
+  blk) echo blk ;;
+  pmem-nodax) echo pmem ;;
+  pmem-dax | pmem-dax-pin) echo dax ;;
+  *) die "E20_ROOTFS=${E20_ROOTFS} is not an E20 rootfs arm (blk, pmem-nodax, pmem-dax, pmem-dax-pin)" ;;
+  esac
+}
+e20_fixture() { echo "${E15_P_FIXTURE:-orig}"; }
+e20_pinned() { [ "${E20:-}" = 1 ] && [ "${E20_ROOTFS:-blk}" = pmem-dax-pin ]; }
+e20_pin_script() { echo "${E20_PIN_SCRIPT:-$E15_ROOT/src/e20/rig/pin-file.sh}"; }
+e20_pin_start() { sudo -n bash "$(e20_pin_script)" start "$1"; }
+e20_pin_stop() { sudo -n bash "$(e20_pin_script)" stop; }
+e20_pin_status() { sudo -n bash "$(e20_pin_script)" status; }
 # e17d_snapshot_lease_processes MANIFEST: true when the manifest's features list lease-processes-v1.
 e17d_snapshot_lease_processes() {
   python3 -c 'import json,sys; sys.exit(0 if "lease-processes-v1" in (json.load(open(sys.argv[1])).get("features") or []) else 1)' "$1" 2>/dev/null

@@ -1,0 +1,19 @@
+E20 uid: 0
+E20 cmdline: console=ttyS0 ro reboot=k panic=1 pci=off root=/dev/pmem0 rootflags=dax pci=off virtio_mmio.device=4K@0xc0001000:5 virtio_mmio.device=4K@0xc0002000:6 virtio_mmio.device=4K@0xc0003000:7 root=/dev/pmem0 ro virtio_mmio.device=4K@0xc0004000:8 virtio_mmio.device=4K@0xc0005000:9
+E20 root mount: /dev/root ext4 ro,relatime,dax=always
+E20 workspace mount: /dev/vdb ext4
+E20 devs: root 259:0 pmem0 259:0 vda 254:0 vdb 254:16
+E20 dax: on
+E20 OK dax
+E20 dd: dd: failed to open '/dev/pmem0': Device or resource busy
+E20 dd rc: 1
+E20 remount rc: 0
+E20 root mount now: rw,relatime,dax=always
+E20 file write rc: 0
+E20 file read back: 
+E20 dmesg: [    0.624560] EXT4-fs (pmem0): mounted filesystem e7b2a032-afa6-445e-a58a-b6e04141cdeb ro with ordered data mode. Quota mode: none.
+E20 dmesg: [    0.625019] VFS: Mounted root (ext4 filesystem) readonly on device 259:0.
+E20 dmesg: [    1.659782] EXT4-fs (vdb): mounted filesystem b5bbdaf8-8e48-4e3b-b4be-b7495430f776 r/w with ordered data mode. Quota mode: none.
+E20 dmesg: [    1.937393] EXT4-fs (pmem0): re-mounted e7b2a032-afa6-445e-a58a-b6e04141cdeb r/w.
+E20 dmesg: [    2.241238] EXT4-fs (pmem0): re-mounted e7b2a032-afa6-445e-a58a-b6e04141cdeb ro.
+E20 WRITE-TEST SURVIVED
