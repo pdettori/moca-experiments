@@ -91,15 +91,33 @@ def charge(vm):
     return cur - max(excl, 0)
 
 
-def the_vm(tick):
+def the_vm(tick, vm_id=None):
+    """The session's VM at a tick: the one with vm_id when the worker log named it (lease sessions), else the
+    one with the most memory (one session at a time; paused standbys hold a few MiB)."""
     vms = [v for v in tick.get("vms", []) if v.get("memory_current") is not None]
+    if vm_id is not None:
+        for v in vms:
+            if v.get("vm_id") == vm_id:
+                return v
+        return None
     return max(vms, key=lambda v: v["memory_current"]) if vms else None
 
 
-def reading(tick):
+def lease_vms(worker_log):
+    """{workspace_key: vm id} from the worker's 'lease start' lines (the session id is the workspace key)."""
+    import re
+    out = {}
+    for line in open(worker_log, errors="replace"):
+        m = re.search(r'lease start workspace_key="([^"]+)" vm=(\S+)', line)
+        if m:
+            out[m.group(1)] = m.group(2)
+    return out
+
+
+def reading(tick, vm_id=None):
     if tick is None:
         return None
-    vm = the_vm(tick)
+    vm = the_vm(tick, vm_id)
     h = tick.get("host", {})
     out = {"t": tick["t"], "host_used": h.get("MemTotal", 0) - h.get("MemAvailable", 0), "pin": tick.get("pin"),
            "files": tick.get("files", {})}
@@ -127,7 +145,7 @@ def last_before(samples, t, after):
     return best
 
 
-def readings(calls, samples, arm):
+def readings(calls, samples, arm, vmmap=None):
     by = {}
     for c in calls:
         by.setdefault(c["session"], []).append(c)
@@ -139,18 +157,20 @@ def readings(calls, samples, arm):
         first, second = cs[0], cs[1]
         nxt = cs[2] if len(cs) > 2 else None
         end = second["end_epoch"]
-        during = [s for s in samples if first["send_epoch"] <= s["t"] <= end and the_vm(s)]
-        peak = max(during, key=lambda s: own(the_vm(s)), default=None)
+        vid = (vmmap or {}).get(sess)
+        during = [s for s in samples if first["send_epoch"] <= s["t"] <= end and the_vm(s, vid)]
+        peak = max(during, key=lambda s: own(the_vm(s, vid)), default=None)
         tail_t = (nxt["send_epoch"] - 1.0) if nxt else (samples[-1]["t"] if samples else end)
         out.append({
-            "session": sess, "class": second["class"], "arm": arm,
+            "session": sess, "class": second["class"], "arm": arm, "vm_id": vid,
+            "first_send": first["send_epoch"],
             "ok": all(c.get("status") == "ok" for c in cs[:2]),
             "first_ms": first["observed_ms"], "second_ms": second["observed_ms"],
             "readings": {
-                "peak": reading(peak),
-                "plus15": reading(first_at(samples, end + 15)),
-                "plus45": reading(first_at(samples, end + 45)),
-                "tail": reading(last_before(samples, tail_t, end + 1)),
+                "peak": reading(peak, vid),
+                "plus15": reading(first_at(samples, end + 15), vid),
+                "plus45": reading(first_at(samples, end + 45), vid) if nxt is None or nxt["send_epoch"] > end + 45 else None,
+                "tail": reading(last_before(samples, tail_t, end + 1), vid) if nxt is not None else None,
             },
         })
     return {"arm": arm, "sessions": out}
@@ -235,6 +255,7 @@ def main(argv=None):
     r.add_argument("--calls", required=True)
     r.add_argument("--samples", required=True)
     r.add_argument("--arm", required=True)
+    r.add_argument("--worker-log", default=None, help="map lease sessions to their VM by the lease start lines")
     g = sub.add_parser("gate")
     g.add_argument("--blk", required=True)
     g.add_argument("--dax", required=True)
@@ -250,7 +271,8 @@ def main(argv=None):
         sys.stdout.write(summary(a.root))
         return 0
     if a.cmd == "readings":
-        doc = readings(load_calls(a.calls), load_samples(a.samples), a.arm)
+        vmmap = lease_vms(a.worker_log) if a.worker_log else None
+        doc = readings(load_calls(a.calls), load_samples(a.samples), a.arm, vmmap)
     elif a.cmd == "pair":
         doc = pair(load_calls(a.calls), load_samples(a.samples))
     else:

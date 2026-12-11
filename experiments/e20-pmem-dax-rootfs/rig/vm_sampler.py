@@ -10,7 +10,7 @@ Each line holds:
   pin      the pin cgroup's memory.current (bytes), or null when there is no pin
   files    {NAME: resident bytes} for each --file, from `e20-pin-file resident` (mincore)
   vms      one entry per VM cgroup under --vmcg that holds a firecracker process:
-             cg, memory_current, stat (anon, file, file_mapped, shmem, file_dirty, file_writeback,
+             cg, vm_id (Firecracker's --id, the worker's VM id), memory_current, stat (anon, file, file_mapped, shmem, file_dirty, file_writeback,
              pgmajfault), pid, majflt, rollup (smaps_rollup: Rss, Pss, Pss_Anon, Pss_File,
              Shared_Clean, Shared_Dirty, Private_Clean, Private_Dirty, Swap, Locked) and pmem (the
              same fields summed over the VMAs that map a file named rootfs: the pmem device)
@@ -92,13 +92,27 @@ def fc_pids(cg, proc="/proc"):
     return pids
 
 
-def vm_entry(cg, proc="/proc"):
+def vm_id(pid, proc="/proc"):
+    """Firecracker's --id argument (the worker's VM id, as its lease log names it), or None."""
+    try:
+        with open(os.path.join(proc, str(pid), "cmdline"), "rb") as f:
+            args = f.read().split(b"\0")
+    except OSError:
+        return None
+    for i, a in enumerate(args[:-1]):
+        if a == b"--id":
+            return args[i + 1].decode(errors="replace")
+    return None
+
+
+def vm_entry(cg, proc="/proc", full=True):
     pids = fc_pids(cg, proc)
     if not pids:
         return None
     pid = pids[0]
     cur = read(os.path.join(cg, "memory.current"))
-    e = {"cg": os.path.basename(cg), "memory_current": int(cur) if cur else None, "stat": memstat(cg),
+    e = {"cg": os.path.basename(cg), "vm_id": vm_id(pid, proc), "memory_current": int(cur) if cur else None,
+         "stat": memstat(cg),
          "pid": pid, "majflt": None, "rollup": None, "pmem": None}
     st = read(os.path.join(proc, str(pid), "stat"))
     if st:
@@ -106,7 +120,7 @@ def vm_entry(cg, proc="/proc"):
     roll = read(os.path.join(proc, str(pid), "smaps_rollup"))
     if roll:
         e["rollup"] = smaps_fields(roll)
-    sm = read(os.path.join(proc, str(pid), "smaps"))
+    sm = read(os.path.join(proc, str(pid), "smaps")) if full else None
     if sm:
         e["pmem"] = smaps_fields(sm, is_rootfs)
     return e

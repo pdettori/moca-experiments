@@ -49,6 +49,7 @@ def fake(tmp):
     mk(tmp, "cg/e15-vms.slice/vm1/memory.current", "123456\n")
     mk(tmp, "cg/e15-vms.slice/vm1/memory.stat", "anon 1000\nfile 2000\nfile_mapped 300\nshmem 0\nother 9\npgmajfault 7\n")
     mk(tmp, "proc/101/comm", "firecracker\n")
+    mk(tmp, "proc/101/cmdline", "/firecracker\0--id\0vm-7\0--start-time-us\x001\0")
     mk(tmp, "proc/101/stat", "101 (fire cracker) S 1 101 101 0 -1 4194560 10 0 42 0 1 2 0 0 20 0 1 0 5 0 0\n")
     mk(tmp, "proc/101/smaps", SMAPS)
     mk(tmp, "proc/101/smaps_rollup", "\n".join(l for l in SMAPS.splitlines()[1:11] if l.endswith("kB")) + "\n")
@@ -71,6 +72,7 @@ def test_vm_entry_and_pmem_vma(tmp_path):
     assert [e["cg"] for e in entries] == ["vm1"]  # the worker's cgroup is not a VM
     e = entries[0]
     assert e["memory_current"] == 123456
+    assert e["vm_id"] == "vm-7"
     assert e["stat"] == {"anon": 1000, "file": 2000, "file_mapped": 300, "shmem": 0, "pgmajfault": 7}
     assert e["majflt"] == 42  # field 12, with a space in comm
     assert e["pmem"]["Rss"] == 40960 * 1024 and e["pmem"]["Shared_Clean"] == 40960 * 1024

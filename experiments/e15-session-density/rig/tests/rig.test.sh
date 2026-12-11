@@ -3233,6 +3233,12 @@ test_e20_rung() {
   out=$(E20_FAKE_STATUS=1 PATH="$rr:$PATH" "${hdr[@]}" bash "$RIG/rung.sh" sbx 1 default 2>&1; echo "rc=$?")
   check "e20 rung: with no pin held an unpinned rung passes the check and writes its rung dir under runs-e20/blk, not runs/" \
     "$(printf '%s' "$out" | grep -c 'pin is still held')/$([ -d "$TROOT/runs-e20/blk/default/sbx/N1" ] && echo dir || echo nodir)/$([ "$(find "$TROOT/runs" -print 2>/dev/null | LC_ALL=C sort | cksum)" = "$e15runs_before" ] && echo runs-untouched || echo runs-changed)/$(grep -c '^pin status$' "$TMP/e20-pin.log")" "0/dir/runs-untouched/1"
+  # Sealed deviation D2: under E20 a rung at N > 1 needs no N=1 baseline (params.json names the waiver).
+  check "e20 rung: the baseline waiver is its own branch before the N > 1 lookup, and records why" \
+    "$(awk '/^elif \[ "\$\{E20:-\}" = 1 \] && \[ "\$N" != 1 \]; then$/{a=NR} /^elif \[ "\$N" != 1 \]; then$/{b=NR} END{print (a&&b&&a<b)?"order":"bad"}' "$RIG/rung.sh")/$(grep -c 'baseline_src="none (E20: criteria compare rootfs arms directly' "$RIG/rung.sh")" "order/1"
+  out=$(E20_FAKE_STATUS=1 PATH="$rr:$PATH" "${hdr[@]}" bash "$RIG/rung.sh" sbx 2 default 2>&1; echo "rc=$?")
+  check "e20 rung: an N = 2 rung under E20 does not stop for a missing N=1 baseline" \
+    "$(printf '%s' "$out" | grep -c 'no N=1 baseline')/$([ -d "$TROOT/runs-e20/blk/default/sbx/N2" ] && echo dir || echo nodir)" "0/dir"
   rm -rf "${TROOT:?}/corpora" "${TROOT:?}/src" "${TROOT:?}/bin" "${TROOT:?}/template" "${TROOT:?}/state" "${TROOT:?}/snapshots" "${TROOT:?}/runs-e20" "$rr"
 }
 test_e20_pin_is_a_full_sha

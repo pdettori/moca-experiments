@@ -101,7 +101,22 @@
       "note": "Phase 0 single samples: within 8% at +15 s; 11% below at py_analyze +45 s. If it misses, DAX's saving is quoted against pmem-nodax."
     }
   ],
-  "deviations": [],
+  "deviations": [
+    {
+      "id": "D1",
+      "recordedAt": "2026-12-11",
+      "beforeRun": true,
+      "what": "Phase 1 uses Phase 0's session shape (rig/phase1.sh) instead of E17's classprobe.sh: per cell eleven sessions in one N = 1 rung, the class twice, then 55 s idle and py_short in lease mode (no closing call per-Exec); session 00 warms the host page cache and is excluded, sessions 01-10 are the ten samples.",
+      "why": "classprobe.sh's corpora draw calls with the corpus's gaps, so the +15 s and +45 s readings that control_nodax and prediction 6 need would mostly not exist. The warm-up session makes every sample's first call read a warm host cache, the steady state; Phase 0 recorded the cold case."
+    },
+    {
+      "id": "D2",
+      "recordedAt": "2026-12-11",
+      "beforeRun": true,
+      "what": "Phase 2 rungs run without E15's N = 1 baseline.json (rung.sh under E20=1 records baseline_source 'none (E20: ...)').",
+      "why": "E20's criteria compare rootfs arms directly; E15's condition 4 (the baseline's use) is not one of them. Building six baselines (baseline.sh) would take about a day of rig time for an unused number."
+    }
+  ],
   "decisions_before_the_seal": [
     "2026-12-10, experimenter: the pmem-nodax control is judged on per-class Phase 1 medians at each reading, 10%; if it misses, DAX's saving is quoted against pmem-nodax.",
     "2026-12-10, experimenter: restore p95 bar is max(5%, 5 ms).",

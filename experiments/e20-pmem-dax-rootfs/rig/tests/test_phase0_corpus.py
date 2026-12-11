@@ -41,6 +41,20 @@ def test_one_session_per_class(tmp_path):
     assert len({s["user"] for s in pair}) == 2
 
 
+def test_phase1_sessions_and_idle(tmp_path):
+    out = str(tmp_path / "p1")
+    pc.main([source(str(tmp_path)), out, "--classes", "py_import", "--sessions", "11", "--idle", "55", "--prefix", "e20p1"])
+    ss = [json.loads(l) for l in open(os.path.join(out, "py_import", "corpus.jsonl"))]
+    assert [s["session"] for s in ss][:2] == ["e20p1-py_import-00", "e20p1-py_import-01"] and len(ss) == 11
+    assert ss[3]["calls"][2]["offset_ms"] == (pc.CAP_S["py_import"] + 55) * 1000
+    rep = json.load(open(os.path.join(out, "py_import", "corpus-report.json")))
+    assert rep["span_ms"] == sum(pc.span_ms(s) for s in ss)  # sessions run one after another at N = 1
+    out0 = str(tmp_path / "p1x")
+    pc.main([source(str(tmp_path)), out0, "--classes", "py_grep", "--sessions", "3", "--idle", "0"])
+    ss = [json.loads(l) for l in open(os.path.join(out0, "py_grep", "corpus.jsonl"))]
+    assert [len(s["calls"]) for s in ss] == [2, 2, 2]  # per-Exec: no closing call
+
+
 def test_missing_class_refused(tmp_path):
     src = str(tmp_path / "s.jsonl")
     with open(src, "w") as f:

@@ -197,6 +197,11 @@ baseline_path=null
 baseline_src=none
 if [ "$ARM" = control ]; then
   baseline_src="none (control: A2 and transport only)"
+elif [ "${E20:-}" = 1 ] && [ "$N" != 1 ]; then
+  # E20 (E20=1; experiments/e20-pmem-dax-rootfs, sealed deviation D2): no N=1 baseline. E20's criteria judge raw
+  # latency and memory against the blk rung, not E15's condition 4, so the baseline's class medians are not used;
+  # record.py takes a null baseline (as the control arm's) and leaves condition 4 unevaluated.
+  baseline_src="none (E20: criteria compare rootfs arms directly; E15 condition 4 unevaluated)"
 elif [ "$N" != 1 ]; then
   sha_of() { python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
   lib_sha=$(sha_of "$LIBRARY")
