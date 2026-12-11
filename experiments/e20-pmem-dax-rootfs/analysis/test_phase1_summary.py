@@ -25,7 +25,8 @@ def test_warmup_dropped_and_nearest_rank_p95(tmp_path):
     cell(tmp_path, "baked/blk/sbx/py_import", [9999] + list(range(100, 1001, 100)), [50] * 11, 100)
     st = p1.load(str(tmp_path))[("baked", "blk", "sbx", "py_import")]
     assert st["n"] == 10 and st["first_ms"]["p95"] == 1000 and st["first_ms"]["median"] == 550
-    assert st["own_mib"]["plus15"] == 100 and st["own_mib"]["tail"] is None
+    # per-Exec: only the peak reading exists (SPEC §5)
+    assert st["own_mib"]["peak"] == 100 and st["own_mib"]["plus15"] is None and st["own_n"]["plus15"] == 0
 
 
 def test_checks(tmp_path):

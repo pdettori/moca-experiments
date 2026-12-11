@@ -92,12 +92,13 @@ def charge(vm):
 
 
 def the_vm(tick, vm_id=None):
-    """The session's VM at a tick: the one with vm_id when the worker log named it (lease sessions), else the
-    one with the most memory (one session at a time; paused standbys hold a few MiB)."""
+    """The session's VM at a tick: the one with vm_id (a VM id, or a set of them: a per-Exec session's VMs) when the
+    worker log named it, else the one with the most memory (Phase 0's single sessions)."""
     vms = [v for v in tick.get("vms", []) if v.get("memory_current") is not None]
     if vm_id is not None:
+        ids = vm_id if isinstance(vm_id, (set, frozenset)) else {vm_id}
         for v in vms:
-            if v.get("vm_id") == vm_id:
+            if v.get("vm_id") in ids:
                 return v
         return None
     return max(vms, key=lambda v: v["memory_current"]) if vms else None
@@ -112,6 +113,18 @@ def lease_vms(worker_log):
         if m:
             out[m.group(1)] = m.group(2)
     return out
+
+
+def exec_vms(worker_log):
+    """{workspace_key: frozenset of vm ids} from the worker's 'exec req=... workspace_key=... vm=' lines: a per-Exec
+    session's VMs, one per call."""
+    import re
+    out = {}
+    for line in open(worker_log, errors="replace"):
+        m = re.search(r'exec req=\S+ workspace_key="([^"]+)" .*?\bvm=(\S+)', line)
+        if m:
+            out.setdefault(m.group(1), set()).add(m.group(2))
+    return {k: frozenset(v) for k, v in out.items()}
 
 
 def reading(tick, vm_id=None):
@@ -162,7 +175,8 @@ def readings(calls, samples, arm, vmmap=None):
         peak = max(during, key=lambda s: own(the_vm(s, vid)), default=None)
         tail_t = (nxt["send_epoch"] - 1.0) if nxt else (samples[-1]["t"] if samples else end)
         out.append({
-            "session": sess, "class": second["class"], "arm": arm, "vm_id": vid,
+            "session": sess, "class": second["class"], "arm": arm,
+            "vm_id": sorted(vid) if isinstance(vid, (set, frozenset)) else vid,
             "first_send": first["send_epoch"],
             "ok": all(c.get("status") == "ok" for c in cs[:2]),
             "first_ms": first["observed_ms"], "second_ms": second["observed_ms"],
@@ -256,6 +270,7 @@ def main(argv=None):
     r.add_argument("--samples", required=True)
     r.add_argument("--arm", required=True)
     r.add_argument("--worker-log", default=None, help="map lease sessions to their VM by the lease start lines")
+    r.add_argument("--exec-log", default=None, help="map per-Exec sessions to their VMs by the exec lines")
     g = sub.add_parser("gate")
     g.add_argument("--blk", required=True)
     g.add_argument("--dax", required=True)
@@ -271,7 +286,7 @@ def main(argv=None):
         sys.stdout.write(summary(a.root))
         return 0
     if a.cmd == "readings":
-        vmmap = lease_vms(a.worker_log) if a.worker_log else None
+        vmmap = lease_vms(a.worker_log) if a.worker_log else (exec_vms(a.exec_log) if a.exec_log else None)
         doc = readings(load_calls(a.calls), load_samples(a.samples), a.arm, vmmap)
     elif a.cmd == "pair":
         doc = pair(load_calls(a.calls), load_samples(a.samples))

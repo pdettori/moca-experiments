@@ -128,3 +128,13 @@ def test_own_excludes_the_pmem_vma():
           "pmem": {"Private_Clean": 100 * MIB, "Private_Dirty": 0}}
     assert p0.private(vm) == 180 * MIB and p0.own(vm) == 80 * MIB
     assert p0.own({"rollup": {"Private_Dirty": 5 * MIB}}) == 5 * MIB  # blk: no pmem VMA
+
+
+def test_exec_vms_and_set_match(tmp_path):
+    p = tmp_path / "worker.log"
+    p.write_text('2026-12-11T06:09:42Z vmpool: exec req=1 workspace_key="k" kind=command vm=vm-52 cold="x" exit=0\n'
+                 '2026-12-11T06:10:11Z vmpool: exec req=2 workspace_key="k" kind=command vm=vm-55 cold="y" exit=0\n')
+    assert p0.exec_vms(str(p)) == {"k": frozenset({"vm-52", "vm-55"})}
+    tick_ = {"vms": [{"vm_id": "vm-99", "memory_current": 9 * MIB}, {"vm_id": "vm-55", "memory_current": 1 * MIB}]}
+    assert p0.the_vm(tick_, frozenset({"vm-52", "vm-55"}))["vm_id"] == "vm-55"
+    assert p0.the_vm(tick_, frozenset({"vm-1"})) is None

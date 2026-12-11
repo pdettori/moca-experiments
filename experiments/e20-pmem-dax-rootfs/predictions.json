@@ -129,6 +129,13 @@
       "beforeRun": true,
       "what": "Phase 2's measures are defined in analysis/phase2.py's docstring before any Phase 2 run: readings at end + 15 s and end + 45 s for each ok in-window lease call whose next call is later (the first 5 s sample in a 6 s window holding the session's VM, found by its latest 'lease start'); host memory per VM = own + (rootfs resident + pin) / 128, pooled by mean; latency 'first' = a session's call 0 and 'second' = its later calls; restore = every 'restore phases' line. The cross-check compares, over the window's samples, the host's measured change since the last sample before the rung's first call (worker up, no session run) divided by 128 with the VMs' summed own memory plus the shared file cost divided by 128.",
       "why": "The sealed criteria name these quantities but not their operational definitions at N = 128. The cross-check is taken at the population level (sum of VMs against the host) because a per-reading host change cannot be attributed to one VM. The base excludes the worker's memfile pin and standbys, which both arms share and which are not session cost."
+    },
+    {
+      "id": "D4",
+      "recordedAt": "2026-12-11",
+      "beforeRun": false,
+      "what": "One Phase 1 cell (baked/pmem-dax-pin/sbx/py_test) had one failed session: its call 0 at 06:10:11Z ended 'worker disconnected' and call 1 'connection refused' at the relay. The cell is rerun after Phase 2 with the host's apt timers stopped; the original cell is kept as superseded and both are reported. The verdict counts the rerun; the failure is listed with its cause in RESULTS.md.",
+      "why": "The host's apt-daily-upgrade.service ran unattended-upgrades from 06:09:29 to 06:11:32Z, re-executed systemd and stopped e15-relay.service at 06:10:24 (journal, /var/log/apt/history.log). The failure is the host's, not the rootfs arm's; apt-daily.timer and apt-daily-upgrade.timer were stopped for the rest of the runs (rig manifest)."
     }
   ],
   "decisions_before_the_seal": [
