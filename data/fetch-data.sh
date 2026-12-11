@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the raw experiment archives from the data-v1/v3/v4/v5/v6/v7/v8 releases, verify their sha256, and
+# Download the raw experiment archives from the data-v1/v3/v4/v5/v6/v7/v9 releases, verify their sha256, and
 # unpack them into the experiment directories. See data/MANIFEST.md.
 #
 # The data-v1 archives were built before the 2026-11 experiments/ reorganization, so their
@@ -23,7 +23,7 @@ sha_of() {
     e17b) echo c594c171edc54cf6382ac1c222eddac35566eac551c7654651d1eb797bcf7cba ;;
     e17c) echo ac540c22f1064adc3d133dd98bd69f36ac9fcc348f35820486101f94ec9dda3c ;;
     e17d) echo e671b38144663bc32336ae4ef36f63ad40c2d56065c55d8c7baea6a9ed8c4c82 ;;
-    e20) echo f99e0ef5b204a217498dc4b9029fe383c4ecd1884b7537373c08d8cc60a69f2d ;;
+    e20) echo c1bd309fd540a155ddd99fa504848ae1c86c9dd89aae7e30ad4702e123cb21eb ;;
     *) return 1 ;;
   esac
 }
@@ -35,7 +35,7 @@ tag_of() {
     e17b) echo data-v5 ;;
     e17c) echo data-v6 ;;
     e17d) echo data-v7 ;;
-    e20) echo data-v8 ;;
+    e20) echo data-v9 ;;
     *) return 1 ;;
   esac
 }
