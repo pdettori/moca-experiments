@@ -10,6 +10,8 @@
 # rootfs file's clean page cache is dropped; a pinned rung's pin drops it itself. vm_sampler.py samples every VM and
 # the host every 5 s for the whole rung. Results: $E15_ROOT/e20/phase2/<rung>/ (samples.jsonl, calls.jsonl,
 # params.json, record.json, worker.log, rung.log). A rung whose calls.jsonl is copied is skipped, so a rerun resumes.
+# E15_WS_DELTA_MB=8, as E17's N = 128 pycache rungs: the measured per-workspace delta is about 2 MiB, and rung.sh's
+# static estimate (370 MiB a workspace, 2048 of them) refuses the rung on the rig's disk.
 set -euo pipefail
 E15_PROG=phase2.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,7 +51,7 @@ run_rung() { # NUMBER ARM ROOTFS
     --file "rootfs=$leafdir/rootfs" --file "memfile=$leafdir/memfile" --stop "$out/.stop" &
   spid=$!
   log "rung $k: rung.sh $arm 128 pycache-baked, E20_ROOTFS=$rootfs (log $out/rung.log)"
-  env E20=1 E20_ROOTFS="$rootfs" E15_TAG="e20p2" bash "$E15_RIG/rung.sh" "$arm" 128 pycache-baked >"$out/rung.log" 2>&1 || rc=$?
+  env E20=1 E20_ROOTFS="$rootfs" E15_TAG="e20p2" E15_WS_DELTA_MB="${E15_WS_DELTA_MB:-8}" bash "$E15_RIG/rung.sh" "$arm" 128 pycache-baked >"$out/rung.log" 2>&1 || rc=$?
   touch "$out/.stop"
   wait "$spid" || true
   run=$E15_ROOT/runs-e20/$rootfs/pycache-baked/$arm/N128-e20p2
