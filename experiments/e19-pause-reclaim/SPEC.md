@@ -91,7 +91,7 @@ Checked at moca `upstream/main` `f65d7098` (2026-12-10).
    **The guard is one-shot, never a sweep.** It watches the VM slice for new cgroup directories (inotify
    `IN_CREATE`) and writes 0 once, at each cgroup's creation. It never revisits a cgroup. So a probe's
    raised limit cannot be reset during its reclaim write, even while per-`Exec` cgroups keep appearing
-   beside it. Two safety nets cover the gaps:
+   beside it. Three details make that hold:
    - **Startup:** if the guard starts after cgroups already exist, it sets each existing one once.
    - **Probe write ownership:** the cycle script writes each probe's limit after the guard's
      creation-time write, and is the only writer afterwards.
