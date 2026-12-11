@@ -1,0 +1,93 @@
+{
+ "arm": "o-4/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e21p0-o4-py_import-1797019265-0-0",
+   "class": "py_import",
+   "arm": "o-4/ship-300",
+   "vm_id": "vm-2",
+   "first_send": 1797019281.5652497,
+   "ok": true,
+   "first_ms": 796.692,
+   "second_ms": 459.278,
+   "readings": {
+    "peak": {
+     "t": 1797019282.029,
+     "host_used": 7105888256,
+     "pin": null,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 112357376,
+     "private": 112357376,
+     "pmem_private": 0,
+     "pss": 137345024,
+     "rss": 162340864,
+     "pmem_rss": 0,
+     "memory_current": 116756480,
+     "charge": 114958336,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1797019298.032,
+     "host_used": 7122608128,
+     "pin": null,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 181501952,
+     "private": 181501952,
+     "pmem_private": 0,
+     "pss": 212531200,
+     "rss": 243568640,
+     "pmem_rss": 0,
+     "memory_current": 185864192,
+     "charge": 184004608,
+     "majflt": 46
+    },
+    "plus45": {
+     "t": 1797019328.036,
+     "host_used": 7046504448,
+     "pin": null,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 93577216,
+     "private": 93577216,
+     "pmem_private": 0,
+     "pss": 118835200,
+     "rss": 144101376,
+     "pmem_rss": 0,
+     "memory_current": 97738752,
+     "charge": 95830016,
+     "majflt": 46
+    },
+    "tail": {
+     "t": 1797019361.04,
+     "host_used": 7036522496,
+     "pin": null,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 93581312,
+     "private": 93581312,
+     "pmem_private": 0,
+     "pss": 118935552,
+     "rss": 144297984,
+     "pmem_rss": 0,
+     "memory_current": 97492992,
+     "charge": 95584256,
+     "majflt": 46
+    }
+   }
+  }
+ ]
+}

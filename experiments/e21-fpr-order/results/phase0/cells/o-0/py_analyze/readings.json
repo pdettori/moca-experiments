@@ -1,0 +1,93 @@
+{
+ "arm": "o-0/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e21p0-o0-py_analyze-1797019678-0-0",
+   "class": "py_analyze",
+   "arm": "o-0/ship-300",
+   "vm_id": "vm-2",
+   "first_send": 1797019684.8439922,
+   "ok": true,
+   "first_ms": 17947.982,
+   "second_ms": 14738.983,
+   "readings": {
+    "peak": {
+     "t": 1797019706.616,
+     "host_used": 7964925952,
+     "pin": null,
+     "files": {
+      "rootfs": 138473472,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 844046336,
+     "private": 844046336,
+     "pmem_private": 0,
+     "pss": 869933056,
+     "rss": 895827968,
+     "pmem_rss": 0,
+     "memory_current": 1260879872,
+     "charge": 851828736,
+     "majflt": 46
+    },
+    "plus15": {
+     "t": 1797019732.621,
+     "host_used": 7542026240,
+     "pin": null,
+     "files": {
+      "rootfs": 138473472,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 470040576,
+     "private": 470040576,
+     "pmem_private": 0,
+     "pss": 496009216,
+     "rss": 521986048,
+     "pmem_rss": 0,
+     "memory_current": 886722560,
+     "charge": 477503488,
+     "majflt": 46
+    },
+    "plus45": {
+     "t": 1797019762.609,
+     "host_used": 7085977600,
+     "pin": null,
+     "files": {
+      "rootfs": 138473472,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 85991424,
+     "private": 85991424,
+     "pmem_private": 0,
+     "pss": 102088704,
+     "rss": 118194176,
+     "pmem_rss": 0,
+     "memory_current": 501784576,
+     "charge": 92565504,
+     "majflt": 46
+    },
+    "tail": {
+     "t": 1797019806.615,
+     "host_used": 7051001856,
+     "pin": null,
+     "files": {
+      "rootfs": 138473472,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 86016000,
+     "private": 86016000,
+     "pmem_private": 0,
+     "pss": 102199296,
+     "rss": 118390784,
+     "pmem_rss": 0,
+     "memory_current": 501739520,
+     "charge": 92520448,
+     "majflt": 46
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,93 @@
+{
+ "arm": "o-def/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e21p0-odef-py_grep-1797019043-0-0",
+   "class": "py_grep",
+   "arm": "o-def/ship-300",
+   "vm_id": "vm-2",
+   "first_send": 1797019050.9964747,
+   "ok": true,
+   "first_ms": 2397.134,
+   "second_ms": 116.108,
+   "readings": {
+    "peak": {
+     "t": 1797019052.762,
+     "host_used": 7078989824,
+     "pin": null,
+     "files": {
+      "rootfs": 68620288,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 77938688,
+     "private": 77938688,
+     "pmem_private": 0,
+     "pss": 101650432,
+     "rss": 125370368,
+     "pmem_rss": 0,
+     "memory_current": 150978560,
+     "charge": 80556032,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1797019068.764,
+     "host_used": 7041769472,
+     "pin": null,
+     "files": {
+      "rootfs": 91504640,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 101789696,
+     "private": 101789696,
+     "pmem_private": 0,
+     "pss": 130617344,
+     "rss": 159453184,
+     "pmem_rss": 0,
+     "memory_current": 198131712,
+     "charge": 104767488,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1797019098.768,
+     "host_used": 7009054720,
+     "pin": null,
+     "files": {
+      "rootfs": 91504640,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 83320832,
+     "private": 83320832,
+     "pmem_private": 0,
+     "pss": 109772800,
+     "rss": 136232960,
+     "pmem_rss": 0,
+     "memory_current": 178978816,
+     "charge": 85565440,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1797019131.771,
+     "host_used": 7024930816,
+     "pin": null,
+     "files": {
+      "rootfs": 91504640,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 83324928,
+     "private": 83324928,
+     "pmem_private": 0,
+     "pss": 109873152,
+     "rss": 136429568,
+     "pmem_rss": 0,
+     "memory_current": 179240960,
+     "charge": 85827584,
+     "majflt": 43
+    }
+   }
+  }
+ ]
+}

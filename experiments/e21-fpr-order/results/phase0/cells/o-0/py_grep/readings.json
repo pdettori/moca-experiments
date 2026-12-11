@@ -1,0 +1,93 @@
+{
+ "arm": "o-0/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e21p0-o0-py_grep-1797019585-0-0",
+   "class": "py_grep",
+   "arm": "o-0/ship-300",
+   "vm_id": "vm-2",
+   "first_send": 1797019595.1007009,
+   "ok": true,
+   "first_ms": 2318.39,
+   "second_ms": 116.182,
+   "readings": {
+    "peak": {
+     "t": 1797019597.445,
+     "host_used": 7089991680,
+     "pin": null,
+     "files": {
+      "rootfs": 92196864,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 100929536,
+     "private": 100929536,
+     "pmem_private": 0,
+     "pss": 126126080,
+     "rss": 151330816,
+     "pmem_rss": 0,
+     "memory_current": 197943296,
+     "charge": 103948288,
+     "majflt": 43
+    },
+    "plus15": {
+     "t": 1797019613.448,
+     "host_used": 7021051904,
+     "pin": null,
+     "files": {
+      "rootfs": 92196864,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 101621760,
+     "private": 101621760,
+     "pmem_private": 0,
+     "pss": 131225600,
+     "rss": 160837632,
+     "pmem_rss": 0,
+     "memory_current": 198172672,
+     "charge": 104116224,
+     "majflt": 43
+    },
+    "plus45": {
+     "t": 1797019643.453,
+     "host_used": 6987550720,
+     "pin": null,
+     "files": {
+      "rootfs": 92196864,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 51777536,
+     "private": 51777536,
+     "pmem_private": 0,
+     "pss": 78850048,
+     "rss": 105930752,
+     "pmem_rss": 0,
+     "memory_current": 148545536,
+     "charge": 54439936,
+     "majflt": 43
+    },
+    "tail": {
+     "t": 1797019675.457,
+     "host_used": 6984704000,
+     "pin": null,
+     "files": {
+      "rootfs": 92196864,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 51781632,
+     "private": 51781632,
+     "pmem_private": 0,
+     "pss": 78950400,
+     "rss": 106127360,
+     "pmem_rss": 0,
+     "memory_current": 148127744,
+     "charge": 54022144,
+     "majflt": 43
+    }
+   }
+  }
+ ]
+}
