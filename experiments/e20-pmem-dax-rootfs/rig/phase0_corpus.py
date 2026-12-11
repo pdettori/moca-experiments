@@ -5,7 +5,8 @@
                                 [--sessions K] [--idle S] [--prefix e20p0]
 
 Phase 1 (sealed deviation D1) uses the same shape with --sessions 11 (session 00 is the warm-up, excluded),
---idle 55 for lease cells and --idle 0 for per-Exec cells (no closing call: a per-Exec VM has no idle life).
+--idle 55 for lease cells and --idle 1 for per-Exec cells (deviation D1a: the driver's sampler refuses a
+corpus without sessions of three calls, so a per-Exec session closes with py_short 1 s after its second call).
 
 For each class C, OUTDIR/C/ holds corpus.jsonl with ONE session, e20p0-C:
     call 0  C                  offset 0

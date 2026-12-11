@@ -115,6 +115,13 @@
       "beforeRun": true,
       "what": "Phase 2 rungs run without E15's N = 1 baseline.json (rung.sh under E20=1 records baseline_source 'none (E20: ...)').",
       "why": "E20's criteria compare rootfs arms directly; E15's condition 4 (the baseline's use) is not one of them. Building six baselines (baseline.sh) would take about a day of rig time for an unused number."
+    },
+    {
+      "id": "D1a",
+      "recordedAt": "2026-12-11",
+      "beforeRun": true,
+      "what": "Correction to D1: per-Exec Phase 1 sessions do have a closing call, py_short 1 s after the session's second call (rig/phase1.sh --idle 1).",
+      "why": "The E15 driver refuses a corpus with no session of at least three calls (its sampler); the first Phase 1 attempt stopped there with no call run, and its empty cell was removed."
     }
   ],
   "decisions_before_the_seal": [

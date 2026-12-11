@@ -3,7 +3,7 @@
 # sealed deviation D1) on the metal rig, under E20=1, after Phase 0. phase0.sh's procedure with eleven sessions per
 # cell, one after another in one rung at N = 1: session 00 warms the host page cache and is excluded, sessions
 # 01-10 are the ten samples. Lease cells idle 55 s after each session's second call (its +15 s and +45 s readings);
-# per-Exec cells have no closing call. Lease readings follow each session's own VM by the worker's lease start
+# per-Exec cells close 1 s after (the driver's sampler needs three calls a session; deviation D1a). Lease readings follow each session's own VM by the worker's lease start
 # lines (earlier sessions' leases are still alive). Results: $E15_ROOT/e20/phase1/<fixture>/<rootfs>/<mode>/<class>/.
 #
 # The rest of this header is phase0.sh's.
@@ -108,7 +108,7 @@ main() {
     python3 -I "$HERE/phase0_corpus.py" "$E15_CORPORA/pycache/corpus.jsonl" "$P0/corpora-lease" \
       --sessions 11 --idle 55 --prefix e20p1 >/dev/null
     python3 -I "$HERE/phase0_corpus.py" "$E15_CORPORA/pycache/corpus.jsonl" "$P0/corpora-sbx" \
-      --sessions 11 --idle 0 --prefix e20p1 >/dev/null
+      --sessions 11 --idle 1 --prefix e20p1 >/dev/null # the driver needs 3 calls a session (D1a)
   fi
   m_note "E20 Phase 1 results under $P0 (runs under $E15_ROOT/runs-e20)"
   local rootfs mode cls
