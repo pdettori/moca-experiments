@@ -1,0 +1,93 @@
+{
+ "arm": "o-def/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e21p0-odef-py_analyze-1797019134-0-0",
+   "class": "py_analyze",
+   "arm": "o-def/ship-300",
+   "vm_id": "vm-2",
+   "first_send": 1797019140.8521082,
+   "ok": true,
+   "first_ms": 17767.998,
+   "second_ms": 14648.831,
+   "readings": {
+    "peak": {
+     "t": 1797019161.916,
+     "host_used": 7823814656,
+     "pin": null,
+     "files": {
+      "rootfs": 138907648,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 841240576,
+     "private": 841240576,
+     "pmem_private": 0,
+     "pss": 867393536,
+     "rss": 893554688,
+     "pmem_rss": 0,
+     "memory_current": 1258053632,
+     "charge": 848568320,
+     "majflt": 47
+    },
+    "plus15": {
+     "t": 1797019188.907,
+     "host_used": 7633895424,
+     "pin": null,
+     "files": {
+      "rootfs": 138907648,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 673812480,
+     "private": 673812480,
+     "pmem_private": 0,
+     "pss": 700065792,
+     "rss": 726327296,
+     "pmem_rss": 0,
+     "memory_current": 1090023424,
+     "charge": 680370176,
+     "majflt": 47
+    },
+    "plus45": {
+     "t": 1797019218.907,
+     "host_used": 7358771200,
+     "pin": null,
+     "files": {
+      "rootfs": 138907648,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 413458432,
+     "private": 413458432,
+     "pmem_private": 0,
+     "pss": 434536448,
+     "rss": 455622656,
+     "pmem_rss": 0,
+     "memory_current": 828690432,
+     "charge": 419037184,
+     "majflt": 47
+    },
+    "tail": {
+     "t": 1797019261.911,
+     "host_used": 7347810304,
+     "pin": null,
+     "files": {
+      "rootfs": 138907648,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 413483008,
+     "private": 413483008,
+     "pmem_private": 0,
+     "pss": 434647040,
+     "rss": 455819264,
+     "pmem_rss": 0,
+     "memory_current": 828690432,
+     "charge": 419037184,
+     "majflt": 47
+    }
+   }
+  }
+ ]
+}

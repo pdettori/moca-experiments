@@ -1,0 +1,93 @@
+{
+ "arm": "o-0/ship-300",
+ "sessions": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e21p0-o0-py_import-1797018947-0-0",
+   "class": "py_import",
+   "arm": "o-0/ship-300",
+   "vm_id": "vm-2",
+   "first_send": 1797018961.2277117,
+   "ok": true,
+   "first_ms": 793.977,
+   "second_ms": 457.898,
+   "readings": {
+    "peak": {
+     "t": 1797018961.621,
+     "host_used": 7032266752,
+     "pin": null,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 96841728,
+     "private": 96841728,
+     "pmem_private": 0,
+     "pss": 119603200,
+     "rss": 142372864,
+     "pmem_rss": 0,
+     "memory_current": 100646912,
+     "charge": 98848768,
+     "majflt": 45
+    },
+    "plus15": {
+     "t": 1797018977.636,
+     "host_used": 7092436992,
+     "pin": null,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 168841216,
+     "private": 168841216,
+     "pmem_private": 0,
+     "pss": 199899136,
+     "rss": 230965248,
+     "pmem_rss": 0,
+     "memory_current": 173965312,
+     "charge": 172105728,
+     "majflt": 50
+    },
+    "plus45": {
+     "t": 1797019007.641,
+     "host_used": 7001276416,
+     "pin": null,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 75644928,
+     "private": 75644928,
+     "pmem_private": 0,
+     "pss": 97632256,
+     "rss": 119627776,
+     "pmem_rss": 0,
+     "memory_current": 80924672,
+     "charge": 79015936,
+     "majflt": 50
+    },
+    "tail": {
+     "t": 1797019040.645,
+     "host_used": 7007961088,
+     "pin": null,
+     "files": {
+      "rootfs": 882900992,
+      "memfile": 1073741824
+     },
+     "cg": "pool-0",
+     "own": 75649024,
+     "private": 75649024,
+     "pmem_private": 0,
+     "pss": 97732608,
+     "rss": 119824384,
+     "pmem_rss": 0,
+     "memory_current": 80494592,
+     "charge": 78585856,
+     "majflt": 50
+    }
+   }
+  }
+ ]
+}

@@ -47,6 +47,8 @@ E15_PROG=snapshot-e20.sh
 FIXTURE=""
 DEV=""
 WRITE_TEST=0
+FPR_ORDER=""  # E21: --fpr-order N, the guest's page_reporting.page_reporting_order (unset: the kernel's default)
+SCRATCH=0     # E21: --scratch, build into the stage directory only, to record the verify VM's output
 E20_FEATURES=(lease-v1 balloon-fpr-v1)
 E20_PATCH=$E20_HERE/build-snapshot-pmem.patch
 E20_STAGE_ROOT=$E15_ROOT/rootfs-build-e20
@@ -62,7 +64,7 @@ e20_args_ok() {
 # e20_leaf_new_ok LEAF: a new leaf directly under the real snapshots directory, not a symlink.
 e20_leaf_new_ok() {
   local leaf=$1 parent
-  [[ $leaf =~ ^e20-[0-9a-f]{8}-(orig|baked)-(blk|pmem|dax)$ ]] || { echo "leaf '$leaf' is not e20-<pin8>-<fixture>-<dev>" >&2; return 1; }
+  [[ $leaf =~ ^e20-[0-9a-f]{8}-(orig|baked)-(blk|pmem|dax)(-o([0-9]|10))?$ ]] || { echo "leaf '$leaf' is not e20-<pin8>-<fixture>-<dev>[-o<N>]" >&2; return 1; }
   snaproot_ok || { echo "snapshots dir '$E15_SNAPDIR' is not the real /srv/e15/snapshots" >&2; return 1; }
   parent=$(cd -P "$E15_SNAPDIR" && pwd -P)
   [ "$parent" = "$E15_SNAPDIR" ] || { echo "'$E15_SNAPDIR' resolves elsewhere" >&2; return 1; }
@@ -99,6 +101,17 @@ e20_verify_cmd() {
     '  dax) [ "$root_dev" = "$pmem_dev" ] && [ "$dax" = on ] || { echo "E20 FAIL: want pmem root with dax"; exit 84; } ;;' \
     'esac' \
     'echo "E20 OK $want"'
+}
+
+# e20_fpr_cmd [WANT]: E21. Print the guest's free-page reporting order; with WANT, exit nonzero unless it is WANT.
+e20_fpr_cmd() {
+  # shellcheck disable=SC2016
+  printf '%s\n' \
+    'fpr=$(cat /sys/module/page_reporting/parameters/page_reporting_order 2>/dev/null || echo none)' \
+    'echo "E20 fpr order: $fpr"'
+  if [ -n "${1:-}" ]; then
+    printf '%s\n' "[ \"\$fpr\" = $1 ] || { echo \"E20 FAIL: want fpr order $1\"; exit 86; }"
+  fi
 }
 
 # e20_write_test_cmd: Phase 0 step 4, appended to the device check in a --write-test build. As root, one
@@ -222,14 +235,18 @@ print("python %s, numpy %s, pandas %s, scipy %s, scikit-learn %s, pytest %s" % (
 
 # e20_build_script DEV: the build-snapshot.sh to run. blk: the checkout's own. pmem, dax: a patched copy.
 e20_build_script() {
-  if [ "$1" = blk ]; then
+  # blk without extra boot arguments runs the pinned script itself; anything else runs the patched copy (its blk path
+  # is the pinned script's plus the E21 boot-argument hook).
+  if [ "$1" = blk ] && [ -z "$FPR_ORDER" ]; then
     echo "$E15_MOCA/deploy/microvm/build-snapshot.sh"
     return 0
   fi
   local d=$E15_ROOT/e20/scripts-${E15_MOCA_PIN:0:8} # the login user's: the stage root is root-owned
   # Built under a temp name and renamed once patched, so a failed attempt never leaves an unpatched copy here;
   # an existing copy is used only while it carries the patch's marker.
-  if ! grep -q 'E20_ROOTFS_DEV' "$d/deploy/microvm/build-snapshot.sh" 2>/dev/null; then
+  # Both markers: E20's device switch and E21's boot-argument hook (a copy patched before the hook lacks it).
+  if ! grep -q 'E20_ROOTFS_DEV' "$d/deploy/microvm/build-snapshot.sh" 2>/dev/null ||
+    ! grep -q 'E20_EXTRA_BOOT_ARGS' "$d/deploy/microvm/build-snapshot.sh" 2>/dev/null; then
     local t=$d.tmp
     rm -rf -- "${d:?}" "${t:?}"
     mkdir -p "$t"
@@ -237,7 +254,8 @@ e20_build_script() {
     (cd "$t" && patch -p1 --forward --dry-run <"$E20_PATCH" >/dev/null) ||
       die "build-snapshot-pmem.patch does not apply to $E15_MOCA_PIN's deploy/microvm/build-snapshot.sh"
     (cd "$t" && patch -p1 --forward --quiet <"$E20_PATCH")
-    grep -q 'E20_ROOTFS_DEV' "$t/deploy/microvm/build-snapshot.sh" || die "the patched copy has no E20_ROOTFS_DEV"
+    grep -q 'E20_ROOTFS_DEV' "$t/deploy/microvm/build-snapshot.sh" && grep -q 'E20_EXTRA_BOOT_ARGS' "$t/deploy/microvm/build-snapshot.sh" ||
+      die "the patched copy lacks E20_ROOTFS_DEV or E20_EXTRA_BOOT_ARGS"
     mv "$t" "$d"
   fi
   echo "$d/deploy/microvm/build-snapshot.sh"
@@ -250,12 +268,22 @@ e20_main() {
       WRITE_TEST=1
       shift
       ;;
+    --scratch)
+      SCRATCH=1
+      shift
+      ;;
+    --fpr-order)
+      [ $# -ge 2 ] || die "--fpr-order needs a value"
+      [[ $2 =~ ^([0-9]|10)$ ]] || die "--fpr-order '$2' is not 0-10"
+      FPR_ORDER=$2
+      shift 2
+      ;;
     --fixture | --dev)
       [ $# -ge 2 ] || die "$1 needs a value"
       if [ "$1" = --fixture ]; then FIXTURE=$2; else DEV=$2; fi
       shift 2
       ;;
-    *) die "unknown argument '$1' (usage: --fixture {orig|baked} --dev {blk|pmem|dax})" ;;
+    *) die "unknown argument '$1' (usage: --fixture {orig|baked} --dev {blk|pmem|dax} [--fpr-order N] [--scratch | --write-test])" ;;
     esac
   done
   e20_args_ok || die "bad arguments"
@@ -270,10 +298,17 @@ e20_main() {
   refuse_shared_paths "$E15_ROOT" "$E15_MANIFEST" "$E15_SNAPDIR"
   mkdir -p "$E15_LOGS"
   LEAF=$(e20_leaf "$FIXTURE" "$DEV")
+  [ -z "$FPR_ORDER" ] || LEAF=$LEAF-o$FPR_ORDER
   RAM=1024
-  local out=$E15_SNAPDIR/$LEAF script vcmd
-  vcmd=$(e20_verify_cmd "$DEV")
-  if [ "$WRITE_TEST" = 1 ]; then
+  local out=$E15_SNAPDIR/$LEAF script vcmd extra=""
+  [ -z "$FPR_ORDER" ] || extra="page_reporting.page_reporting_order=$FPR_ORDER"
+  vcmd=$(printf '%s\n%s\n' "$(e20_verify_cmd "$DEV")" "$(e20_fpr_cmd "$FPR_ORDER")")
+  [ "$WRITE_TEST" = 0 ] || [ "$SCRATCH" = 0 ] || die "--scratch and --write-test are exclusive"
+  if [ "$SCRATCH" = 1 ]; then
+    LEAF=$LEAF-scratch
+    out=$E20_STAGE_ROOT/$LEAF # never under the snapshots directory; removed once its verify output is kept
+    sudo -n rm -rf -- "${out:?}"
+  elif [ "$WRITE_TEST" = 1 ]; then
     [ "$DEV" != blk ] || die "--write-test is for the pmem devices"
     LEAF=$LEAF-wtest
     out=$E20_STAGE_ROOT/$LEAF # scratch: never under the snapshots directory, removed after the test
@@ -292,9 +327,9 @@ e20_main() {
   local -a GOENV_ROOT
   mapfile -t GOENV_ROOT < <(e15_goenv root)
   log "$script ($DEV) --image $LEAF --out $out (log $vlog)"
-  [ "$WRITE_TEST" = 1 ] || e20_leaf_new_ok "$LEAF" || die "leaf '$LEAF' appeared meanwhile; not touching it"
+  [ "$WRITE_TEST" = 1 ] || [ "$SCRATCH" = 1 ] || e20_leaf_new_ok "$LEAF" || die "leaf '$LEAF' appeared meanwhile; not touching it"
   # shellcheck disable=SC2024 # the log is the login user's, as in snapshot-e17b.sh
-  if ! sudo -n env PATH="$PATH" "${GOENV_ROOT[@]}" TMPDIR="$E15_ROOT" E20_ROOTFS_DEV="$DEV" \
+  if ! sudo -n env PATH="$PATH" "${GOENV_ROOT[@]}" TMPDIR="$E15_ROOT" E20_ROOTFS_DEV="$DEV" E20_EXTRA_BOOT_ARGS="$extra" \
     bash "$script" --kernel "$KERNEL" --rootfs "$E20_STAGE_ROOT/$FIXTURE/tree" --agent "$E15_MOCA/remote-worker" \
     --image "$LEAF" --vmm firecracker --guest-ram-mb "$RAM" --out "$out" \
     --verify-command "$vcmd" >"$vlog" 2>&1; then
@@ -304,6 +339,13 @@ e20_main() {
   fi
   if [ "$WRITE_TEST" = 1 ]; then
     e20_write_test_report "$out" "$vlog"
+    return 0
+  fi
+  if [ "$SCRATCH" = 1 ]; then
+    grep 'E20 ' "$vlog" | sed 's/^.*\(E20 \)/\1/' >"$E15_LOGS/e20-verify-$LEAF.txt"
+    sudo -n rm -rf -- "${out:?}"
+    m_note "E20 scratch build $LEAF: verify output kept in $E15_LOGS/e20-verify-$LEAF.txt; scratch $out removed"
+    cat "$E15_LOGS/e20-verify-$LEAF.txt" >&2
     return 0
   fi
   grep -q "E20 OK $DEV" "$vlog" || die "the verify VM did not report 'E20 OK $DEV'; see $vlog"

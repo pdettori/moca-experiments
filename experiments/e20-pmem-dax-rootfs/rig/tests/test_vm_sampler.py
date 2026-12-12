@@ -59,6 +59,12 @@ def fake(tmp):
     return proc, vmcg
 
 
+def test_vmstat_thp(tmp_path):
+    proc, _ = fake(str(tmp_path))
+    mk(str(tmp_path), "proc/vmstat", "nr_free_pages 9\nthp_split_page 3\nthp_split_pmd 5\nthp_split_pud 1\n")
+    assert vm_sampler.vmstat(proc) == {"thp_split_page": 3, "thp_split_pmd": 5}
+
+
 def test_meminfo_bytes(tmp_path):
     proc, _ = fake(str(tmp_path))
     m = vm_sampler.meminfo(proc)
@@ -75,6 +81,7 @@ def test_vm_entry_and_pmem_vma(tmp_path):
     assert e["vm_id"] == "vm-7"
     assert e["stat"] == {"anon": 1000, "file": 2000, "file_mapped": 300, "shmem": 0, "pgmajfault": 7}
     assert e["majflt"] == 42  # field 12, with a space in comm
+    assert e["cpu_ticks"] == 1 + 2  # fields 14 and 15
     assert e["pmem"]["Rss"] == 40960 * 1024 and e["pmem"]["Shared_Clean"] == 40960 * 1024
     assert e["pmem"]["Private_Dirty"] == 0
     assert e["rollup"]["Private_Dirty"] == 51200 * 1024

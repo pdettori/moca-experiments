@@ -1,0 +1,117 @@
+{
+  "status": "sealed",
+  "sealed": true,
+  "spec": "experiments/e21-fpr-order/SPEC.md",
+  "section": "§7 criteria, §8 predictions (revised on Phase 0)",
+  "recordedAt": "2026-12-11",
+  "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
+  "note": "Sealed. Phase 0 (results/PHASE0.md) is the calibration; these predictions are for Phase 1 (N = 1, ten samples a cell) and Phase 2 (five N = 128 rungs). Host memory per VM is E20's after D5: own memory + max(rootfs resident, pin) / N (no pin in E21).",
+  "calibration": {
+    "phase0_gate": "pass: py_import +45 s own, o-def 168.8 vs o0 72.1 MiB (saving 96.7 MiB, 57.3%)",
+    "default_order": "9 (scratch verify of e20-b17233c8-baked-blk)",
+    "phase0_plus45_own_mib": {
+      "py_import": {
+        "def": 169,
+        "o4": 89,
+        "o0": 72
+      },
+      "py_grep": {
+        "def": 79,
+        "o4": 51,
+        "o0": 49
+      },
+      "py_analyze": {
+        "def": 394,
+        "o4": 110,
+        "o0": 82
+      }
+    },
+    "phase0_vmm_cpu_ticks": {
+      "py_import": {
+        "def": 128,
+        "o4": 87,
+        "o0": 99
+      },
+      "py_grep": {
+        "def": 41,
+        "o4": 39,
+        "o0": 49
+      },
+      "py_analyze": {
+        "def": 2993,
+        "o4": 3033,
+        "o0": 3015
+      }
+    },
+    "phase0_thp_splits": 0
+  },
+  "criterion_thresholds": {
+    "1_memory": "N = 128, lease (ship-300), +45 s: host memory per VM with o0 at least 15% below o-def",
+    "2_latency": "no class's p95, first or later call, more than 5% slower with o0 than o-def, either mode, N = 1 and N = 128; a class within 2 ms of o-def passes; restore p95 no more than max(5%, 5 ms) slower",
+    "3_cpu": "Firecracker CPU per lease session hour with o0 at most 10% above o-def; host busy share at most +2 percentage points",
+    "4_correctness": "no failed call the arm causes",
+    "control_crosscheck": "E20 D3/D5 population cross-check within 0.90-1.10 on every lease rung",
+    "control_repeatability": "rung 1 (o-def) within 10% of E20 rung 3 on host memory per VM at +45 s (E20 metrics-3.json: 344.4 MiB)"
+  },
+  "predictions": [
+    {
+      "id": 1,
+      "claim": "The guest's default reporting order is 9.",
+      "metric": "scratch verify of the default leaf",
+      "falsifiedBy": "another value",
+      "note": "Recorded in Phase 0 (9): this one is already known at the seal and is listed for completeness."
+    },
+    {
+      "id": 2,
+      "claim": "Criterion 1 HOLDS: at N = 128, +45 s, host memory per VM with o0 is 35-65% below o-def.",
+      "metric": "Phase 2 rungs 1 and 3, pooled +45 s host memory per VM",
+      "falsifiedBy": "a saving outside 35-65% (below 15% fails criterion 1)",
+      "note": "Phase 0 +45 s own savings: py_import 57%, py_grep 38%, py_analyze 79%. E20's N = 128 blk rung: 344 MiB per VM at +45 s, a class mix weighted to short calls."
+    },
+    {
+      "id": 3,
+      "claim": "o4 gets at least 75% of o0's +45 s saving at N = 128.",
+      "metric": "(o-def - o4) / (o-def - o0), rungs 1-3, +45 s host memory per VM",
+      "falsifiedBy": "a share below 0.75",
+      "note": "Phase 0: py_import 80/97, py_grep 28/30, py_analyze 284/312, all at least 0.82."
+    },
+    {
+      "id": 4,
+      "claim": "Criterion 2 HOLDS.",
+      "metric": "per class p95 ratios o0 / o-def with the 2 ms floor; restore p95",
+      "falsifiedBy": "any class above 1.05 and more than 2 ms slower, or restore above max(5%, 5 ms)",
+      "note": "Phase 0 second calls level within 2%; reporting runs on a 2 s delayed worker."
+    },
+    {
+      "id": 5,
+      "claim": "Criterion 3 HOLDS: Firecracker CPU per lease session hour with o0 is within +5% of o-def, and the host busy share within +1 point.",
+      "metric": "Phase 2 rungs 1 and 3",
+      "falsifiedBy": "more than +5% or +1 point (criterion 3's own bar is +10% and +2 points)",
+      "note": "Phase 0 per-session VMM CPU ticks within -23% to +20% on short sessions (small counts) and +0.7% on py_analyze."
+    },
+    {
+      "id": 6,
+      "claim": "No host THP splits in any rung.",
+      "metric": "thp_split_page + thp_split_pmd deltas",
+      "falsifiedBy": "any split",
+      "note": "Phase 0: 0 in all nine cells."
+    },
+    {
+      "id": 7,
+      "claim": "Repeatability holds: rung 1 within 10% of E20 rung 3 at +45 s.",
+      "metric": "host memory per VM, +45 s",
+      "falsifiedBy": "more than 10% apart",
+      "note": "Same leaf, pin and corpus, a day apart."
+    },
+    {
+      "id": 8,
+      "claim": "No correctness failure caused by an arm.",
+      "metric": "failed or refused calls with their causes",
+      "falsifiedBy": "any arm-caused failure",
+      "note": ""
+    }
+  ],
+  "deviations": [],
+  "sealedAt": "2026-12-11T21:34:48Z",
+  "sealNote": "Sealed by the experimenter (\"seal\", 2026-12-11) after Phase 0, before any Phase 1 or Phase 2 run. Never edited after this commit; deviations are appended to 'deviations' only."
+}

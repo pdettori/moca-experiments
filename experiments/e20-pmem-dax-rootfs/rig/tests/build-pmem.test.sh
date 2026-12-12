@@ -67,7 +67,7 @@ run_fn() { # SCRIPT DEV -> the API calls, one per line
       eval "$f() { :; }"
     done
     eval "$(extract "$script")"
-    E20_ROOTFS_DEV=$dev boot_quiesce_snapshot_firecracker
+    E20_ROOTFS_DEV=$dev E20_EXTRA_BOOT_ARGS="${EXTRA:-}" boot_quiesce_snapshot_firecracker
   )
 }
 orig=$(E20_ROOTFS_DEV="" run_fn "$TMP/a/deploy/microvm/build-snapshot.sh" "")
@@ -90,6 +90,16 @@ for dev in pmem dax; do
     "$(printf '%s\n' "$got" | grep -v '/boot-source\|/drives/rootfs\|/pmem/')" \
     "$(printf '%s\n' "$orig" | grep -v '/boot-source\|/drives/rootfs')"
 done
+
+# 2b. E21's boot-argument hook: appended for every device, refused with a character outside the allowed set.
+FPR=page_reporting.page_reporting_order=0
+got=$(EXTRA=$FPR run_fn "$TMP/b/deploy/microvm/build-snapshot.sh" blk)
+check "blk + extra boot args" "$(printf '%s\n' "$got" | grep '/boot-source')" "$(boot "console=ttyS0 ro reboot=k panic=1 pci=off $FPR")"
+check "blk + extra: drives unchanged" "$(printf '%s\n' "$got" | grep -v '/boot-source')" "$(printf '%s\n' "$orig" | grep -v '/boot-source')"
+got=$(EXTRA=$FPR run_fn "$TMP/b/deploy/microvm/build-snapshot.sh" dax)
+check "dax + extra boot args" "$(printf '%s\n' "$got" | grep '/boot-source')" "$(boot "console=ttyS0 ro reboot=k panic=1 pci=off root=/dev/pmem0 rootflags=dax $FPR")"
+bad=$(EXTRA='x"}' run_fn "$TMP/b/deploy/microvm/build-snapshot.sh" blk 2>/dev/null; echo "rc=$?")
+check "extra boot args with a quote refused" "$(printf '%s\n' "$bad" | tail -1)/$(printf '%s\n' "$bad" | grep -c '/boot-source')" "rc=1/0"
 
 # 3. An unknown device stops before any API call.
 bad=$(run_fn "$TMP/b/deploy/microvm/build-snapshot.sh" nvme 2>/dev/null; echo "rc=$?")
@@ -129,6 +139,23 @@ check "check dax ok (dax=always)" "$(run_check dax 259:0 ro,relatime,dax=always)
 check "check dax ok (dax)" "$(run_check dax 259:0 ro,dax)" 0
 check "check dax refuses no dax" "$(run_check dax 259:0 ro,relatime)" 84
 check "check dax refuses blk root" "$(run_check dax 254:0 ro,dax=always)" 84
+
+# 5. E21's reporting-order check in the verify VM, against a fake sysfs file.
+fpr_check() { # WANT VALUE -> exit code (VALUE "" = no sysfs file)
+  local r=$TMP/f$RANDOM
+  mkdir -p "$r"
+  [ -z "$2" ] || echo "$2" >"$r/order"
+  (
+    eval "$(sed -n '/^e20_fpr_cmd() {$/,/^}$/p' "$snapsh")"
+    e20_fpr_cmd "$1"
+  ) | sed -e "s#/sys/module/page_reporting/parameters/page_reporting_order#$r/order#g" >"$r/c.sh"
+  bash "$r/c.sh" >"$r/out" 2>&1
+  echo "$?:$(grep -c 'E20 fpr order: ' "$r/out")"
+}
+check "fpr: order 0 wanted and set" "$(fpr_check 0 0)" "0:1"
+check "fpr: order 0 wanted, default 9 set" "$(fpr_check 0 9)" "86:1"
+check "fpr: no order wanted, any value printed" "$(fpr_check "" 9)" "0:1"
+check "fpr: wanted but no sysfs file" "$(fpr_check 4 "")" "86:1"
 
 printf 'build-pmem.test.sh: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

@@ -784,7 +784,9 @@ p = {
     # E20 (E20=1; experiments/e20-pmem-dax-rootfs/SPEC.md §4.2): the rootfs arm, its fixture and leaf, and whether the
     # rung ran with the leaf's rootfs pinned (pin-file.sh started by this rung)
     **({"e20_rootfs": "${E20_ROOTFS:-}", "e20_fixture": "$e20_fix", "e20_leaf": "$e20_leaf",
-        "e20_pinned": "$E20_PIN_STARTED" == "1"} if "$e20_rec" == "1" else {}),
+        "e20_pinned": "$E20_PIN_STARTED" == "1",
+        # E21: the guest's page reporting order of the leaf (null: the kernel's default)
+        "e20_fpr_order": int("${E20_FPR_ORDER:-}") if "${E20_FPR_ORDER:-}" else None} if "$e20_rec" == "1" else {}),
     **({"squeeze_memmax_mb": int("$SQUEEZE_MB"), "committed_mb": int(env.get("SH_MAX_COMMITTED_MB", "0")),
         "squeeze_slice": {"MemoryMax": int("${E15_SQUEEZE_MAX:-0}"), "MemoryHigh": int("${E15_SQUEEZE_HIGH:-0}"),
                           "original_MemoryMax": "${E15_SQUEEZE_ORIG_MAX:-}", "original_MemoryHigh": "${E15_SQUEEZE_ORIG_HIGH:-}",

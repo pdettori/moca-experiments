@@ -1,0 +1,11 @@
+{
+ "class": "py_import",
+ "reading": "plus45",
+ "figure": "own",
+ "blk_mib": 168.8,
+ "dax_mib": 72.1,
+ "saving_mib": 96.7,
+ "saving_share": 0.573,
+ "rule": "saving >= 32 MiB and >= 10% of blk",
+ "pass": true
+}

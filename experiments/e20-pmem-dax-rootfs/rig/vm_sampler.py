@@ -8,10 +8,11 @@ Each line holds:
   t        epoch seconds of the tick
   host     /proc/meminfo: MemTotal, MemAvailable, Cached, Mlocked, AnonPages, Mapped, Shmem (bytes)
   pin      the pin cgroup's memory.current (bytes), or null when there is no pin
+  vmstat   E21: the host's thp_split_page and thp_split_pmd counters (/proc/vmstat)
   files    {NAME: resident bytes} for each --file, from `e20-pin-file resident` (mincore)
   vms      one entry per VM cgroup under --vmcg that holds a firecracker process:
              cg, vm_id (Firecracker's --id, the worker's VM id), memory_current, stat (anon, file, file_mapped, shmem, file_dirty, file_writeback,
-             pgmajfault), pid, majflt, rollup (smaps_rollup: Rss, Pss, Pss_Anon, Pss_File,
+             pgmajfault), pid, majflt, cpu_ticks (E21: utime + stime, in clock ticks), rollup (smaps_rollup: Rss, Pss, Pss_Anon, Pss_File,
              Shared_Clean, Shared_Dirty, Private_Clean, Private_Dirty, Swap, Locked) and pmem (the
              same fields summed over the VMAs that map a file named rootfs: the pmem device)
 All sizes are bytes. The loop ends when --stop names a file that exists, or on SIGTERM.
@@ -83,6 +84,24 @@ def majflt(stat_text):
     return int(rest[9])  # field 12, majflt
 
 
+def cpu_ticks(stat_text):
+    """utime + stime (fields 14 and 15 of /proc/PID/stat), in clock ticks."""
+    rest = stat_text.rsplit(")", 1)[1].split()
+    return int(rest[11]) + int(rest[12])
+
+
+VMSTAT = ("thp_split_page", "thp_split_pmd")
+
+
+def vmstat(proc="/proc"):
+    out = {}
+    for line in (read(os.path.join(proc, "vmstat")) or "").splitlines():
+        k, _, v = line.partition(" ")
+        if k in VMSTAT:
+            out[k] = int(v)
+    return out
+
+
 def fc_pids(cg, proc="/proc"):
     pids = []
     for p in (read(os.path.join(cg, "cgroup.procs")) or "").split():
@@ -117,6 +136,7 @@ def vm_entry(cg, proc="/proc", full=True):
     st = read(os.path.join(proc, str(pid), "stat"))
     if st:
         e["majflt"] = majflt(st)
+        e["cpu_ticks"] = cpu_ticks(st)
     roll = read(os.path.join(proc, str(pid), "smaps_rollup"))
     if roll:
         e["rollup"] = smaps_fields(roll)
@@ -149,7 +169,7 @@ def resident(pin_bin, files):
 def tick(args, files, proc="/proc"):
     pin = read(os.path.join(args.pin_cg, "memory.current")) if args.pin_cg else None
     vms = [e for e in (vm_entry(c, proc) for c in vm_cgroups(args.vmcg)) if e]
-    return {"t": round(time.time(), 3), "host": meminfo(proc), "pin": int(pin) if pin else None,
+    return {"t": round(time.time(), 3), "host": meminfo(proc), "vmstat": vmstat(proc), "pin": int(pin) if pin else None,
             "files": resident(args.pin_bin, files), "vms": vms}
 
 
