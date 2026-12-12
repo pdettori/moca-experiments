@@ -1,0 +1,157 @@
+{
+ "n": 128,
+ "calls_in_window": 898,
+ "ok_in_window": 898,
+ "latency": {
+  "py_analyze": {
+   "first": {
+    "n": 2,
+    "median": 19405.754,
+    "p95": 20152.127
+   },
+   "second": {
+    "n": 189,
+    "median": 18118.191,
+    "p95": 20666.222
+   },
+   "all": {
+    "n": 191,
+    "median": 18128.784,
+    "p95": 20666.222
+   },
+   "post_idle_first": {
+    "n": 76,
+    "median": 18021.309999999998,
+    "p95": 20574.158
+   }
+  },
+  "py_grep": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 89,
+    "median": 382.71,
+    "p95": 449.841
+   },
+   "all": {
+    "n": 89,
+    "median": 382.71,
+    "p95": 449.841
+   },
+   "post_idle_first": {
+    "n": 30,
+    "median": 391.3915,
+    "p95": 449.841
+   }
+  },
+  "py_import": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 91,
+    "median": 860.045,
+    "p95": 964.936
+   },
+   "all": {
+    "n": 91,
+    "median": 860.045,
+    "p95": 964.936
+   },
+   "post_idle_first": {
+    "n": 27,
+    "median": 879.78,
+    "p95": 963.573
+   }
+  },
+  "py_shmem": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 110,
+    "median": 61.47,
+    "p95": 116.918
+   },
+   "all": {
+    "n": 110,
+    "median": 61.47,
+    "p95": 116.918
+   },
+   "post_idle_first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   }
+  },
+  "py_short": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 332,
+    "median": 62.05,
+    "p95": 116.497
+   },
+   "all": {
+    "n": 332,
+    "median": 62.05,
+    "p95": 116.497
+   },
+   "post_idle_first": {
+    "n": 145,
+    "median": 89.398,
+    "p95": 122.432
+   }
+  },
+  "py_test": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 85,
+    "median": 68032.673,
+    "p95": 71302.067
+   },
+   "all": {
+    "n": 85,
+    "median": 68032.673,
+    "p95": 71302.067
+   },
+   "post_idle_first": {
+    "n": 28,
+    "median": 68117.54449999999,
+    "p95": 70841.325
+   }
+  }
+ },
+ "restore_ms": {
+  "n": 3915,
+  "median": 53.71,
+  "p95": 66.101
+ },
+ "crosscheck": {
+  "host_measured_per_vm_mib": 47.094980664821485,
+  "vms_plus_shared_per_vm_mib": 36.30566975489799,
+  "ratio": 1.2971797788819999,
+  "ticks": 193
+ },
+ "host_total_mib": 6028.15752509715,
+ "vmm_cpu": null,
+ "host_cpu_busy_pct_mean": 10.93652489626556,
+ "thp_splits": 0,
+ "arm": "sbx",
+ "e20_fpr_order": null,
+ "e20_leaf": "e20-b17233c8-baked-blk"
+}
