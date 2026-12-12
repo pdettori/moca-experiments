@@ -1,5 +1,7 @@
 # E21: free-page reporting order for idle lease VMs
 
+2026-12-12: **E21 is run and reported** (`RESULTS.md`). Criterion 1 holds (71.5% at +45 s), 3 and 4 hold, criterion 2
+fails on two small commands (`py_shmem` refaults after a large free); 6 of 8 predictions hold.
 Version: 0.2, 2026-12-11. **`predictions.json` sealed** after Phase 0 (gate passed), before Phases 1 and 2.
 **Approved** by the experimenter on 2026-12-11, with `PLAN.md` and the §7 criteria
 as proposed. No measured run until `predictions.json` is sealed with the experimenter.
