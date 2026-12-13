@@ -1,0 +1,90 @@
+{
+ "status": "draft",
+ "sealed": false,
+ "spec": "experiments/e19-pause-reclaim/SPEC.md",
+ "section": "\u00a77 criteria, \u00a79 predictions (revised on the gate)",
+ "recordedAt": "2026-12-13",
+ "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
+ "note": "DRAFT for the experimenter. Not sealed. The gate (results/GATE.md) is the calibration; these predictions are for Stage A (N = 1, ten samples a cell). Net memory is own + memory.swap.current x (zram mem_used_total / orig_data_size), at the last sample before F.",
+ "open_decision": "Which reclaim the judged zram arms use, decided before the seal: (a) as approved, the cgroup's whole memory.current, which also evicts the rootfs host cache; (b) anonymous only (memory.stat anon, swappiness=max), the gate's lease-zram-anon, for lease-zram and lease-zram-dax, with full reclaim reported at T = 35 s only. The predictions below are written for (b); under (a) P5's py_import median is about 30 ms higher.",
+ "calibration": {
+  "gate": "pass: py_import T = 35 s, lease own 78.9 MiB, lease-zram net 36.0 MiB (saving 42.8 MiB, 54.3%); lease-zram F_total median 734.9 ms against sbx 749.3 ms",
+  "gate_py_import_t35": {
+   "lease": {
+    "own_mib": 78.9,
+    "F_median_ms": 662.6,
+    "F_p95_ms": 675.1,
+    "S_median_ms": 455.6
+   },
+   "lease_zram": {
+    "net_mib": 36.0,
+    "own_mib": 6.0,
+    "F_total_median_ms": 734.9,
+    "F_total_p95_ms": 749.7,
+    "resume_ms": 23
+   },
+   "lease_zram_anon": {
+    "net_mib": 38.8,
+    "own_mib": 6.9,
+    "F_total_median_ms": 705.3,
+    "F_total_p95_ms": 725.2,
+    "resume_ms": 1
+   },
+   "sbx": {
+    "F_median_ms": 749.3,
+    "F_p95_ms": 756.9
+   },
+   "zram_ratio": 0.4
+  }
+ },
+ "criterion_thresholds": {
+  "1_memory": "T = 35 s: lease-zram net / lease own (medians) <= 0.50 for py_import and for py_grep; py_import saving >= 30 MiB",
+  "2_latency": "py_short and py_import, each T: lease-zram median F_total <= (lease median F + sbx median F) / 2; p95 F_total <= sbx p95 F + 2 ms",
+  "3_correctness": "no failed call, no contamination, instrument faults <= 10% of a cell's cycles",
+  "control_pause": "lease-pause own within 5 MiB of lease own, every class",
+  "control_noswap": "lease-reclaim-noswap own within 10% of lease own, every class"
+ },
+ "predictions": [
+  {
+   "id": "P1",
+   "claim": "lease-pause returns under 5 MiB in every class",
+   "basis": "pausing frees nothing"
+  },
+  {
+   "id": "P2",
+   "claim": "lease-reclaim-noswap changes own memory by under 10% in every class",
+   "basis": "without swap reclaim takes only the clean host cache, which own memory excludes"
+  },
+  {
+   "id": "P3",
+   "claim": "criterion 1 holds: at T = 35 s the net ratio is 0.40-0.55 for py_import and py_grep, and py_import saves 30-50 MiB",
+   "basis": "gate: 0.49 (anon) and 0.46 (full) on py_import, zram at 0.40; py_grep's residual is similar guest state at a smaller size"
+  },
+  {
+   "id": "P4",
+   "claim": "at T = 0 s and 5 s, before the drop, the net ratio is 0.30-0.50",
+   "basis": "the guest page cache (about 440 MiB at +25 s) is still there and goes to zram at about 0.40"
+  },
+  {
+   "id": "P5",
+   "claim": "criterion 2 fails: py_import's median F_total at T = 35 s is within 25 ms of its 706 ms bar either way, and at T = 0 s and 5 s, where the lease's F is warm (about 460 ms), the zram lease misses its bar (about 605 ms) by more than 50 ms; py_short's median F_total is 20-80 ms",
+   "basis": "gate: every page F touches faults back from zram; before the drop that includes the guest's whole cache"
+  },
+  {
+   "id": "P6",
+   "claim": "lease-zram-dax nets within 10 MiB of lease-zram at T = 35 s",
+   "basis": "at order 0 and after the drop neither guest holds rootfs cache; the rest of the guest is the same"
+  },
+  {
+   "id": "P7",
+   "claim": "no correctness failure",
+   "basis": "smoke and gate: 0 failed calls in 46 cycles"
+  },
+  {
+   "id": "P8",
+   "claim": "lease-zram-dax's median F_total for py_import is below lease-zram's",
+   "basis": "F reads the venv from the pinned DAX file, with no guest cache to refill and nothing of it in zram"
+  }
+ ],
+ "deviations": []
+}

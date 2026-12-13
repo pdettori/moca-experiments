@@ -1,0 +1,359 @@
+{
+ "arm": "sbx",
+ "t_s": 0,
+ "cycles": [
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-0",
+   "warmup": true,
+   "vm": [
+    "vm-2",
+    "vm-3",
+    "vm-4",
+    "vm-5",
+    "vm-7"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199622.3608887,
+   "F_send": 1797199640.6089363,
+   "idle_s": 18.248047590255737,
+   "F_ms": 2067.193,
+   "S_ms": 736.576,
+   "resume_ms": 0,
+   "F_total_ms": 2067.193,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-1",
+   "warmup": false,
+   "vm": [
+    "vm-10",
+    "vm-11",
+    "vm-12",
+    "vm-14",
+    "vm-8"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199660.6488667,
+   "F_send": 1797199679.255363,
+   "idle_s": 18.606496334075928,
+   "F_ms": 756.853,
+   "S_ms": 734.7,
+   "resume_ms": 0,
+   "F_total_ms": 756.853,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-10",
+   "warmup": false,
+   "vm": [
+    "vm-71",
+    "vm-73",
+    "vm-74",
+    "vm-75",
+    "vm-77"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199996.5676184,
+   "F_send": 1797200015.3085833,
+   "idle_s": 18.740964889526367,
+   "F_ms": 748.516,
+   "S_ms": 738.917,
+   "resume_ms": 0,
+   "F_total_ms": 748.516,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-2",
+   "warmup": false,
+   "vm": [
+    "vm-15",
+    "vm-17",
+    "vm-18",
+    "vm-19",
+    "vm-21"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199698.1316733,
+   "F_send": 1797199716.5995214,
+   "idle_s": 18.46784806251526,
+   "F_ms": 743.477,
+   "S_ms": 753.76,
+   "resume_ms": 0,
+   "F_total_ms": 743.477,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-3",
+   "warmup": false,
+   "vm": [
+    "vm-22",
+    "vm-24",
+    "vm-25",
+    "vm-26",
+    "vm-28"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199736.0395303,
+   "F_send": 1797199753.9349437,
+   "idle_s": 17.895413398742676,
+   "F_ms": 752.164,
+   "S_ms": 730.99,
+   "resume_ms": 0,
+   "F_total_ms": 752.164,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-4",
+   "warmup": false,
+   "vm": [
+    "vm-29",
+    "vm-31",
+    "vm-32",
+    "vm-33",
+    "vm-35"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199772.58175,
+   "F_send": 1797199791.2713168,
+   "idle_s": 18.68956685066223,
+   "F_ms": 746.435,
+   "S_ms": 739.107,
+   "resume_ms": 0,
+   "F_total_ms": 746.435,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-5",
+   "warmup": false,
+   "vm": [
+    "vm-36",
+    "vm-38",
+    "vm-39",
+    "vm-40",
+    "vm-42"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199809.98961,
+   "F_send": 1797199828.593285,
+   "idle_s": 18.60367512702942,
+   "F_ms": 751.81,
+   "S_ms": 733.89,
+   "resume_ms": 0,
+   "F_total_ms": 751.81,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-6",
+   "warmup": false,
+   "vm": [
+    "vm-43",
+    "vm-45",
+    "vm-46",
+    "vm-47",
+    "vm-49"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199847.00056,
+   "F_send": 1797199865.913486,
+   "idle_s": 18.912925958633423,
+   "F_ms": 755.321,
+   "S_ms": 735.058,
+   "resume_ms": 0,
+   "F_total_ms": 755.321,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-7",
+   "warmup": false,
+   "vm": [
+    "vm-50",
+    "vm-52",
+    "vm-53",
+    "vm-54",
+    "vm-56"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199884.611702,
+   "F_send": 1797199903.2752964,
+   "idle_s": 18.663594484329224,
+   "F_ms": 747.592,
+   "S_ms": 739.089,
+   "resume_ms": 0,
+   "F_total_ms": 747.592,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-8",
+   "warmup": false,
+   "vm": [
+    "vm-57",
+    "vm-59",
+    "vm-60",
+    "vm-61",
+    "vm-63"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199922.0246012,
+   "F_send": 1797199940.651036,
+   "idle_s": 18.626434803009033,
+   "F_ms": 750.056,
+   "S_ms": 730.837,
+   "resume_ms": 0,
+   "F_total_ms": 750.056,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-sbx-n1-e19-gate-sbx-t0-py_import-1797199594-0-9",
+   "warmup": false,
+   "vm": [
+    "vm-64",
+    "vm-66",
+    "vm-67",
+    "vm-68",
+    "vm-70"
+   ],
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797199959.2536788,
+   "F_send": 1797199977.980596,
+   "idle_s": 18.726917266845703,
+   "F_ms": 747.33,
+   "S_ms": 739.917,
+   "resume_ms": 0,
+   "F_total_ms": 747.33,
+   "before_F": null,
+   "plus25": null,
+   "act": null,
+   "resume": null,
+   "contamination": []
+  }
+ ],
+ "contamination": []
+}

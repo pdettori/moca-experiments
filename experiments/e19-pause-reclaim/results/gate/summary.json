@@ -1,0 +1,270 @@
+{
+ "lease-zram-anon/t35/py_import": {
+  "arm": "lease-zram-anon",
+  "t_s": 35,
+  "cycles": 10,
+  "good": 10,
+  "failed": 0,
+  "faults": [],
+  "fault_share": 0.0,
+  "contamination": 0,
+  "F_ms": {
+   "median": 703.7629999999999,
+   "p95": 724.188,
+   "n": 10
+  },
+  "S_ms": {
+   "median": 456.563,
+   "p95": 461.135,
+   "n": 10
+  },
+  "F_total_ms": {
+   "median": 705.2629999999999,
+   "p95": 725.188,
+   "n": 10
+  },
+  "resume_ms": {
+   "median": 1.0,
+   "p95": 2,
+   "n": 10
+  },
+  "idle_s": {
+   "median": 53.99324309825897,
+   "p95": 54.17449164390564,
+   "n": 10
+  },
+  "before_F_own_mib": {
+   "median": 6.943359375,
+   "p95": 7.4765625,
+   "n": 10
+  },
+  "before_F_net_mib": {
+   "median": 38.79197863408052,
+   "p95": 42.68767051943657,
+   "n": 10
+  },
+  "before_F_swap_mib": {
+   "median": 78.171875,
+   "p95": 84.35546875,
+   "n": 10
+  },
+  "plus25_own_mib": {
+   "median": 438.53515625,
+   "n": 10
+  },
+  "zram_ratio": {
+   "median": 0.41273187654829724,
+   "n": 10
+  },
+  "reclaim_freed_mib": {
+   "median": 88.498046875,
+   "n": 10
+  },
+  "reclaim_ms": {
+   "median": 226.0,
+   "p95": 282,
+   "n": 10
+  }
+ },
+ "lease-zram/t35/py_import": {
+  "arm": "lease-zram",
+  "t_s": 35,
+  "cycles": 10,
+  "good": 10,
+  "failed": 0,
+  "faults": [],
+  "fault_share": 0.0,
+  "contamination": 0,
+  "F_ms": {
+   "median": 712.354,
+   "p95": 726.687,
+   "n": 10
+  },
+  "S_ms": {
+   "median": 455.7795,
+   "p95": 463.939,
+   "n": 10
+  },
+  "F_total_ms": {
+   "median": 734.854,
+   "p95": 749.687,
+   "n": 10
+  },
+  "resume_ms": {
+   "median": 23.0,
+   "p95": 23,
+   "n": 10
+  },
+  "idle_s": {
+   "median": 53.687649965286255,
+   "p95": 53.862770557403564,
+   "n": 10
+  },
+  "before_F_own_mib": {
+   "median": 5.974609375,
+   "p95": 6.76171875,
+   "n": 10
+  },
+  "before_F_net_mib": {
+   "median": 36.044731199011025,
+   "p95": 47.18416391049663,
+   "n": 10
+  },
+  "before_F_swap_mib": {
+   "median": 75.75390625,
+   "p95": 79.9609375,
+   "n": 10
+  },
+  "plus25_own_mib": {
+   "median": 440.26953125,
+   "n": 10
+  },
+  "zram_ratio": {
+   "median": 0.3969508926136372,
+   "n": 10
+  },
+  "reclaim_freed_mib": {
+   "median": 373.13671875,
+   "n": 10
+  },
+  "reclaim_ms": {
+   "median": 283.5,
+   "p95": 318,
+   "n": 10
+  }
+ },
+ "lease/t35/py_import": {
+  "arm": "lease",
+  "t_s": 35,
+  "cycles": 10,
+  "good": 10,
+  "failed": 0,
+  "faults": [],
+  "fault_share": 0.0,
+  "contamination": 0,
+  "F_ms": {
+   "median": 662.55,
+   "p95": 675.08,
+   "n": 10
+  },
+  "S_ms": {
+   "median": 455.563,
+   "p95": 460.603,
+   "n": 10
+  },
+  "F_total_ms": {
+   "median": 662.55,
+   "p95": 675.08,
+   "n": 10
+  },
+  "resume_ms": {
+   "median": 0.0,
+   "p95": 0,
+   "n": 10
+  },
+  "idle_s": {
+   "median": 54.04833269119263,
+   "p95": 54.121272802352905,
+   "n": 10
+  },
+  "before_F_own_mib": {
+   "median": 78.8515625,
+   "p95": 85.73046875,
+   "n": 10
+  },
+  "before_F_net_mib": {
+   "median": 78.8515625,
+   "p95": 85.73046875,
+   "n": 10
+  },
+  "before_F_swap_mib": {
+   "median": 0.0,
+   "p95": 0.0,
+   "n": 10
+  },
+  "plus25_own_mib": {
+   "median": 439.185546875,
+   "n": 10
+  },
+  "zram_ratio": {
+   "median": 5.0,
+   "n": 10
+  },
+  "reclaim_freed_mib": {
+   "median": null,
+   "n": 0
+  },
+  "reclaim_ms": {
+   "median": null,
+   "p95": null,
+   "n": 0
+  }
+ },
+ "sbx/t0/py_import": {
+  "arm": "sbx",
+  "t_s": 0,
+  "cycles": 10,
+  "good": 10,
+  "failed": 0,
+  "faults": [],
+  "fault_share": 0.0,
+  "contamination": 0,
+  "F_ms": {
+   "median": 749.2860000000001,
+   "p95": 756.853,
+   "n": 10
+  },
+  "S_ms": {
+   "median": 736.9875,
+   "p95": 753.76,
+   "n": 10
+  },
+  "F_total_ms": {
+   "median": 749.2860000000001,
+   "p95": 756.853,
+   "n": 10
+  },
+  "resume_ms": {
+   "median": 0.0,
+   "p95": 0,
+   "n": 10
+  },
+  "idle_s": {
+   "median": 18.64501464366913,
+   "p95": 18.912925958633423,
+   "n": 10
+  },
+  "before_F_own_mib": {
+   "median": null,
+   "p95": null,
+   "n": 0
+  },
+  "before_F_net_mib": {
+   "median": null,
+   "p95": null,
+   "n": 0
+  },
+  "before_F_swap_mib": {
+   "median": null,
+   "p95": null,
+   "n": 0
+  },
+  "plus25_own_mib": {
+   "median": null,
+   "n": 0
+  },
+  "zram_ratio": {
+   "median": null,
+   "n": 0
+  },
+  "reclaim_freed_mib": {
+   "median": null,
+   "n": 0
+  },
+  "reclaim_ms": {
+   "median": null,
+   "p95": null,
+   "n": 0
+  }
+ }
+}
