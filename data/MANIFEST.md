@@ -7,7 +7,7 @@ the sealed `predictions*.json`, and the analysis code. The raw traces are only n
 re-derive those summaries from scratch.
 
 They are published as release assets of this repository, one archive per experiment arm.
-E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`). E17's derived results are in git under
+E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`); E21's as `data-v10`. E17's derived results are in git under
 `experiments/e17-lease/results/`.
 The `data-v1` and `data-v2` archives were built before the 2026-11 experiments/ reorganization,
 so their members still use the old paths (`e15/results/...`, `e16/results/...`). The fetch
@@ -181,6 +181,50 @@ with the report. For example, `phase1/baked/blk/sbx/py_import`'s peak own memory
 where the committed cell has 92.1 MiB. Its asset is kept unchanged, with sha256
 `f99e0ef5b204a217498dc4b9029fe383c4ecd1884b7537373c08d8cc60a69f2d`. Use `data-v9`.
 
+### E21 rung traces (`data-v10`)
+
+Every E21 run, pulled from the AWS metal rig on 2026-12-12 (moca `b17233c8`, `experiments/e21-fpr-order`). It
+holds Phase 0's 9 cells, Phase 1's 21 cells and Phase 2's five N = 128 rungs. **Raw files only**, as `data-v9`.
+Under `experiments/e21-fpr-order/results/raw/`:
+
+- `runs/<rootfs>[-o<N>]/<point>/<arm>/<rung>/`: every E21 rung directory, as `rung.sh` wrote it under the rig's
+  `runs-e20/`. The default-order rungs are under `blk/`, selected by their E21 tags (`e21p0`, `e21p1`,
+  `e21p2`). The order 4 and order 0 rungs are under `blk-o4/` and `blk-o0/`. `worker.raw.log` is not included.
+- `phase0/`, `phase1/`, `phase2/`: the per-cell and per-rung directories the phase scripts wrote. Each has:
+  - `vm_sampler.py`'s `samples.jsonl` (per VM and host, with Firecracker `cpu_ticks` and the host's THP split
+    counters; 1 s in Phases 0 and 1, 5 s in Phase 2);
+  - the copied `calls.jsonl`, `params.json` and `worker.log`;
+  - the rootfs drop record;
+  - in Phase 2, `host-samples.jsonl`, the rung's E15 sampler, which carries `host_cpu_busy_pct`.
+
+  The phase corpora are beside them.
+- `logs/run/`: the phase and chain logs. `logs/build/`: the two new leaves' build logs and manifests, and the
+  verify VMs' reporting-order checks for order 4, order 0, and the default from a scratch build.
+- `rig/`: the E21 rig change manifest (`e21-manifest.md`).
+
+The files are plain. Uncompressed, the members total 358.4 MB (358,352,473 bytes).
+
+| Archive                           | Files | Size  | Extracts under                                                          | sha256                                                             |
+| --------------------------------- | ----- | ----- | ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-e21-raw.tar.gz` | 700   | 27 MB | `experiments/e21-fpr-order/results/raw/` (members carry full paths)     | `17ec0b521c1bb09601521bf6ef256e5c35daa3a8e7e6224cdcef2f621efc4d43` |
+
+The file list is `data/e21.files`. To rebuild the derived records, run from `results/raw/`. E20's analysis is
+`experiments/e20-pmem-dax-rootfs/analysis/`; E21's is `experiments/e21-fpr-order/analysis/`.
+
+1. **Phase 1.** In `phase1/`, run E20's `phase0_readings.py readings --calls C --samples S --arm A` on each cell.
+   Add `--exec-log worker.log` for `sbx` cells and `--worker-log worker.log` for lease cells. Then
+   `phase1_summary.load('.')` gives the committed `results/phase1/summary.json`, keyed `fixture/order/mode/class`.
+2. **Phase 2.** Run E21's `metrics.py` on each `phase2/<rung>`, writing `metrics-<k>.json`. The results equal the
+   committed `results/phase2/metrics-*.json`.
+3. **Verdict.** Run E21's `verdict.py --p1 phase1 --p2 <metrics dir> --e20-rung3
+   experiments/e20-pmem-dax-rootfs/results/phase2/metrics-3.json`. The result equals the committed
+   `results/phase2/verdict.json`.
+4. **Phase 0.** In `phase0/`, run `phase0_readings.py readings ... --worker-log worker.log` on each cell, then
+   `phase0_readings.py gate --blk o-def/py_import/readings.json --dax o-0/py_import/readings.json --reading
+   plus45`. The results equal the committed cells and `results/phase0/gate.json`.
+
+This was verified on 2026-12-12 with the analysis on main (#47). The committed records are in #48.
+
 ### Analysis inputs (`data-v2`)
 
 The tracelab analysis (`analysis/tracelab/`) also needs the E15 AWS preliminary results and the
@@ -199,7 +243,7 @@ the analysis; `data/fetch-data.sh` covers the per-experiment archives only.
 
 ```bash
 data/fetch-data.sh            # all archives
-data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20)
+data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20, e21)
 ```
 
 The script downloads from the release, verifies the sha256 against this table, and extracts
@@ -215,7 +259,7 @@ at the repo root. It refuses to extract an archive whose checksum does not match
 | `driver-cpu.jsonl`                  | driver process CPU samples                                 |
 | `worker.log`, `worker.log.gz`       | worker log for the run                                     |
 
-Only `data-v7`, `data-v8` and `data-v9` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
+Only `data-v7` to `data-v10` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
 
 Files with the same names under `experiments/e15-session-density/results/calibration/` and `experiments/e16-low-duty/results/calibration/`,
 `experiments/e16-low-duty/results/control/` are small and stay in git.
