@@ -96,3 +96,28 @@ def test_main_writes_ticks(tmp_path, monkeypatch):
                             "--pin-cg", "", "--pin-bin", ""]) == 0
     rows = [json.loads(l) for l in open(out)]
     assert len(rows) == 2 and rows[0]["vms"][0]["cg"] == "vm1" and rows[0]["pin"] is None
+
+
+def test_e19_swap_zram_psi(tmp_path):
+    proc, vmcg = fake(str(tmp_path))
+    mk(str(tmp_path), "cg/e15-vms.slice/vm1/memory.swap.current", "4096\n")
+    mk(str(tmp_path), "cg/e15-vms.slice/vm1/memory.swap.max", "max\n")
+    e = vm_sampler.vm_entry(os.path.join(vmcg, "vm1"), proc)
+    assert e["swap_current"] == 4096 and e["swap_max"] == "max"
+    mk(str(tmp_path), "cg/e15-vms.slice/vm1/memory.swap.max", "0\n")
+    assert vm_sampler.vm_entry(os.path.join(vmcg, "vm1"), proc)["swap_max"] == 0
+    dev = os.path.dirname(mk(str(tmp_path), "zram0/mm_stat", "  1000   400   500 0  600  3 0 1 0\n"))
+    z = vm_sampler.zram(dev)
+    assert z["orig_data_size"] == 1000 and z["mem_used_total"] == 500 and z["same_pages"] == 3
+    assert vm_sampler.zram(str(tmp_path / "nozram")) is None and vm_sampler.zram("") is None
+    mk(str(tmp_path), "proc/pressure/memory", "some avg10=0.12 avg60=0.00 avg300=0.00 total=345\n"
+                                              "full avg10=0.00 avg60=0.00 avg300=0.00 total=12\n")
+    p = vm_sampler.psi(proc)
+    assert p["some"]["avg10"] == 0.12 and p["full"]["total"] == 12
+
+
+def test_e19_fields_absent_on_older_trees(tmp_path):
+    proc, vmcg = fake(str(tmp_path))
+    e = vm_sampler.vm_entry(os.path.join(vmcg, "vm1"), proc)
+    assert e["swap_current"] is None and e["swap_max"] is None
+    assert vm_sampler.psi(proc) is None
