@@ -26,19 +26,19 @@ def write_cell(tmp, sessions=("s-00", "s-01"), arm="lease-zram", contaminate=Fal
     for k, s in enumerate(sessions):
         base = T0 + k * 100
         vid = f"vm-{k}"
-        wl.append(f'2026-12-13T00:00:00Z vmpool: lease start workspace_key="{s}" vm={vid} mode=lease')
+        wl.append(f'2026-12-13T00:00:00Z vmpool: lease start workspace_key="e15-key-0-{k}" vm={vid} mode=lease')
         # call 0 at +0 (1 s), call 1 at +1 (17 s), F at +71 (0.5 s), S at +71.5, close at +72
         for i, (send, dur) in enumerate([(0, 1000), (1, 17000), (71, 500), (71.5, 400), (72, 50)]):
-            calls.append({"session": s, "call": i, "class": "py_import", "ts": ts(base + send), "observed_ms": dur,
-                          "status": "ok"})
+            calls.append({"session": f"e15-key-0-{k}", "trace": s, "call": i, "class": "py_import",
+                          "ts": ts(base + send), "observed_ms": dur, "status": "ok"})
         act_end = base + 18 + 35 + 0.2
         res_t = base + 68
-        pauser += [{"event": "F", "session": s, "vm": vid, "fault": None, "t_ms": int((base + 71.6) * 1000)},
-                   {"event": "act", "session": s, "vm": vid, "pause_ms": 5, "reclaim_ms": 150, "t_ms": int(act_end * 1000),
+        pauser += [{"event": "F", "session": f"e15-key-0-{k}", "vm": vid, "fault": None, "t_ms": int((base + 71.6) * 1000)},
+                   {"event": "act", "session": f"e15-key-0-{k}", "vm": vid, "pause_ms": 5, "reclaim_ms": 150, "t_ms": int(act_end * 1000),
                     "late_ms": 3, "reclaim_stime_s": 0.1, "reclaim_result": "eagain",
                     "before": {"current": 80 * MIB, "swap": 0}, "after": {"current": 10 * MIB, "swap": 70 * MIB},
                     "swap_max_after": "0"},
-                   {"event": "resume", "session": s, "vm": vid, "resume_ms": 4, "t_ms": int(res_t * 1000), "late_ms": 1}]
+                   {"event": "resume", "session": f"e15-key-0-{k}", "vm": vid, "resume_ms": 4, "t_ms": int(res_t * 1000), "late_ms": 1}]
         for t in range(0, 100):
             tt = base + t
             if tt < act_end - 0.2:
@@ -66,8 +66,8 @@ def test_cycle_figures(tmp_path):
     d = write_cell(tmp_path)
     doc = A.cycles(d, "lease-zram", 35)
     cs = {c["session"]: c for c in doc["cycles"]}
-    assert cs["s-00"]["warmup"] and not cs["s-01"]["warmup"]
-    c = cs["s-01"]
+    assert cs["e15-key-0-0"]["warmup"] and not cs["e15-key-0-1"]["warmup"]
+    c = cs["e15-key-0-1"]
     assert c["ok"] and c["fault"] is None
     assert c["F_ms"] == 500 and c["S_ms"] == 400 and c["resume_ms"] == 4 and c["F_total_ms"] == 504
     assert abs(c["idle_s"] - 53.0) < 1e-6  # call 1 ends at +18, F sent at +71
@@ -91,7 +91,7 @@ def test_summary_counts_only_good_cycles(tmp_path):
 def test_swap_rise_outside_window_flags_the_cycle(tmp_path):
     d = write_cell(tmp_path, sessions=("s-00", "s-01"), contaminate=True)
     doc = A.cycles(d, "lease-zram", 35)
-    c = [x for x in doc["cycles"] if x["session"] == "s-01"][0]
+    c = [x for x in doc["cycles"] if x["session"] == "e15-key-0-1"][0]
     assert c["fault"] == "swap_rise_outside_window"
     assert A.cell_summary(doc)["good"] == 0
 
@@ -100,7 +100,7 @@ def test_host_swap_not_held_by_vms_is_flagged(tmp_path):
     d = write_cell(tmp_path, sessions=("s-00", "s-01"), host_extra_swap=64 * MIB)
     doc = A.cycles(d, "lease-zram", 35)
     assert any(f["kind"] == "host_swap_not_vms" for f in doc["contamination"])
-    assert [x for x in doc["cycles"] if x["session"] == "s-01"][0]["fault"] == "host_swap_not_vms"
+    assert [x for x in doc["cycles"] if x["session"] == "e15-key-0-1"][0]["fault"] == "host_swap_not_vms"
 
 
 def test_short_session_is_a_failure(tmp_path):
@@ -108,7 +108,7 @@ def test_short_session_is_a_failure(tmp_path):
     rows = [json.loads(l) for l in open(os.path.join(d, "calls.jsonl"))]
     with open(os.path.join(d, "calls.jsonl"), "w") as f:
         for r in rows:
-            if not (r["session"] == "s-01" and r["call"] == 4):
+            if not (r["trace"] == "s-01" and r["call"] == 4):
                 f.write(json.dumps(r) + "\n")
     s = A.cell_summary(A.cycles(d, "lease-zram", 35))
     assert s["failed"] == 1 and s["good"] == 0
@@ -125,3 +125,16 @@ def test_host_swap_below_the_vms_is_read_skew_not_a_flag(tmp_path):
     d = write_cell(tmp_path, sessions=("s-00", "s-01"), host_extra_swap=-64 * (1 << 20))
     doc = A.cycles(d, "lease-zram", 35)
     assert doc["contamination"] == []
+
+
+def test_host_swap_inside_an_act_window_is_not_a_flag(tmp_path):
+    d = write_cell(tmp_path, sessions=("s-00", "s-01"))
+    samples = [json.loads(l) for l in open(os.path.join(d, "samples.jsonl"))]
+    act_t = T0 + 100 + 18 + 35  # session 1's act window starts about here
+    for smp in samples:
+        if abs(smp["t"] - act_t) < 0.6:
+            smp["host"]["SwapFree"] -= 64 * MIB  # meminfo ahead of the cgroup during the write
+    with open(os.path.join(d, "samples.jsonl"), "w") as f:
+        for smp in samples:
+            f.write(json.dumps(smp) + "\n")
+    assert A.cycles(d, "lease-zram", 35)["contamination"] == []

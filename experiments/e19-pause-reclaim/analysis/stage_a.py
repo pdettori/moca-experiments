@@ -108,7 +108,10 @@ def contamination(samples, wins, pad_s=1.5):
                                                                     "from": prev[key], "to": sw}))
             prev[key] = sw
         h = s.get("host") or {}
-        if "SwapTotal" in h and "SwapFree" in h:
+        in_any = any(a - pad_s <= s["t"] <= b + pad_s for ws in wins.values() for a, b in ws)
+        # Inside any act window pages are moving into zram, and meminfo runs ahead of the cgroup counter (the gate's
+        # lease-zram-anon cell): the host check covers the samples outside every window.
+        if not in_any and "SwapTotal" in h and "SwapFree" in h:
             used = h["SwapTotal"] - h["SwapFree"]
             # One-sided: swap beyond the VMs' sum is held outside them. The other way is the read skew while a VM
             # faults pages back in (meminfo and the cgroups are read a moment apart): seen on the smoke run.
@@ -135,7 +138,8 @@ def cycles(cell, arm, t_s):
     out = []
     for sess, cs in sorted(by.items()):
         cs.sort(key=lambda c: c["call"])
-        warm = sess.endswith("-00")
+        # The corpus session id is the call rows' trace (e19a-t<T>-<class>-<k>); the session is the driver's key.
+        warm = str(cs[0].get("trace") or sess).endswith("-00")
         if len(cs) < 5:
             out.append({"session": sess, "warmup": warm, "ok": False, "fault": "short_session", "calls": len(cs)})
             continue
