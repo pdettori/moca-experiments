@@ -1,0 +1,108 @@
+{
+ "control_crosscheck": {
+  "ratios": {
+   "1": 1.033399088413342,
+   "2": 1.0376400147565157,
+   "3": 0.9930619734340957
+  },
+  "ok": true
+ },
+ "criterion1": {
+  "saving_plus45": 0.7151168382188839,
+  "saving_plus15_reported": 0.33978757290757367,
+  "host_per_vm_plus45": {
+   "1": 343.0674695903752,
+   "2": 140.69937227529064,
+   "3": 97.73414544115295
+  },
+  "ok": true
+ },
+ "criterion2": {
+  "n1_fails": [
+   {
+    "mode": "sbx",
+    "class": "py_short",
+    "call": "second",
+    "o0": 134.685,
+    "def": 126.953,
+    "ok": false
+   }
+  ],
+  "n128_fails": [
+   {
+    "mode": "lease",
+    "class": "py_shmem",
+    "call": "second",
+    "o0": 31.243,
+    "def": 22.487,
+    "ok": false
+   }
+  ],
+  "restore_ok": {
+   "lease": true,
+   "sbx": true
+  },
+  "ok": false,
+  "n1_checks": 16,
+  "n128_checks": 14
+ },
+ "criterion3": {
+  "vmm_cpu_ratio": 1.0012670840211444,
+  "host_busy_delta_points": 0.2390460781339545,
+  "ok": true
+ },
+ "criterion4": {
+  "failures": 0,
+  "ok": true
+ },
+ "control_repeatability": {
+  "rung1": 343.0674695903752,
+  "e20_rung3": 344.35498757558327,
+  "difference": 0.0037389264905752784,
+  "ok": true
+ },
+ "predictions": {
+  "1": {
+   "held": true
+  },
+  "2": {
+   "held": false
+  },
+  "3": {
+   "held": true
+  },
+  "4": {
+   "held": false
+  },
+  "5": {
+   "held": true
+  },
+  "6": {
+   "held": true
+  },
+  "7": {
+   "held": true
+  },
+  "8": {
+   "held": true
+  }
+ },
+ "numbers": {
+  "o4_share_of_o0_saving": 0.8248699927613404,
+  "thp_splits": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "vmm_cpu_per_vm_hour": {
+   "1": 484.46080443058116,
+   "3": 485.07465697474595
+  },
+  "host_busy_mean": {
+   "1": 10.444179728317659,
+   "3": 10.683225806451613
+  }
+ }
+}

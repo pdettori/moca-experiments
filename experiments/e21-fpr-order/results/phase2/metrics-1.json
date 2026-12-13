@@ -1,0 +1,188 @@
+{
+ "n": 128,
+ "calls_in_window": 896,
+ "ok_in_window": 896,
+ "latency": {
+  "py_analyze": {
+   "first": {
+    "n": 2,
+    "median": 18602.971,
+    "p95": 19202.435
+   },
+   "second": {
+    "n": 188,
+    "median": 16826.608,
+    "p95": 19171.363
+   },
+   "all": {
+    "n": 190,
+    "median": 16842.068,
+    "p95": 19202.435
+   },
+   "post_idle_first": {
+    "n": 76,
+    "median": 16801.8045,
+    "p95": 18710.859
+   }
+  },
+  "py_grep": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 91,
+    "median": 288.558,
+    "p95": 434.374
+   },
+   "all": {
+    "n": 91,
+    "median": 288.558,
+    "p95": 434.374
+   },
+   "post_idle_first": {
+    "n": 32,
+    "median": 296.1255,
+    "p95": 417.218
+   }
+  },
+  "py_import": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 91,
+    "median": 602.421,
+    "p95": 919.419
+   },
+   "all": {
+    "n": 91,
+    "median": 602.421,
+    "p95": 919.419
+   },
+   "post_idle_first": {
+    "n": 28,
+    "median": 684.6985,
+    "p95": 920.131
+   }
+  },
+  "py_shmem": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 110,
+    "median": 15.7625,
+    "p95": 22.487
+   },
+   "all": {
+    "n": 110,
+    "median": 15.7625,
+    "p95": 22.487
+   },
+   "post_idle_first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   }
+  },
+  "py_short": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 329,
+    "median": 14.04,
+    "p95": 97.573
+   },
+   "all": {
+    "n": 329,
+    "median": 14.04,
+    "p95": 97.573
+   },
+   "post_idle_first": {
+    "n": 146,
+    "median": 15.426,
+    "p95": 99.687
+   }
+  },
+  "py_test": {
+   "first": {
+    "n": 0,
+    "median": null,
+    "p95": null
+   },
+   "second": {
+    "n": 85,
+    "median": 66291.514,
+    "p95": 68320.954
+   },
+   "all": {
+    "n": 85,
+    "median": 66291.514,
+    "p95": 68320.954
+   },
+   "post_idle_first": {
+    "n": 29,
+    "median": 65993.738,
+    "p95": 68282.893
+   }
+  }
+ },
+ "restore_ms": {
+  "n": 352,
+  "median": 53.897000000000006,
+  "p95": 73.555
+ },
+ "crosscheck": {
+  "host_measured_per_vm_mib": 238.77816454569498,
+  "vms_plus_shared_per_vm_mib": 231.06093978881836,
+  "ratio": 1.033399088413342,
+  "ticks": 192
+ },
+ "host_total_mib": 30563.605061848957,
+ "readings": {
+  "plus15": {
+   "n": 443,
+   "host_per_vm_mib": {
+    "mean": 439.8330884119727,
+    "median": 511.18914794921875
+   },
+   "own_mib": {
+    "mean": 437.97206546275396
+   },
+   "skew_max_mib": 5.95703125,
+   "skew_over_100mib": 0
+  },
+  "plus45": {
+   "n": 294,
+   "host_per_vm_mib": {
+    "mean": 343.0674695903752,
+    "median": 405.94696044921875
+   },
+   "own_mib": {
+    "mean": 341.20644664115645
+   },
+   "skew_max_mib": 5.56640625,
+   "skew_over_100mib": 0
+  }
+ },
+ "vmm_cpu": {
+  "vms": 180,
+  "cpu_s": 9052.860000000002,
+  "vm_hours": 18.6864652768771,
+  "per_vm_hour": 484.46080443058116
+ },
+ "host_cpu_busy_pct_mean": 10.444179728317659,
+ "thp_splits": 0,
+ "arm": "ship-300",
+ "e20_fpr_order": null,
+ "e20_leaf": "e20-b17233c8-baked-blk"
+}
