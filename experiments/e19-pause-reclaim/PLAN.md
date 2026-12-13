@@ -1,7 +1,9 @@
 # E19 plan: pause and reclaim, Stage A
 
-Version: 0.3, 2026-12-13, for `SPEC.md` v0.3 (draft). Not approved. No rig time until the experimenter approves
-this PLAN and the SPEC, and no measured cycle until `predictions.json` is sealed.
+Version: 0.3.1, 2026-12-13, for `SPEC.md` v0.3.1. **Approved** by the experimenter on 2026-12-13 (review of #50).
+No measured cycle until `predictions.json` is sealed. The gate cells (SPEC §8) run before the seal, as Phase 0
+did in E20 and E21, and are not samples for the criteria.
+Version: 0.3, 2026-12-13 (draft).
 
 The pin is E20's `b17233c8`, so E19's lease and per-`Exec` numbers line up with E20's and E21's. The rig is the AWS
 metal rig, which still holds E20's checkout, baked tree, leaves, pin helper and E21's `-o0` leaf.
@@ -67,7 +69,7 @@ metal rig, which still holds E20's checkout, baked tree, leaves, pin helper and 
      | start the swap guard | stop it |
 
    - A smoke cycle: one `lease-zram` session at T = 35 s, to check the pauser end to end. It is not a sample.
-2. **Gate, about 30 minutes.** SPEC §8's cells. Stop and report the gate to the experimenter.
+2. **Gate, about 45 minutes.** SPEC §8's cells: `lease`, `lease-zram` and `sbx` for `py_import`. Stop and report the gate to the experimenter.
 3. **Predictions.** Draft `predictions.json` from SPEC §9 with the gate's numbers. The experimenter seals it.
 4. **Stage A, about 4.5 hours.** The rest of SPEC §5.4's cells.
 5. **Tear-down.** Undo every host change in reverse order. Check `swapon --show` is empty and both slices read
