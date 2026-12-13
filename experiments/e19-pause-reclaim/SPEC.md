@@ -1,9 +1,13 @@
 # E19: pause and reclaim for idle lease VMs
 
-Version: 0.3.2, 2026-12-13. **Approved** by the experimenter on 2026-12-13 (review of #50), with the
+Version: 0.3.3, 2026-12-13. **Approved** by the experimenter on 2026-12-13 (review of #50), with the
 experimenter's revisions to §7, §8 and §9 below. No measured cycle until `predictions.json` is sealed with the
 experimenter.
 
+- 0.3.3, 2026-12-13, after the gate and before the seal, the experimenter's decision: the judged zram arms
+  reclaim anonymous memory only (`memory.stat` `anon` bytes, `swappiness=max`), so the rootfs host page cache
+  stays. Full reclaim is kept as a reported arm, `lease-zram-full`, at T = 35 s. The gate (`results/GATE.md`) ran
+  full reclaim as `lease-zram` and anonymous-only as a diagnostic; both pass it. Predictions revised on the gate.
 - 0.3.2, 2026-12-13, before any rig time: the contamination audit (§5.3) is restated. A reclaimed VM keeps its
   swapped pages after its resume until they fault back in, so the audit looks for swap that rises, not swap that is
   there. The swap guard also covers recreated pool cgroups and every unit under `e15.slice`, and swap is closed on
@@ -120,9 +124,10 @@ All arms are lease mode (`ship-300`, the 30 s drop on) on the baked fixture, exc
 | `lease` | blk, order 0 | nothing: the memory and latency baseline | 0, 5, 35 |
 | `lease-pause` | blk, order 0 | pause; resume before the next call. Control: expect no memory returned | 35 |
 | `lease-reclaim-noswap` | blk, order 0 | pause, then `memory.reclaim` with swap still off. Control: the cost of evicting host cache | 35 |
-| `lease-zram` | blk, order 0 | pause, then `memory.reclaim` with zram swap allowed: **the hypothesis** | 0, 5, 35 |
+| `lease-zram` | blk, order 0 | pause, then reclaim the VM's anonymous memory into zram: **the hypothesis** | 0, 5, 35 |
+| `lease-zram-full` | blk, order 0 | pause, then reclaim the whole cgroup, rootfs host cache included. Reported, not judged | 35 |
 | `lease-dax` | pinned DAX, order 0 | nothing: the DAX baseline | 35 |
-| `lease-zram-dax` | pinned DAX, order 0 | pause, then reclaim into zram: **the DAX variant** | 35 |
+| `lease-zram-dax` | pinned DAX, order 0 | pause, then reclaim the VM's anonymous memory into zram: **the DAX variant** | 35 |
 
 T = 35 s is after the guest's 30 s drop; T = 0 s and 5 s are before it.
 
@@ -186,9 +191,13 @@ line for a session, it does the following:
    - `lease-pause`: `PATCH /vm Paused` on `<jail>/run/firecracker.socket`.
    - `lease-reclaim-noswap`: pause, then write `memory.current` to the VM cgroup's `memory.reclaim`, with its
      `memory.swap.max` at 0.
-   - `lease-zram`, `lease-zram-dax`: pause, set the VM cgroup's `memory.swap.max` to `max`, write
-     `memory.current` to `memory.reclaim`, then set it back to 0. Reclaim returns `EAGAIN` when it frees less
-     than asked, which is expected here; the bytes freed are recorded.
+   - `lease-zram`, `lease-zram-dax`: pause, set the VM cgroup's `memory.swap.max` to `max`, write the cgroup's
+     `memory.stat` `anon` bytes with `swappiness=max` to `memory.reclaim`, then set it back to 0. Only the guest's
+     memory goes to zram; the rootfs file's host page cache, which every VM shares, stays.
+   - `lease-zram-full`: the same, but writing the whole `memory.current` with no `swappiness=` key, so the host
+     page cache charged to the VM goes too.
+   - Reclaim returns `EAGAIN` when it frees less than asked, which is expected; the bytes freed are recorded. The
+     write runs in a child process, killed one second before the resume is due, since a write can spin.
 3. **Resume** with `PATCH /vm Resumed` at call 1's `start_ms` + the F offset − 3 s, then check `GET /` reports
    `Running`. The resume time is recorded as `resume_ms`.
 4. **Fault check.** If F's `exec` line shows F was sent before the resume completed, the cycle is an instrument
@@ -220,10 +229,12 @@ A flag marks every cycle whose span holds it. Flagged cycles are reported and ex
 |---|---|---|---|---|
 | main | `lease`, `lease-zram` | 0, 5, 35 | `py_short`, `py_import`, `py_grep` | 10 |
 | DAX | `lease-dax`, `lease-zram-dax` | 35 | same | 10 |
+| full reclaim | `lease-zram-full` | 35 | same | 10 |
 | controls | `lease-pause`, `lease-reclaim-noswap` | 35 | same | 4 |
 | bar | `sbx` | – | same | 10 |
 
-The cells run in a seeded order. There are about 300 cycles of about 45 s, plus rung overhead: about 4.5 hours.
+The cells run in a seeded order. On the gate's timings (a T = 35 s cell of eleven sessions took 13.5 minutes), the
+36 cells take about 6 hours.
 
 ## 6. Measurements
 
@@ -261,6 +272,7 @@ The cells run in a seeded order. There are about 300 cycles of about 45 s, plus 
 **The DAX variant is reported, not judged:**
 - `lease-zram-dax` net ratio against `lease-dax`;
 - `lease-zram-dax` net memory against `lease-zram`'s;
+- `lease-zram-full` net memory and `F_total` against `lease-zram`'s;
 - their `F_total` against each other.
 
 **Controls:**
@@ -284,18 +296,24 @@ if either holds:
   memory, at the same reading (just before F) and class: the denominator §6's net ratio uses;
 - **latency:** `lease-zram`'s median `F_total` is above the `sbx` arm's median F.
 
-## 9. Draft predictions (sealed as `predictions.json` only with the experimenter)
+## 9. Predictions (sealed as `predictions.json` only with the experimenter)
 
-| id | prediction | basis |
-|---|---|---|
-| P1 | `lease-pause` returns under 5 MiB | pausing frees nothing |
-| P2 | `lease-reclaim-noswap` changes own memory by under 10% | it drops clean host cache, which own memory excludes |
-| P3 | `lease-zram` net ratio at T = 35 s, `py_import`: 0.30–0.55, and criterion 1 holds | once paused, the host can swap every guest page, kernel and agent included; lz4 compresses such memory about 3×, and zero-filled pages cost almost nothing in zram. About 72 MiB nets to roughly 25–35 MiB |
-| P4 | at T = 0 s and 5 s, before the drop, the net ratio is 0.25–0.45 | the guest page cache is still there, and compresses well |
-| P5 | at T = 35 s, criterion 2 holds for `py_import`; `py_short`'s median `F_total` is 30–80 ms, so its bar (about 48 ms) is uncertain | every page F touches faults back from zram one 4 KiB page at a time, and reclaim may evict the rootfs's host page cache, so F re-reads it from disk. The `py_import` bar is about 618 ms |
-| P6 | `lease-zram-dax` nets 10–40 MiB less than `lease-zram` | pinned rootfs pages are shared and locked, so neither copy is in the VM's own memory, but the guest's anonymous memory is the same |
-| P7 | no correctness failure | |
-| P8 | `lease-zram-dax`'s median `F_total` for `py_import` is below `lease-zram`'s | the pinned DAX rootfs cannot be evicted by reclaim, so F reads no rootfs from disk |
+Revised on the gate (`results/GATE.md`), which is their calibration. `predictions.json` holds the text that is
+sealed; this table is its summary.
+
+| id | prediction |
+|---|---|
+| P1 | `lease-pause` returns under 5 MiB, every class |
+| P2 | `lease-reclaim-noswap` changes own memory by under 10%, every class |
+| P3 | criterion 1 holds: at T = 35 s the net ratio is 0.40–0.55 for `py_import` and `py_grep`, and `py_import` saves 30–50 MiB |
+| P4 | at T = 0 s and 5 s the net ratio is 0.30–0.50 |
+| P5a | at T = 35 s, `py_import`'s median `F_total` is 690–730 ms, against a bar of about 706 ms: that check is a coin toss |
+| P5b | at T = 0 s and 5 s, `lease-zram` misses criterion 2's median bar for `py_import` by more than 50 ms, so criterion 2 fails |
+| P5c | `py_short`'s median `F_total` is 20–80 ms at T = 35 s |
+| P6 | `lease-zram-dax` nets within 10 MiB of `lease-zram` at T = 35 s, every class |
+| P7 | no correctness failure |
+| P8 | `lease-zram-dax`'s median `F_total` for `py_import` is below `lease-zram`'s |
+| P9 | `lease-zram-full`'s median `F_total` for `py_import` is 15–50 ms above `lease-zram`'s, and its net memory within 5 MiB |
 
 ## 10. After Stage A
 

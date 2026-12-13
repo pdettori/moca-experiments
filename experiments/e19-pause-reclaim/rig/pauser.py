@@ -14,10 +14,11 @@ When call 1's line arrives it schedules, on the host's wall clock (the worker's 
             lease, lease-dax          nothing (the timings are still logged)
             lease-pause               PATCH /vm Paused
             lease-reclaim-noswap      pause, then memory.current -> memory.reclaim, memory.swap.max left at 0
-            lease-zram, lease-zram-dax  pause, memory.swap.max = max, memory.current -> memory.reclaim,
-                                      then memory.swap.max = 0 (always: a finally)
-            lease-zram-anon           (the gate's diagnostic) as lease-zram, but writes memory.stat's anon
-                                      bytes with swappiness=max: anonymous memory only, the rootfs cache stays
+            lease-zram, lease-zram-dax  (SPEC v0.3.3) pause, memory.swap.max = max, memory.stat's anon bytes
+                                      with swappiness=max -> memory.reclaim (anonymous memory only: the rootfs
+                                      host cache stays), then memory.swap.max = 0 (always: a finally)
+            lease-zram-full           as lease-zram, but memory.current -> memory.reclaim: the whole cgroup
+            lease-zram-anon           the gate's name for lease-zram's v0.3.3 reclaim
 The reclaim write runs in a child process. One still running DEADLINE_MARGIN_MS before the resume is due is killed
 (a write can spin: an empty cgroup's did, on the rig) and recorded as reclaim_result "deadline".
   resume  at S1 + F_OFFSET - LEAD   PATCH /vm Resumed, then GET / must say Running
@@ -38,11 +39,14 @@ import subprocess
 import sys
 import time
 
-ARMS = ("lease", "lease-dax", "lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-anon")
-PAUSES = ("lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-anon")
-RECLAIMS = ("lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-anon")
-SWAPS = ("lease-zram", "lease-zram-dax", "lease-zram-anon")
-ANON_ONLY = ("lease-zram-anon",)  # the gate's diagnostic: memory.stat anon bytes, swappiness=max (anon only)
+# SPEC v0.3.3: lease-zram and lease-zram-dax reclaim anonymous memory only; lease-zram-full reclaims the whole cgroup.
+# The gate (before v0.3.3) ran full reclaim as lease-zram and anonymous-only as lease-zram-anon: GATE_ARMS replays it.
+ARMS = ("lease", "lease-dax", "lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-full",
+        "lease-zram-anon")
+PAUSES = ("lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-full", "lease-zram-anon")
+RECLAIMS = ("lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-full", "lease-zram-anon")
+SWAPS = ("lease-zram", "lease-zram-dax", "lease-zram-full", "lease-zram-anon")
+ANON_ONLY = ("lease-zram", "lease-zram-dax", "lease-zram-anon")  # memory.stat anon bytes, swappiness=max
 WRITER = "import sys\nwith open(sys.argv[1], 'w') as f:\n    f.write(sys.argv[2])\n"
 DEADLINE_MARGIN_MS = 1000  # a reclaim write still running this long before the resume is due is killed
 LEASE_RE = re.compile(r'vmpool: lease start workspace_key="([^"]+)" vm=(\S+)')

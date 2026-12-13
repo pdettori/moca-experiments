@@ -9,6 +9,7 @@
 #   sbx                    sbx       blk            0 (shape)  11
 #   lease, lease-zram      ship-300  blk            0, 5, 35   11
 #   lease-dax, -zram-dax   ship-300  pmem-dax-pin   35         11
+#   lease-zram-full        ship-300  blk            35         11   (SPEC v0.3.3: full reclaim, reported)
 #   lease-pause, -reclaim-noswap  ship-300  blk     35         5
 #   x py_short, py_import, py_grep, in a seeded order (order.json, written once)
 #
@@ -131,7 +132,7 @@ cells() { # one "ARM T CLASS" per line, for the stage
   stage-a)
     for cls in py_short py_import py_grep; do
       for arm in lease lease-zram; do for t in 0 5 35; do echo "$arm $t $cls"; done; done
-      for arm in lease-dax lease-zram-dax lease-pause lease-reclaim-noswap; do echo "$arm 35 $cls"; done
+      for arm in lease-dax lease-zram-dax lease-zram-full lease-pause lease-reclaim-noswap; do echo "$arm 35 $cls"; done
       echo "sbx 0 $cls"
     done
     ;;

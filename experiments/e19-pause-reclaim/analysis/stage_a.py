@@ -38,7 +38,7 @@ import phase0_readings as R  # noqa: E402
 MIB = 1 << 20
 HOST_SWAP_TOL = 8 * MIB
 LEASE_ARMS = ("lease", "lease-dax", "lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax",
-              "lease-zram-anon")
+              "lease-zram-full", "lease-zram-anon")
 
 
 def p95(xs):

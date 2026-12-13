@@ -102,7 +102,7 @@ def test_schedule_from_call_1():
 
 
 def test_zram_cycle_raises_swap_only_during_the_write():
-    p, clk, host, out = run("lease-zram")
+    p, clk, host, out = run("lease-zram-full")
     clk.t = 1_051_999
     p.due()
     assert host.calls == []  # not yet due
@@ -325,10 +325,11 @@ def test_reclaim_deadline_is_before_the_resume():
 
 
 def test_anon_only_diagnostic_requests_anon_bytes():
-    p, clk, host, out = run("lease-zram-anon")
-    clk.t = 1_052_000
-    p.due()
-    assert ("memory.reclaim", "70000000 swappiness=max", "max") in host.writes
+    for arm in ("lease-zram", "lease-zram-dax", "lease-zram-anon"):
+        p, clk, host, out = run(arm)
+        clk.t = 1_052_000
+        p.due()
+        assert ("memory.reclaim", "70000000 swappiness=max", "max") in host.writes, arm
     act = [r for r in rows(out) if r["event"] == "act"][0]
     assert act["anon_before"] == 70000000 and host.cg["memory.swap.max"] == "0"
 

@@ -30,6 +30,7 @@ def full(zram_net=30.0, zram_short=40.0, zram_short_p95=100.0, zram_short_t0=40.
         S[f"lease-reclaim-noswap/t35/{cls}"] = c(own=own[cls] * 0.97)
         S[f"lease-dax/t35/{cls}"] = c(own=own[cls] - 5, F=lf)
         S[f"lease-zram-dax/t35/{cls}"] = c(own=8, net=own[cls] * 0.3, Ft=lf + 50)
+        S[f"lease-zram-full/t35/{cls}"] = c(own=6, net=own[cls] * 0.42, Ft=lf + 80)
     return S
 
 
@@ -111,3 +112,9 @@ def test_reported_dax_and_s():
     assert abs(d["net_less_than_zram_mib"] - (30.0 - 72 * 0.3)) < 1e-9
     assert r["S_vs_lease"]["py_import/t35"]["zram_S_median"] == 461.0
     assert "py_import/t0" in r["early_T_ratio"] and "py_import/t35" not in r["early_T_ratio"]
+
+
+def test_reported_full_reclaim():
+    r = V.reported(full())
+    f = r["full_reclaim"]["py_import"]
+    assert f["full_F_total_median"] == 540.0 and f["zram_F_total_median"] == 560.0

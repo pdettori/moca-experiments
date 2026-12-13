@@ -122,8 +122,13 @@ def controls(S):
 
 
 def reported(S):
-    out = {"dax": {}, "S_vs_lease": {}, "early_T_ratio": {}}
+    out = {"dax": {}, "S_vs_lease": {}, "early_T_ratio": {}, "full_reclaim": {}}
     for cls in ALL_CLASSES:
+        out["full_reclaim"][cls] = {
+            "full_net_mib": m(S, "lease-zram-full", 35, cls, "before_F_net_mib"),
+            "zram_net_mib": m(S, "lease-zram", 35, cls, "before_F_net_mib"),
+            "full_F_total_median": m(S, "lease-zram-full", 35, cls, "F_total_ms"),
+            "zram_F_total_median": m(S, "lease-zram", 35, cls, "F_total_ms")}
         zd, ld, z = (m(S, "lease-zram-dax", 35, cls, "before_F_net_mib"), m(S, "lease-dax", 35, cls, "before_F_own_mib"),
                      m(S, "lease-zram", 35, cls, "before_F_net_mib"))
         out["dax"][cls] = {"zram_dax_net_mib": zd, "lease_dax_own_mib": ld, "zram_net_mib": z,
