@@ -1,11 +1,11 @@
 {
- "status": "draft",
- "sealed": false,
+ "status": "sealed",
+ "sealed": true,
  "spec": "experiments/e19-pause-reclaim/SPEC.md",
  "section": "\u00a77 criteria, \u00a79 predictions (revised on the gate), SPEC v0.3.3",
  "recordedAt": "2026-12-13",
  "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
- "note": "DRAFT for the experimenter. Not sealed. The gate (results/GATE.md) is the calibration; these predictions are for Stage A (N = 1, ten samples a cell). Net memory is own + memory.swap.current x (zram mem_used_total / orig_data_size), at the last sample before F.",
+ "note": "Sealed. The gate (results/GATE.md) is the calibration; these predictions are for Stage A (N = 1, ten samples a cell). Net memory is own + memory.swap.current x (zram mem_used_total / orig_data_size), at the last sample before F.",
  "calibration": {
   "gate": "pass: py_import T = 35 s, lease own 78.9 MiB, lease-zram net 36.0 MiB (saving 42.8 MiB, 54.3%); lease-zram F_total median 734.9 ms against sbx 749.3 ms",
   "gate_py_import_t35": {
@@ -102,5 +102,7 @@
  ],
  "deviations": [],
  "reclaim": "SPEC v0.3.3, the experimenter's decision after the gate: lease-zram and lease-zram-dax reclaim anonymous memory only (memory.stat anon bytes, swappiness=max); lease-zram-full reclaims the whole cgroup and is reported at T = 35 s. The gate's lease-zram-anon cell is v0.3.3's lease-zram.",
- "decision_expected": "criterion 1 holds and criterion 2 fails at T = 0 or 5 s: 'Stage B, limited to long idle', or, if T = 35 s also fails, 'report the trade; Stage B only if the experimenter chooses it' (SPEC \u00a77)"
+ "decision_expected": "criterion 1 holds and criterion 2 fails at T = 0 or 5 s: 'Stage B, limited to long idle', or, if T = 35 s also fails, 'report the trade; Stage B only if the experimenter chooses it' (SPEC \u00a77)",
+ "sealedAt": "2026-12-13T23:00:13Z",
+ "sealNote": "Sealed by the experimenter (\"seal it and start stage A\") after the gate and SPEC v0.3.3, before any Stage A cell. Never edited after this point; deviations are recorded in RESULTS.md."
 }
