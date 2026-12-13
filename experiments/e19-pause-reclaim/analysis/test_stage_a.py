@@ -138,3 +138,11 @@ def test_host_swap_inside_an_act_window_is_not_a_flag(tmp_path):
         for smp in samples:
             f.write(json.dumps(smp) + "\n")
     assert A.cycles(d, "lease-zram", 35)["contamination"] == []
+
+
+def test_warmup_is_the_first_session_sent_not_the_corpus_00(tmp_path):
+    # the driver ran trace s-01 first: it is the warm-up, whatever its name
+    d = write_cell(tmp_path, sessions=("s-01", "s-00", "s-02"))
+    doc = A.cycles(d, "lease-zram", 35)
+    warm = [c["session"] for c in doc["cycles"] if c["warmup"]]
+    assert warm == ["e15-key-0-0"]

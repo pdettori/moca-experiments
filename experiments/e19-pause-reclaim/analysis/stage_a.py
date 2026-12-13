@@ -136,10 +136,12 @@ def cycles(cell, arm, t_s):
     for c in calls:
         by.setdefault(c["session"], []).append(c)
     out = []
+    # The warm-up is the first session in send order, as in E20's phase1_summary.py: the driver does not replay
+    # the corpus's sessions in file order, so the corpus's ...-00 is not necessarily the first to run.
+    first = min(by, key=lambda k: min(c["send_epoch"] for c in by[k])) if by else None
     for sess, cs in sorted(by.items()):
         cs.sort(key=lambda c: c["call"])
-        # The corpus session id is the call rows' trace (e19a-t<T>-<class>-<k>); the session is the driver's key.
-        warm = str(cs[0].get("trace") or sess).endswith("-00")
+        warm = sess == first
         if len(cs) < 5:
             out.append({"session": sess, "warmup": warm, "ok": False, "fault": "short_session", "calls": len(cs)})
             continue
