@@ -1,9 +1,14 @@
 # E19: pause and reclaim for idle lease VMs
 
-Version: 0.3.1, 2026-12-13. **Approved** by the experimenter on 2026-12-13 (review of #50), with the
+Version: 0.3.2, 2026-12-13. **Approved** by the experimenter on 2026-12-13 (review of #50), with the
 experimenter's revisions to §7, §8 and §9 below. No measured cycle until `predictions.json` is sealed with the
 experimenter.
 
+- 0.3.2, 2026-12-13, before any rig time: the contamination audit (§5.3) is restated. A reclaimed VM keeps its
+  swapped pages after its resume until they fault back in, so the audit looks for swap that rises, not swap that is
+  there. The swap guard also covers recreated pool cgroups and every unit under `e15.slice`, and swap is closed on
+  `system.slice` and `user.slice` for the run. The closing probe is `py_short`: the point's library is checked by
+  hash per rung, so a new class would change it (§5.3's fallback).
 - 0.3.1, 2026-12-13: criteria 1 and 2 tightened, a latency stop added to the gate, predictions P3 and P5 revised
   and P8 added; review of #50.
 
@@ -165,7 +170,7 @@ A **cycle** is one session of a phase corpus (E20's `phase0_corpus.py`, extended
 | 1 | `py_analyze` | right after call 0 | prime: leaves the heaviest state |
 | 2 | `c` | offset `cap(py_analyze) + T + 15 s` from call 1's send | **F**, the first command after the idle |
 | 3 | `c` | right after F | **S**, the second command |
-| 4 | `py_vmstat` | right after S | a 1 s closing probe: prints the guest's `drop_pagecache` count |
+| 4 | `py_short` | right after S | the closing probe |
 
 `c` is `py_short`, `py_import` or `py_grep`. The analyze cap is lowered to 20 s, so the idle age at F is T + 15 s
 plus up to 5 s. The age is recorded per cycle and matched between arms.
@@ -189,20 +194,25 @@ line for a session, it does the following:
 4. **Fault check.** If F's `exec` line shows F was sent before the resume completed, the cycle is an instrument
    fault and is excluded.
 
-**The swap guard** (`rig/swapguard.py`) polls `e15-vms.slice` at 10 Hz and writes `memory.swap.max` = 0 once
-to each new cgroup it sees. It never rewrites a cgroup. The pauser is the only later writer of a probe's limit.
+**The swap guard** (`rig/swapguard.py`) polls `e15.slice` at 10 Hz and writes `memory.swap.max` = 0 once to every
+cgroup under it but `e15.slice` and `e15-vms.slice` themselves: every VM cgroup, and the worker's and relay's units.
+It keys each write by the cgroup's path and inode, so a pool cgroup the worker removes and creates again is written
+again. It never rewrites a cgroup it has written, so the pauser is the only later writer of a probe's limit. For the
+run, `system.slice` and `user.slice` also get `MemorySwapMax=0`, so nothing outside `e15.slice` can swap.
 
-**The contamination audit** works on the samples:
-- any cgroup with `memory.swap.current` > 0 outside its own act window flags its cycle;
-- so does a probe whose `memory.swap.max` reads 0 inside its act window.
+**The contamination audit** works on the samples (1 Hz) and the pauser's rows:
+- a VM's `memory.swap.current` may rise only inside its own act window, from the pauser's act to its resume. A
+  reclaimed VM keeps swapped pages after the resume until they fault back in, so swap that stays is not a flag;
+  swap that rises outside the window is;
+- the host's swap in use (`SwapTotal` − `SwapFree`) must equal the VMs' summed `memory.swap.current` within 8 MiB;
+- the pauser reads `memory.swap.max` back as 0 after every reclaim write.
 
-Flagged cycles are reported and excluded.
+A flag marks every cycle whose span holds it. Flagged cycles are reported and excluded.
 
 **Correctness** is checked after each cycle:
 - F, S and the closing probe succeed, which covers vsock and the guest agent after a resume;
-- the closing probe's `drop_pagecache` count shows whether the guest's idle drop ran before F. `py_vmstat` is a new
-  library class (PLAN step 2). If the driver cannot take it without a code change, the closing call is
-  `py_short` and the drop is read from the sampled fall in own memory, as in E20 and E21.
+- whether the guest's idle drop ran before F is read from the sampled fall in own memory, as in E20 and E21. The
+  closing probe is `py_short`: a `py_vmstat` class would change the point's library, which `rung.sh` checks by hash.
 
 ### 5.4 Schedule
 

@@ -1,6 +1,6 @@
 # E19 plan: pause and reclaim, Stage A
 
-Version: 0.3.1, 2026-12-13, for `SPEC.md` v0.3.1. **Approved** by the experimenter on 2026-12-13 (review of #50).
+Version: 0.3.2, 2026-12-13, for `SPEC.md` v0.3.2. **Approved** by the experimenter on 2026-12-13 (review of #50).
 No measured cycle until `predictions.json` is sealed. The gate cells (SPEC §8) run before the seal, as Phase 0
 did in E20 and E21, and are not samples for the criteria.
 Version: 0.3, 2026-12-13 (draft).
@@ -23,9 +23,8 @@ metal rig, which still holds E20's checkout, baked tree, leaves, pin helper and 
      probe;
    - `py_analyze`'s cap lowered to 20 s, after a check of E21's Phase 1 maximum (expected about 18 s);
    - the span in the corpus report counts the back-to-back calls' caps, as `rung.sh` sizes its window from it;
-   - `py_vmstat`: first try a library override through the point's library, with no driver change. If the
-     driver plans only the corpus's own classes, fall back to `py_short` (SPEC §5.3) and record the fallback in
-     `params.json`.
+   - the closing probe is `py_short` (SPEC v0.3.2 §5.3): `rung.sh` checks the point's library by hash, so a
+     `py_vmstat` class cannot be added without changing it. The corpus report records the fallback.
    - Tests: offsets per T, the span, and the fallback.
 3. **Pauser.** `rig/pauser.py`, Python 3 standard library only, run as root beside the rung:
    - follows `worker.log` from the rung's start, maps `lease start` lines to VMs and `exec` lines to calls;
@@ -38,8 +37,9 @@ metal rig, which still holds E20's checkout, baked tree, leaves, pin helper and 
      CPU, and the result.
    - Tests: a fake log, a fake socket server and a fake cgroup tree. They cover the schedule per arm, a late
      log line (the fault flag), the restore on error, and resume on exit.
-4. **Swap guard.** `rig/swapguard.py`, SPEC §5.3: a 10 Hz poll of `e15-vms.slice`, one write per new cgroup,
-   and a log of each write. Tests with a fake cgroup tree, including a cgroup the pauser is acting on.
+4. **Swap guard.** `rig/swapguard.py`, SPEC §5.3: a 10 Hz poll of `e15.slice`, one write per cgroup by path
+   and inode, and a log of each write. Tests with a fake cgroup tree, including a cgroup the pauser is acting on
+   and a recreated one. `rig/host-setup.sh up|down|status` makes and undoes the host changes below.
 5. **Sampler fields.** `vm_sampler.py` gains, per VM, `memory.swap.current`, `memory.swap.max`, and `anon` and
    `file` from `memory.stat`; and per host, zram's `mm_stat` and memory PSI. Tests use fake trees. E20's and
    E21's runners ignore the new fields.
@@ -67,6 +67,7 @@ metal rig, which still holds E20's checkout, baked tree, leaves, pin helper and 
      | `vm.page-cluster` = 0 | restore the recorded value |
      | `MemorySwapMax=infinity` on `e15.slice` and `e15-vms.slice`, `--runtime` | `MemorySwapMax=0`, `--runtime` |
      | start the swap guard | stop it |
+     | `MemorySwapMax=0` on `system.slice` and `user.slice`, `--runtime` | remove the drop-in, restore the value |
 
    - A smoke cycle: one `lease-zram` session at T = 35 s, to check the pauser end to end. It is not a sample.
 2. **Gate, about 45 minutes.** SPEC §8's cells: `lease`, `lease-zram` and `sbx` for `py_import`. Stop and report the gate to the experimenter.
