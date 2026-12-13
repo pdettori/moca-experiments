@@ -119,3 +119,9 @@ def test_windows_open_until_resume():
                    {"event": "resume", "vm": "v", "t_ms": 20_000},
                    {"event": "act", "vm": "w", "pause_ms": 0, "reclaim_ms": 0, "t_ms": 30_000}])
     assert w["v"] == [(10.0, 20.0)] and w["w"][0][1] == float("inf")
+
+
+def test_host_swap_below_the_vms_is_read_skew_not_a_flag(tmp_path):
+    d = write_cell(tmp_path, sessions=("s-00", "s-01"), host_extra_swap=-64 * (1 << 20))
+    doc = A.cycles(d, "lease-zram", 35)
+    assert doc["contamination"] == []

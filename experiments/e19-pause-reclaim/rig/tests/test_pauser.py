@@ -1,5 +1,4 @@
 """Tests for rig/pauser.py (pytest). A fake clock and a fake host: no real time, no root."""
-import errno
 import io
 import json
 import os
@@ -49,16 +48,20 @@ class FakeHost:
 
     def cg_write(self, cg, f, value):
         self.writes.append((f, value, self.cg["memory.swap.max"]))
-        if f == "memory.reclaim":
-            if self.reclaim_error:
-                raise self.reclaim_error
-            if self.cg["memory.swap.max"] == "max":
-                self.cg["memory.swap.current"] = "60000000"
-                self.cg["memory.current"] = "30000000"
-            if self.eagain:
-                raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
-            return
         self.cg[f] = value
+
+    def cg_stat(self, cg, key):
+        return {"anon": 70000000}.get(key)
+
+    def cg_reclaim(self, cg, value, timeout_s):
+        self.writes.append(("memory.reclaim", value, self.cg["memory.swap.max"]))
+        self.timeouts = getattr(self, "timeouts", []) + [timeout_s]
+        if self.reclaim_error:
+            return "error: " + self.reclaim_error, 0.0
+        if self.cg["memory.swap.max"] == "max":
+            self.cg["memory.swap.current"] = "60000000"
+            self.cg["memory.current"] = "30000000"
+        return ("eagain" if self.eagain else "ok"), 0.2
 
 
 def lines(key="e19a-t35-py_import-01", vm="vm-42", s1=1_000_000, d1=17_000.0):
@@ -131,12 +134,12 @@ def test_eagain_is_a_partial_reclaim_not_an_error():
 
 
 def test_reclaim_error_restores_swap_max_and_resumes():
-    p, clk, host, out = run("lease-zram", reclaim_error=OSError(errno.EBUSY, "busy"))
+    p, clk, host, out = run("lease-zram", reclaim_error="OSError: [Errno 16] Device or resource busy")
     clk.t = 1_052_000
     p.due()
     assert host.cg["memory.swap.max"] == "0"
     act = [r for r in rows(out) if r["event"] == "act"][0]
-    assert "EBUSY" in act["error"] or "busy" in act["error"]
+    assert "busy" in act["error"]
     assert ("vm-42", "PATCH", "/vm", {"state": "Resumed"}) in host.calls
     assert p.paused == {} and p.raised == {}
     p.feed(f_line(1_070_000))
@@ -302,3 +305,49 @@ def test_fc_api_over_a_unix_socket(tmp_path):
         os.unlink(sock)
         os.rmdir(short)
     assert seen == [("PATCH", "/vm", {"state": "Paused"}), ("GET", "/", None)]
+
+
+def test_a_rewritten_log_is_not_fed_twice():
+    p, clk, host, out = run("lease-zram")
+    for l in lines():  # rung.sh rewrites worker.log (timestamps) at its end: the Follower reads it all again
+        p.feed(l)
+    assert len([r for r in rows(out) if r["event"] == "schedule"]) == 1
+    assert len([r for r in rows(out) if r["event"] == "lease"]) == 1
+    assert p.n == {"e19a-t35-py_import-01": 2}
+
+
+def test_reclaim_deadline_is_before_the_resume():
+    p, clk, host, out = run("lease-zram")
+    clk.t = 1_052_000
+    p.due()
+    # resume due at 1_067_000; the write is killed 1 s before it
+    assert host.timeouts == [(1_067_000 - 1000 - 1_052_000) / 1000.0]
+
+
+def test_anon_only_diagnostic_requests_anon_bytes():
+    p, clk, host, out = run("lease-zram-anon")
+    clk.t = 1_052_000
+    p.due()
+    assert ("memory.reclaim", "70000000 swappiness=max", "max") in host.writes
+    act = [r for r in rows(out) if r["event"] == "act"][0]
+    assert act["anon_before"] == 70000000 and host.cg["memory.swap.max"] == "0"
+
+
+def test_cg_reclaim_child_writer(tmp_path):
+    h = P.Host(str(tmp_path), str(tmp_path))
+    cg = tmp_path / "cg"
+    cg.mkdir()
+    res, st = h.cg_reclaim(str(cg), "4096", 10)
+    assert res == "ok" and (cg / "memory.reclaim").read_text() == "4096" and st >= 0
+    res, _ = h.cg_reclaim(str(tmp_path / "missing"), "1", 10)
+    assert res.startswith("error")
+
+
+def test_cg_reclaim_kills_a_stuck_writer(tmp_path, monkeypatch):
+    # a FIFO with no reader blocks open() for writing: the stand-in for a spinning reclaim write
+    fifo = tmp_path / "cg" / "memory.reclaim"
+    fifo.parent.mkdir()
+    os.mkfifo(fifo)
+    h = P.Host(str(tmp_path), str(tmp_path))
+    res, _ = h.cg_reclaim(str(fifo.parent), "1", 0)  # timeout 0 (clamped to 0.1 s): already due
+    assert res == "deadline"

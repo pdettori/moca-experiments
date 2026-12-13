@@ -16,13 +16,16 @@ When call 1's line arrives it schedules, on the host's wall clock (the worker's 
             lease-reclaim-noswap      pause, then memory.current -> memory.reclaim, memory.swap.max left at 0
             lease-zram, lease-zram-dax  pause, memory.swap.max = max, memory.current -> memory.reclaim,
                                       then memory.swap.max = 0 (always: a finally)
+            lease-zram-anon           (the gate's diagnostic) as lease-zram, but writes memory.stat's anon
+                                      bytes with swappiness=max: anonymous memory only, the rootfs cache stays
+The reclaim write runs in a child process. One still running DEADLINE_MARGIN_MS before the resume is due is killed
+(a write can spin: an empty cgroup's did, on the rig) and recorded as reclaim_result "deadline".
   resume  at S1 + F_OFFSET - LEAD   PATCH /vm Resumed, then GET / must say Running
 F's line (call 2) closes the cycle: F started before the resume finished is an instrument fault (SPEC §5.3 step 4).
 On exit (the --stop file, SIGTERM or an error) every VM it paused is resumed and every swap.max it raised is 0.
 One JSON row per event goes to --out. The API socket is <jail-base>/<firecracker exec>/<V>/root/run/firecracker.socket.
 """
 import argparse
-import errno
 import glob
 import http.client
 import json
@@ -31,13 +34,17 @@ import re
 import resource
 import signal
 import socket
+import subprocess
 import sys
 import time
 
-ARMS = ("lease", "lease-dax", "lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax")
-PAUSES = ("lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax")
-RECLAIMS = ("lease-reclaim-noswap", "lease-zram", "lease-zram-dax")
-SWAPS = ("lease-zram", "lease-zram-dax")
+ARMS = ("lease", "lease-dax", "lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-anon")
+PAUSES = ("lease-pause", "lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-anon")
+RECLAIMS = ("lease-reclaim-noswap", "lease-zram", "lease-zram-dax", "lease-zram-anon")
+SWAPS = ("lease-zram", "lease-zram-dax", "lease-zram-anon")
+ANON_ONLY = ("lease-zram-anon",)  # the gate's diagnostic: memory.stat anon bytes, swappiness=max (anon only)
+WRITER = "import sys\nwith open(sys.argv[1], 'w') as f:\n    f.write(sys.argv[2])\n"
+DEADLINE_MARGIN_MS = 1000  # a reclaim write still running this long before the resume is due is killed
 LEASE_RE = re.compile(r'vmpool: lease start workspace_key="([^"]+)" vm=(\S+)')
 EXEC_RE = re.compile(r'vmpool: exec req=(\d+) workspace_key="([^"]+)" .*?\bvm=(\S+) .*?\bexit=(-?\d+) err=(.*?) '
                      r'start_ms=(\d+) dur_ms=([0-9.]+)')
@@ -130,6 +137,34 @@ class Host:
     def cg_write(self, cg, f, value):
         write(os.path.join(cg, f), value)
 
+    def cg_stat(self, cg, key):
+        for line in (read(os.path.join(cg, "memory.stat")) or "").splitlines():
+            k, _, v = line.partition(" ")
+            if k == key:
+                return int(v)
+        return None
+
+    def cg_reclaim(self, cg, value, timeout_s):
+        """Write value to cg's memory.reclaim from a child process. Returns (result, child system CPU seconds):
+        "ok", "eagain" (freed less than asked), "deadline" (killed at timeout_s) or "error: ..."."""
+        r0 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        p = subprocess.Popen([sys.executable, "-I", "-c", WRITER, os.path.join(cg, "memory.reclaim"), value],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            _, err = p.communicate(timeout=max(0.1, timeout_s))
+            if p.returncode == 0:
+                res = "ok"
+            elif b"Resource temporarily unavailable" in err or b"EAGAIN" in err or b"Errno 11" in err:
+                res = "eagain"
+            else:
+                res = "error: " + err.decode(errors="replace").strip().splitlines()[-1][:200]
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            res = "deadline"
+        r1 = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return res, round(r1.ru_stime - r0.ru_stime, 6)
+
 
 def now_ms():
     return int(time.time() * 1000)
@@ -146,6 +181,7 @@ class Pauser:
         self.cyc = {}         # session -> the cycle's state
         self.paused = {}      # vm -> session (paused by us, not yet resumed)
         self.raised = {}      # cgroup -> vm (swap.max raised by us, not yet restored)
+        self.seen = set()     # exec req ids and lease lines already fed: rung.sh rewrites worker.log at its end
 
     def emit(self, row):
         row.setdefault("t_ms", self.clock())
@@ -156,12 +192,18 @@ class Pauser:
     def feed(self, line):
         m = LEASE_RE.search(line)
         if m:
+            if ("lease", m.group(1), m.group(2)) in self.seen:
+                return
+            self.seen.add(("lease", m.group(1), m.group(2)))
             self.vm[m.group(1)] = m.group(2)
             self.emit({"event": "lease", "session": m.group(1), "vm": m.group(2)})
             return
         m = EXEC_RE.search(line)
         if not m:
             return
+        if ("exec", m.group(1)) in self.seen:
+            return
+        self.seen.add(("exec", m.group(1)))
         key, vm, start, dur = m.group(2), m.group(3), int(m.group(6)), float(m.group(7))
         i = self.n.get(key, 0)
         self.n[key] = i + 1
@@ -218,7 +260,7 @@ class Pauser:
             self.paused[vm] = c["session"]
             c["state"] = "paused"
             if self.arm in RECLAIMS:
-                self.reclaim(vm, row)
+                self.reclaim(vm, row, c)
         except Exception as e:  # noqa: BLE001 -- recorded, and the VM is resumed now rather than left paused
             row["error"] = f"{type(e).__name__}: {e}"
             if vm in self.paused:
@@ -226,7 +268,7 @@ class Pauser:
             c["state"] = "failed"
         self.emit(row)
 
-    def reclaim(self, vm, row):
+    def reclaim(self, vm, row, c):
         cg = self.host.cgroup_of(vm)
         if cg is None:
             raise RuntimeError(f"no cgroup holds firecracker --id {vm}")
@@ -236,26 +278,28 @@ class Pauser:
         row["before"] = {"current": cur, "swap": h.cg_int(cg, "memory.swap.current")}
         row["swap_max_before"] = h.cg_read(cg, "memory.swap.max")
         swap = self.arm in SWAPS
-        r0, t0 = resource.getrusage(resource.RUSAGE_SELF), self.clock()
+        if self.arm in ANON_ONLY:
+            anon = h.cg_stat(cg, "anon") or 0
+            row["anon_before"] = anon
+            value = f"{anon} swappiness=max"
+        else:
+            value = str(cur)
+        row["reclaim_request"] = value
+        t0 = self.clock()
+        timeout_s = (c["resume_due_ms"] - DEADLINE_MARGIN_MS - t0) / 1000.0
         try:
             if swap:
                 h.cg_write(cg, "memory.swap.max", "max")
                 self.raised[cg] = vm
-            try:
-                h.cg_write(cg, "memory.reclaim", str(cur))
-                row["reclaim_result"] = "ok"
-            except OSError as e:
-                if e.errno != errno.EAGAIN:
-                    raise
-                row["reclaim_result"] = "eagain"  # freed less than asked: expected when asking for all of it
+            row["reclaim_result"], row["reclaim_stime_s"] = h.cg_reclaim(cg, value, timeout_s)
         finally:
             if swap:
                 h.cg_write(cg, "memory.swap.max", "0")
                 self.raised.pop(cg, None)
-            r1 = resource.getrusage(resource.RUSAGE_SELF)
             row["reclaim_ms"] = self.clock() - t0
-            row["reclaim_stime_s"] = round(r1.ru_stime - r0.ru_stime, 6)
             row["swap_max_after"] = h.cg_read(cg, "memory.swap.max")
+        if row["reclaim_result"].startswith("error"):
+            raise RuntimeError(f"reclaim {vm}: {row['reclaim_result']}")
         row["after"] = {"current": h.cg_int(cg, "memory.current"), "swap": h.cg_int(cg, "memory.swap.current")}
 
     def resume(self, c, reason="due"):

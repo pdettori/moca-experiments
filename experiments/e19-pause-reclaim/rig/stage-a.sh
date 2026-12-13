@@ -13,7 +13,7 @@
 #   x py_short, py_import, py_grep, in a seeded order (order.json, written once)
 #
 # --gate runs SPEC §8's cells (lease, lease-zram at T = 35 s and sbx, py_import) under $E15_ROOT/e19/gate: they are
-# not Stage A samples. --smoke runs one lease-zram session at T = 35 s under $E15_ROOT/e19/smoke. Results:
+# not Stage A samples. It also runs lease-zram-anon (anonymous-only reclaim) as a diagnostic outside the gate verdict. --smoke runs one lease-zram session at T = 35 s under $E15_ROOT/e19/smoke. Results:
 # $E15_ROOT/e19/<stage>/<arm>/t<T>/<class>/: samples.jsonl, pauser.jsonl, calls.jsonl, params.json, worker.log,
 # rung.log and cycles.json (analysis/stage_a.py). A cell whose cycles.json exists is skipped, so a rerun resumes.
 set -euo pipefail
@@ -126,8 +126,8 @@ PY
 cells() { # one "ARM T CLASS" per line, for the stage
   local arm t cls
   case "$STAGE" in
-  smoke) echo "lease-zram 35 py_import" ;;
-  gate) printf '%s\n' "lease 35 py_import" "lease-zram 35 py_import" "sbx 0 py_import" ;;
+  smoke) printf '%s\n' "lease-zram 35 py_import" "lease-zram-anon 35 py_import" ;;
+  gate) printf '%s\n' "lease 35 py_import" "lease-zram 35 py_import" "sbx 0 py_import" "lease-zram-anon 35 py_import" ;;
   stage-a)
     for cls in py_short py_import py_grep; do
       for arm in lease lease-zram; do for t in 0 5 35; do echo "$arm $t $cls"; done; done
