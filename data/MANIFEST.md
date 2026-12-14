@@ -7,7 +7,7 @@ the sealed `predictions*.json`, and the analysis code. The raw traces are only n
 re-derive those summaries from scratch.
 
 They are published as release assets of this repository, one archive per experiment arm.
-E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`); E21's as `data-v10`. E17's derived results are in git under
+E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`); E21's as `data-v10`; E19's as `data-v11`. E17's derived results are in git under
 `experiments/e17-lease/results/`.
 The `data-v1` and `data-v2` archives were built before the 2026-11 experiments/ reorganization,
 so their members still use the old paths (`e15/results/...`, `e16/results/...`). The fetch
@@ -225,6 +225,48 @@ The file list is `data/e21.files`. To rebuild the derived records, run from `res
 
 This was verified on 2026-12-12 with the analysis on main (#47). The committed records are in #48.
 
+### E19 rung traces (`data-v11`)
+
+Every E19 run, pulled from the AWS metal rig on 2026-12-14 (moca `b17233c8`, `experiments/e19-pause-reclaim`). It
+holds Stage A's 36 cells, the gate's 4 cells and the 3 smoke cells. **Raw files only**, as `data-v9` and `data-v10`.
+Under `experiments/e19-pause-reclaim/results/raw/`:
+
+- `runs/<rootfs>-o0/pycache-baked/<mode>/N1-e19-*/`: every E19 rung directory, as `rung.sh` wrote it under the
+  rig's `runs-e20/`. The block-rootfs rungs are under `blk-o0/` and the pinned DAX rungs under `pmem-dax-pin-o0/`.
+  `worker.raw.log` is not included.
+- `stage-a/`, `gate/`, `smoke-1/`, `smoke/`: the per-cell directories `stage-a.sh` wrote, as `<arm>/t<T>/<class>/`.
+  Each has:
+  - `vm_sampler.py`'s `samples.jsonl` (1 s, per VM and host, with each VM's swap counters, zram's `mm_stat` and
+    memory pressure);
+  - the pauser's `pauser.jsonl`: every pause, reclaim and resume, with its timings;
+  - the copied `calls.jsonl`, `params.json` and `worker.log`, the rung's `rung.log`, and the rootfs drop record.
+
+  `stage-a/` and `gate/` also hold the seeded `order.json`. The smoke cells were the pauser's shakedown before the
+  gate (`results/GATE.md`); `smoke-1/` ran the first pauser, before the fixes the gate report lists.
+- `corpora/`: the stage corpora, `s<sessions>/t<T>/<class>/`.
+- `logs/run/`: the stage and smoke logs, and the swap guard's log. `logs/build/`: the new leaf
+  `e20-b17233c8-baked-dax-o0`'s build log, with its verify VM's DAX and reporting-order checks, and its manifest.
+- `rig/`: the E19 rig change manifest (`e19-manifest.md`), with the rig's hostname replaced by `<RIG_HOST>`.
+
+The files are plain. Uncompressed, the members total 126.3 MB (126,266,514 bytes).
+
+| Archive                           | Files | Size   | Extracts under                                                          | sha256                                                             |
+| --------------------------------- | ----- | ------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-e19-raw.tar.gz` | 890   | 5.6 MB | `experiments/e19-pause-reclaim/results/raw/` (members carry full paths) | `9e2961a3242bdc11cd17613ea3ff7b21526f8cdd87eb703bcdd155a33e18424b` |
+
+The file list is `data/e19.files`. To rebuild the derived records, run from `results/raw/` with E19's analysis,
+`experiments/e19-pause-reclaim/analysis/` (it imports E20's `phase0_readings.py`):
+
+1. **Cells.** In each `stage-a/<arm>/t<T>/<class>/` and `gate/<arm>/t<T>/<class>/`, run
+   `stage_a.py cycles --dir . --arm <arm> --t <T> > cycles.json`. The results equal the committed
+   `results/stage-a/` and `results/gate/` cells.
+2. **Summaries.** `stage_a.py summary stage-a` and `stage_a.py summary gate` equal the committed
+   `results/stage-a/summary.json` and `results/gate/summary.json`.
+3. **Verdicts.** `verdict.py criteria stage-a` equals `results/stage-a/verdict.json`, and `verdict.py gate gate`
+   equals `results/gate/gate.json`.
+
+This was verified on 2026-12-14 with the analysis in #51, which holds the committed records.
+
 ### Analysis inputs (`data-v2`)
 
 The tracelab analysis (`analysis/tracelab/`) also needs the E15 AWS preliminary results and the
@@ -243,7 +285,7 @@ the analysis; `data/fetch-data.sh` covers the per-experiment archives only.
 
 ```bash
 data/fetch-data.sh            # all archives
-data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20, e21)
+data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20, e21, e19)
 ```
 
 The script downloads from the release, verifies the sha256 against this table, and extracts
@@ -259,7 +301,7 @@ at the repo root. It refuses to extract an archive whose checksum does not match
 | `driver-cpu.jsonl`                  | driver process CPU samples                                 |
 | `worker.log`, `worker.log.gz`       | worker log for the run                                     |
 
-Only `data-v7` to `data-v10` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
+Only `data-v7` to `data-v11` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
 
 Files with the same names under `experiments/e15-session-density/results/calibration/` and `experiments/e16-low-duty/results/calibration/`,
 `experiments/e16-low-duty/results/control/` are small and stay in git.
