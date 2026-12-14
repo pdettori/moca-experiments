@@ -787,6 +787,9 @@ p = {
         "e20_pinned": "$E20_PIN_STARTED" == "1",
         # E21: the guest's page reporting order of the leaf (null: the kernel's default)
         "e20_fpr_order": int("${E20_FPR_ORDER:-}") if "${E20_FPR_ORDER:-}" else None} if "$e20_rec" == "1" else {}),
+    # E21 confirmation (E21_CONFIRM=1; experiments/e21-fpr-order/CONFIRM.md): the worker's SH_LEASE_FPR_ORDER (null:
+    # unset, the worker's default)
+    **({"e21_worker_fpr_order": "${E21_WORKER_FPR_ORDER:-}" or None} if "${E21_CONFIRM:-}" == "1" else {}),
     **({"squeeze_memmax_mb": int("$SQUEEZE_MB"), "committed_mb": int(env.get("SH_MAX_COMMITTED_MB", "0")),
         "squeeze_slice": {"MemoryMax": int("${E15_SQUEEZE_MAX:-0}"), "MemoryHigh": int("${E15_SQUEEZE_HIGH:-0}"),
                           "original_MemoryMax": "${E15_SQUEEZE_ORIG_MAX:-}", "original_MemoryHigh": "${E15_SQUEEZE_ORIG_HIGH:-}",

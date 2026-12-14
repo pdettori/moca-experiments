@@ -97,6 +97,27 @@ E15_MOCA_URL=${E15_MOCA_URL:-https://github.com/rossoctl/moca.git}
 # (blk, the default; pmem-nodax; pmem-dax; pmem-dax-pin) picks the rootfs arm; pmem-dax-pin runs the rung with the
 # leaf's rootfs pinned by experiments/e20-pmem-dax-rootfs/rig/pin-file.sh (rung.sh). E20 and E17D are exclusive.
 # With E20 unset (or anything but 1) nothing here runs and E17d, E17c, E17b and the sealed procedures resolve as before.
+# E21 confirmation (experiments/e21-fpr-order/CONFIRM.md, moca#1314): E21_CONFIRM=1 is E20=1 (exported) except that the
+# pin is E21_CONFIRM_PIN (experiments/e21-fpr-order/rig/e21-pins.sh: E20_MOCA_PIN plus the #1314 commit, cloned from
+# E21_CONFIRM_URL), the checkout $E15_ROOT/moca-e21c and the runs root $E15_ROOT/runs-e21c/<E20_ROOTFS>-w<order>, so its
+# leaves are e20-<pin8>-<fixture>-<dev> of its own pin. E21_WORKER_FPR_ORDER (unset, 0-10 or kernel) is written to the
+# worker's environment as SH_LEASE_FPR_ORDER (unset: the worker's default, 4; the runs root says wdef). The guest's
+# order comes from the worker, so E20_FPR_ORDER (E21's boot-argument leaves) is refused with it.
+# With E21_CONFIRM unset (or anything but 1) nothing here runs, and E21_WORKER_FPR_ORDER is refused.
+if [ "${E21_CONFIRM:-}" = 1 ]; then
+  if [ -n "${E20_FPR_ORDER:-}" ]; then
+    printf 'lib.sh: E21_CONFIRM=1 takes the order from the worker (E21_WORKER_FPR_ORDER); E20_FPR_ORDER=%s is refused\n' "$E20_FPR_ORDER" >&2
+    exit 3
+  fi
+  if [ -n "${E21_WORKER_FPR_ORDER:-}" ] && ! [[ $E21_WORKER_FPR_ORDER =~ ^([0-9]|10|kernel)$ ]]; then
+    printf 'lib.sh: E21_WORKER_FPR_ORDER=%s is not a worker page reporting order (0-10, kernel, or unset for the default)\n' "$E21_WORKER_FPR_ORDER" >&2
+    exit 3
+  fi
+  export E20=1
+elif [ -n "${E21_WORKER_FPR_ORDER:-}" ]; then
+  printf 'lib.sh: E21_WORKER_FPR_ORDER=%s needs E21_CONFIRM=1 (only its worker has SH_LEASE_FPR_ORDER)\n' "$E21_WORKER_FPR_ORDER" >&2
+  exit 3
+fi
 if [ "${E20:-}" = 1 ]; then
   if [ "${E17D:-}" = 1 ]; then
     printf 'lib.sh: E20=1 and E17D=1 are exclusive profiles (E20 is E17C=1 with its own pin, not E17d)\n' >&2
@@ -165,6 +186,17 @@ if [ "${E17B:-}" = 1 ]; then
     # shellcheck disable=SC1090
     . "$_e20_f"
   fi
+  if [ "${E21_CONFIRM:-}" = 1 ]; then
+    for _e21_f in "$_e17b_here/../../e21-fpr-order/rig/e21-pins.sh" "$_e17b_here/../../e21/rig/e21-pins.sh"; do
+      [ -f "$_e21_f" ] && break
+    done
+    [ -f "$_e21_f" ] || {
+      printf 'lib.sh: E21_CONFIRM=1 but no e21-pins.sh at %s or %s\n' "$_e17b_here/../../e21-fpr-order/rig/e21-pins.sh" "$_e17b_here/../../e21/rig/e21-pins.sh" >&2
+      exit 3
+    }
+    # shellcheck disable=SC1090
+    . "$_e21_f"
+  fi
   case "$E15_ROOT" in
   */e15-rig-test.*)
     # shellcheck disable=SC1090
@@ -179,6 +211,12 @@ if [ "${E17B:-}" = 1 ]; then
   [ "${E17D:-}" != 1 ] || E15_MOCA_PIN=$E17D_MOCA_PIN
   # shellcheck disable=SC2153 # assigned by the pin file sourced above
   [ "${E20:-}" != 1 ] || E15_MOCA_PIN=$E20_MOCA_PIN
+  if [ "${E21_CONFIRM:-}" = 1 ]; then
+    # shellcheck disable=SC2153 # assigned by the pin file sourced above
+    E15_MOCA_PIN=$E21_CONFIRM_PIN
+    # shellcheck disable=SC2153 # assigned by the pin file sourced above
+    E15_MOCA_URL=$E21_CONFIRM_URL
+  fi
 fi
 # e17b_require_pin: refuse an E17B_MOCA_PIN that is not a full 40-hex sha or is the all-zero placeholder.
 # setup.sh and rung.sh call it when E17B=1; teardown.sh does not (it must always be able to undo).
@@ -215,9 +253,15 @@ e17d_require_pin() {
     die "E17D_MOCA_PIN '${E17D_MOCA_PIN:-}' is not a full 40-hex sha (e17d-pins.sh)"
 }
 
-# e20_require_pin: the same for E20_MOCA_PIN (e20-pins.sh). setup.sh and rung.sh call it when E20=1, before
-# the E17d, E17c and E17b checks; teardown.sh does not.
+# e20_require_pin: the same for E20_MOCA_PIN (e20-pins.sh), and under E21_CONFIRM=1 for E21_CONFIRM_PIN
+# (e21-pins.sh) too. setup.sh and rung.sh call it when E20=1, before the E17d, E17c and E17b checks; teardown.sh
+# does not.
 e20_require_pin() {
+  if [ "${E21_CONFIRM:-}" = 1 ]; then
+    printf '%s' "${E21_CONFIRM_PIN:-}" | grep -qE '^[0-9a-f]{40}$' && [ "${E21_CONFIRM_PIN:-}" != 0000000000000000000000000000000000000000 ] ||
+      die "E21_CONFIRM_PIN '${E21_CONFIRM_PIN:-}' is not a full 40-hex sha, or is the placeholder (e21-pins.sh)"
+    [ -n "${E21_CONFIRM_URL:-}" ] || die "E21_CONFIRM_URL is empty (e21-pins.sh)"
+  fi
   case "${E20_MOCA_PIN:-}" in
   0000000000000000000000000000000000000000)
     die "E20_MOCA_PIN is still the placeholder (all zeros) in e20-pins.sh; replace it with the upstream/main sha before any rig run"
@@ -848,6 +892,7 @@ E15_MOCA=$E15_ROOT/moca
 [ "${E17C:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e17c # E17c profile (above): its own checkout
 [ "${E17D:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e17d # E17d profile (above): its own checkout
 [ "${E20:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e20   # E20 profile (above): its own checkout
+[ "${E21_CONFIRM:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e21c # E21 confirmation (above): its own checkout
 E15_SNAPDIR=$E15_ROOT/snapshots
 E15_SNAPIMG=e15
 E15_TEMPLATE=$E15_ROOT/template/workspace.img
@@ -857,6 +902,8 @@ E15_RUNS=$E15_ROOT/runs
 # E20 profile (above): its own runs root, one per rootfs arm, so a blk and a pmem rung of the same POINT/ARM/N never
 # share a rung directory, and nothing is written under $E15_ROOT/runs (E17's).
 [ "${E20:-}" != 1 ] || E15_RUNS=$E15_ROOT/runs-e20/$E20_ROOTFS${E20_FPR_ORDER:+-o$E20_FPR_ORDER}
+# E21 confirmation (above): its own runs root, one per worker order, never under runs-e20 (E20's and E21's).
+[ "${E21_CONFIRM:-}" != 1 ] || E15_RUNS=$E15_ROOT/runs-e21c/$E20_ROOTFS-w${E21_WORKER_FPR_ORDER:-def}
 E15_CORPORA=$E15_ROOT/corpora
 E15_CG=/sys/fs/cgroup/e15.slice
 E15_VMCG=$E15_CG/e15-vms.slice
@@ -1114,6 +1161,8 @@ worker_env() {
     lease-120) printf 'E15_RESIDENT=1\nE15_RESIDENT_IDLE_S=120\n' ;;
     ship-300-nd) echo "SH_LEASE_CACHE_DROP_S=0" ;; # E17c: the idle page-cache drop off (moca #974; unset = 30 s)
     esac
+    # E21 confirmation (E21_CONFIRM=1): the worker's lease free-page reporting order (moca #1314); unset = its default
+    [ "${E21_CONFIRM:-}" != 1 ] || [ -z "${E21_WORKER_FPR_ORDER:-}" ] || echo "SH_LEASE_FPR_ORDER=$E21_WORKER_FPR_ORDER"
   } >"$out"
 }
 
