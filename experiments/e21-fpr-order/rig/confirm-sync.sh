@@ -14,7 +14,9 @@ cd "$W"
 X=(--exclude results/ --exclude 'predictions*.json' --exclude __pycache__ --exclude .pytest_cache)
 D=()
 [ "${1:-}" != --dry-run ] || D=(--dry-run --itemize-changes --checksum)
-rsync -a --delete ${D[@]+"${D[@]}"} "${X[@]}" -e "$S" experiments/e15-session-density/ "$H:/srv/e15/src/e15/"
+# commands/library.json is the metal library, as sync.sh stages it, not the tree's.
+rsync -a --delete ${D[@]+"${D[@]}"} "${X[@]}" --exclude /commands/library.json -e "$S" experiments/e15-session-density/ "$H:/srv/e15/src/e15/"
+rsync -a ${D[@]+"${D[@]}"} -e "$S" experiments/e15-session-density/results/metal/library.json "$H:/srv/e15/src/e15/commands/library.json"
 rsync -a --delete ${D[@]+"${D[@]}"} "${X[@]}" -e "$S" experiments/e21-fpr-order/ "$H:/srv/e15/src/e21/"
 [ "${1:-}" = --dry-run ] && exit 0
 git rev-parse HEAD | $S "$H" 'cat > /srv/e15/src/COMMIT-e21c'
