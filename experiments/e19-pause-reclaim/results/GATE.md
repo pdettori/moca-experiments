@@ -1,5 +1,8 @@
 # E19 gate report (SPEC v0.3.2 §8)
 
+The gate ran under SPEC v0.3.2. v0.3.3, written after it, changed the judged zram arms' reclaim (see
+"The anonymous-only diagnostic" below) and left §8 as it was.
+
 Run 2026-12-13 on the AWS metal rig (`<RIG_IP>`): moca `b17233c8`, Firecracker v1.17.0, host kernel 7.0.0-1017-aws,
 guest kernel 6.18.44, E20's baked fixture, free-page reporting order 0. Each cell is one N = 1 rung of eleven
 sessions; the first session sent is the warm-up and is excluded, so every figure is over ten cycles. Every number

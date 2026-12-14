@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E19 verdicts (SPEC v0.3.1 §7, §8; PLAN step 6), from stage_a.py's per-cell summaries.
+"""E19 verdicts (SPEC v0.3.3 §7, §8; PLAN step 6), from stage_a.py's per-cell summaries.
 
     python3 -I verdict.py gate ROOT        SPEC §8 on ROOT/{lease,lease-zram}/t35/py_import and ROOT/sbx/t0/py_import
     python3 -I verdict.py criteria ROOT    SPEC §7 on the Stage A cells under ROOT

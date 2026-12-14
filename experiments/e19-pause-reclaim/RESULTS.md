@@ -19,7 +19,7 @@ controls), with no failed call, no instrument fault and no contamination flag.
 | 2: latency | **fails** on `py_import` at every idle age, by 10–21 ms at the median; holds on `py_short` |
 | 3: correctness | holds |
 | controls | both hold |
-| predictions | 7 of 11 hold |
+| predictions | 8 of 11 hold; P3, P4 and P5b fail |
 
 The sealed decision row is **"1 fails: stop"**. The row's text says "order 0 already took what reclaim would win".
 That is not what the data show: reclaim halves what an order-0 lease still holds. Criterion 1 fails on one class by
