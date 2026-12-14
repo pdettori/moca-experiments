@@ -1,0 +1,302 @@
+{
+ "arm": "lease-pause",
+ "t_s": 35,
+ "cycles": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_short-1797218222-0-0",
+   "warmup": true,
+   "vm": "vm-2",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797218249.676723,
+   "F_send": 1797218301.7180014,
+   "idle_s": 52.04127836227417,
+   "F_ms": 52.996,
+   "S_ms": 35.898,
+   "resume_ms": 1,
+   "F_total_ms": 53.996,
+   "before_F": {
+    "t": 1797218300.78,
+    "own": 85643264,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 85643264.0,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797218274.795,
+    "own": 462733312,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 462733312.0,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 17,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 6,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_short-1797218222-0-1",
+   "warmup": false,
+   "vm": "vm-3",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797218318.2663534,
+   "F_send": 1797218371.97526,
+   "idle_s": 53.70890665054321,
+   "F_ms": 17.398,
+   "S_ms": 8.88,
+   "resume_ms": 0,
+   "F_total_ms": 17.398,
+   "before_F": {
+    "t": 1797218370.801,
+    "own": 91975680,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 91975680.0,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797218343.818,
+    "own": 457318400,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 457318400.0,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 5,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 15,
+    "resume_ms": 0,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_short-1797218222-0-2",
+   "warmup": false,
+   "vm": "vm-4",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797218388.3283956,
+   "F_send": 1797218442.1525638,
+   "idle_s": 53.82416820526123,
+   "F_ms": 36.2,
+   "S_ms": 7.956,
+   "resume_ms": 1,
+   "F_total_ms": 37.2,
+   "before_F": {
+    "t": 1797218440.824,
+    "own": 87814144,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 87814144.0,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797218413.836,
+    "own": 461565952,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 461565952.0,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 1,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 15,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_short-1797218222-0-3",
+   "warmup": false,
+   "vm": "vm-5",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797218458.446432,
+   "F_send": 1797218512.316857,
+   "idle_s": 53.87042498588562,
+   "F_ms": 13.068,
+   "S_ms": 6.984,
+   "resume_ms": 0,
+   "F_total_ms": 13.068,
+   "before_F": {
+    "t": 1797218510.84,
+    "own": 79441920,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 79441920.0,
+    "swap_max": 0,
+    "cg": "pool-3",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797218483.859,
+    "own": 460709888,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 460709888.0,
+    "swap_max": 0,
+    "cg": "pool-3",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 4,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 11,
+    "resume_ms": 0,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_short-1797218222-0-4",
+   "warmup": false,
+   "vm": "vm-6",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797218528.6129773,
+   "F_send": 1797218582.4599202,
+   "idle_s": 53.84694290161133,
+   "F_ms": 14.155,
+   "S_ms": 7.263,
+   "resume_ms": 1,
+   "F_total_ms": 15.155,
+   "before_F": {
+    "t": 1797218581.864,
+    "own": 82927616,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 82927616.0,
+    "swap_max": 0,
+    "cg": "pool-4",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797218553.878,
+    "own": 457289728,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 457289728.0,
+    "swap_max": 0,
+    "cg": "pool-4",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 17,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 7,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  }
+ ],
+ "contamination": []
+}
