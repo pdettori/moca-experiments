@@ -118,3 +118,14 @@ def test_reported_full_reclaim():
     r = V.reported(full())
     f = r["full_reclaim"]["py_import"]
     assert f["full_F_total_median"] == 540.0 and f["zram_F_total_median"] == 560.0
+
+
+def test_predictions_on_the_synthetic_run():
+    P = V.criteria(full())["predictions"]
+    assert P["P1"]["holds"] and P["P2"]["holds"] and P["P7"]["holds"]
+    # py_import ratio 30/72 = 0.417, saving 42; py_grep 0.4
+    assert P["P3"]["holds"] is True
+    assert P["P5a"]["holds"] is False  # 560 ms in the synthetic run
+    assert P["P5b"]["holds"] is False  # criterion 2 holds there
+    assert P["P5c"]["holds"] is True   # py_short 40 ms
+    assert P["P8"]["holds"] is True    # zram-dax lf + 50 = 510 ms against zram 560 ms

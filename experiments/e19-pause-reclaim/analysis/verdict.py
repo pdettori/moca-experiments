@@ -161,8 +161,57 @@ def decision(r1, r2, r3):
 
 def criteria(S):
     r1, r2, r3 = c1(S), c2(S), c3(S)
-    return {"c1": r1, "c2": r2, "c3": r3, "controls": controls(S), "reported": reported(S),
-            "decision": decision(r1["holds"], r2, r3["holds"])}
+    out = {"c1": r1, "c2": r2, "c3": r3, "controls": controls(S), "reported": reported(S),
+           "decision": decision(r1["holds"], r2, r3["holds"])}
+    out["predictions"] = predictions(S, out)
+    return out
+
+
+def _in(x, lo, hi):
+    return None if x is None else lo <= x <= hi
+
+
+def _all(vs):
+    vs = list(vs)
+    return None if any(v is None for v in vs) or not vs else all(vs)
+
+
+def predictions(S, r):
+    """The sealed predictions (predictions.json, sealed 2026-12-13T23:00:13Z), each with its measured figures."""
+    out = {}
+    out["P1"] = {"holds": r["controls"]["pause"]["holds"], "measured": r["controls"]["pause"]["classes"]}
+    out["P2"] = {"holds": r["controls"]["noswap"]["holds"], "measured": r["controls"]["noswap"]["classes"]}
+    c1c = r["c1"]["classes"]
+    ratios = {k: c1c[k].get("ratio") for k in MEM_CLASSES}
+    sav = c1c["py_import"].get("saving_mib")
+    out["P3"] = {"holds": _all([r["c1"]["holds"]] + [_in(v, 0.40, 0.55) for v in ratios.values()] + [_in(sav, 30, 50)]),
+                 "measured": {"ratios": ratios, "py_import_saving_mib": sav}}
+    early = r["reported"]["early_T_ratio"]
+    out["P4"] = {"holds": _all(_in(v, 0.30, 0.50) for v in early.values()), "measured": early}
+    z35 = m(S, "lease-zram", 35, "py_import", "F_total_ms")
+    out["P5a"] = {"holds": _in(z35, 690, 730), "measured": {"py_import_t35_F_total_median": z35}}
+    miss = {}
+    for t in (0, 5):
+        ch = r["c2"]["checks"].get(f"py_import/t{t}", {})
+        miss[t] = None if ch.get("median_bar") is None else ch["zram_F_total_median"] - ch["median_bar"]
+    out["P5b"] = {"holds": _all([r["c2"]["holds"] is False] + [None if v is None else v > 50 for v in miss.values()]),
+                  "measured": {"py_import_miss_ms": miss, "c2_holds": r["c2"]["holds"]}}
+    zs = m(S, "lease-zram", 35, "py_short", "F_total_ms")
+    out["P5c"] = {"holds": _in(zs, 20, 80), "measured": {"py_short_t35_F_total_median": zs}}
+    dax = r["reported"]["dax"]
+    d6 = {k: (None if v["net_less_than_zram_mib"] is None else -v["net_less_than_zram_mib"]) for k, v in dax.items()}
+    out["P6"] = {"holds": _all(None if v is None else abs(v) <= 10 for v in d6.values()),
+                 "measured": {"zram_dax_net_minus_zram_net_mib": d6}}
+    out["P7"] = {"holds": r["c3"]["holds"], "measured": r["c3"]["cells"]}
+    zd = dax["py_import"]["zram_dax_F_total_median"]
+    out["P8"] = {"holds": None if None in (zd, z35) else zd < z35,
+                 "measured": {"zram_dax": zd, "zram": z35}}
+    fr = r["reported"]["full_reclaim"]["py_import"]
+    df = None if None in (fr["full_F_total_median"], fr["zram_F_total_median"]) else fr["full_F_total_median"] - fr["zram_F_total_median"]
+    dn = None if None in (fr["full_net_mib"], fr["zram_net_mib"]) else fr["full_net_mib"] - fr["zram_net_mib"]
+    out["P9"] = {"holds": _all([_in(df, 15, 50), None if dn is None else abs(dn) <= 5]),
+                 "measured": {"F_total_diff_ms": df, "net_diff_mib": dn}}
+    return out
 
 
 def main(argv=None):
