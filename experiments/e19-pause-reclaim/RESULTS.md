@@ -5,7 +5,8 @@ Run 2026-12-13 23:00 to 2026-12-14 04:43 UTC on the AWS metal rig (`<RIG_IP>`), 
 - E20's baked fixture, free-page reporting order 0 (E21's best lease), `ship-300` lease mode with the 30 s drop;
 - zram: one lz4 device of 8 GiB, `vm.page-cluster` 0, swap allowed only for the probe VM during its reclaim write.
 
-SPEC v0.3.3. Predictions sealed at `2026-12-13T23:00:13Z` (commit `b7d6245`), after the gate (`results/GATE.md`) and
+SPEC v0.3.3. Predictions sealed at `2026-12-13T23:00:13Z` (commit `b7d6245` on the working branch, `4863505` after its rebase onto
+main; `predictions.json` is byte-identical in both and unchanged since), after the gate (`results/GATE.md`) and
 before the first Stage A cell. No deviation from the sealed text. Every number here traces to `results/stage-a/`:
 `summary.json`, `verdict.json`, and each cell's `cycles.json`. All 36 cells ran ten good cycles each (four for the
 controls), with no failed call, no instrument fault and no contamination flag.
