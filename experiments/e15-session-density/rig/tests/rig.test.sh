@@ -3252,10 +3252,55 @@ test_e20_rung() {
     "$(printf '%s' "$out" | grep -c 'no N=1 baseline')/$([ -d "$TROOT/runs-e20/blk/default/sbx/N2" ] && echo dir || echo nodir)" "0/dir"
   rm -rf "${TROOT:?}/corpora" "${TROOT:?}/src" "${TROOT:?}/bin" "${TROOT:?}/template" "${TROOT:?}/state" "${TROOT:?}/snapshots" "${TROOT:?}/runs-e20" "$rr"
 }
+# --- E21 confirmation (E21_CONFIRM=1: E20=1 at E21_CONFIRM_PIN, with the worker's SH_LEASE_FPR_ORDER; moca#1314) ---
+e21_pin_file="$RIG/../../e21-fpr-order/rig/e21-pins.sh"
+E21_FIXPIN=2121212121212121212121212121212121212121
+printf 'E20_MOCA_PIN=%s\nE21_CONFIRM_PIN=%s\nE21_CONFIRM_URL=https://example.invalid/moca.git\n' "$E20_FIXPIN" "$E21_FIXPIN" >"$TMP/e21-test-pins.sh"
+test_e21_confirm() {
+  local p="E15_TEST_PINS=$TMP/e21-test-pins.sh" pin8=${E21_FIXPIN:0:8} f="$TMP/e21-wenv" pin
+  pin=$(grep -E '^E21_CONFIRM_PIN=' "$e21_pin_file" | cut -d= -f2)
+  check "e21c: the committed pin is b17233c8 plus the #1314 commit (bd4d8224), cloned from the fork" \
+    "${pin:0:8}/$(grep -cE '^E21_CONFIRM_URL=https://github.com/pdettori/moca.git$' "$e21_pin_file")" "bd4d8224/1"
+  check "e21c: E21_CONFIRM=1 is E20=1, with its own pin, URL, checkout and runs root" \
+    "$(t20 unset 'echo $E20 $E15_MOCA_PIN $E15_MOCA_URL $E15_MOCA $E15_RUNS' "$p" E21_CONFIRM=1)" \
+    "1 $E21_FIXPIN https://example.invalid/moca.git $TROOT/moca-e21c $TROOT/runs-e21c/blk-wdef"
+  check "e21c: the committed pins pass e20_require_pin" "$(t20 unset 'e20_require_pin && echo ok' E21_CONFIRM=1)" "ok"
+  printf 'E21_CONFIRM_PIN=0000000000000000000000000000000000000000\nE21_CONFIRM_URL=x\n' >"$TMP/e21-placeholder.sh"
+  check "e21c: a placeholder E21_CONFIRM_PIN is refused, naming e21-pins.sh" \
+    "$(t20 unset '(e20_require_pin)' E21_CONFIRM=1 E15_TEST_PINS="$TMP/e21-placeholder.sh" | grep -c 'E21_CONFIRM_PIN.*e21-pins.sh')" "1"
+  check "e21c: its leaves are of its own pin" \
+    "$(t20 unset 'e15_point pycache-baked; worker_snapimg' "$p" E21_CONFIRM=1 E15_HOST_PROFILE=fresh-metal)" "e20-$pin8-baked-blk"
+  check "e21c: E21_WORKER_FPR_ORDER names the runs root (0, kernel)" \
+    "$(t20 unset 'echo $E15_RUNS' "$p" E21_CONFIRM=1 E21_WORKER_FPR_ORDER=0)/$(t20 unset 'echo $E15_RUNS' "$p" E21_CONFIRM=1 E21_WORKER_FPR_ORDER=kernel)" \
+    "$TROOT/runs-e21c/blk-w0/$TROOT/runs-e21c/blk-wkernel"
+  mkdir -p "$TROOT/snapshots/e20-$pin8-baked-blk"
+  echo '{}' >"$TROOT/snapshots/e20-$pin8-baked-blk/manifest.json"
+  printf 'MemTotal: 400000000 kB\n' >"$TMP/e21-meminfo"
+  t21w() { # t21w [VAR=val ...]: worker_env ship-300 under E21_CONFIRM=1, then its SH_LEASE_* lines (or "none")
+    env -u E17B -u E17C -u E17D -u E20 -u E20_ROOTFS -u E20_FPR_ORDER E21_CONFIRM=1 E15_HOST_PROFILE=fresh-metal \
+      E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" "$p" E15_MEMINFO="$TMP/e21-meminfo" "$@" \
+      bash -c 'source "$1"; source "$2"; e15_point pycache-baked; worker_env ship-300 "$3"; grep "^SH_LEASE_" "$3" || echo none' \
+      _ "$RIG/lib.sh" "$RIG/points.sh" "$f" 2>&1
+  }
+  check "e21c: worker_env writes SH_LEASE_FPR_ORDER only when E21_WORKER_FPR_ORDER is set" \
+    "$(t21w E21_WORKER_FPR_ORDER=0)/$(t21w E21_WORKER_FPR_ORDER=kernel)/$(t21w)" "SH_LEASE_FPR_ORDER=0/SH_LEASE_FPR_ORDER=kernel/none"
+  check "e21c: a bad E21_WORKER_FPR_ORDER is refused at source time (exit 3)" \
+    "$(t20 unset 'echo reached' "$p" E21_CONFIRM=1 E21_WORKER_FPR_ORDER=11 | grep -c 'E21_WORKER_FPR_ORDER=11 is not a worker page reporting order')/$(t20 unset 'echo reached' "$p" E21_CONFIRM=1 E21_WORKER_FPR_ORDER=-1 | grep -c reached)" "1/0"
+  check "e21c: E21_WORKER_FPR_ORDER without E21_CONFIRM=1 is refused (exit 3)" \
+    "$(t20 1 'echo reached' "$p" E21_WORKER_FPR_ORDER=4 | grep -c 'E21_WORKER_FPR_ORDER=4 needs E21_CONFIRM=1')/$(t20 unset 'echo reached' "$p" E21_WORKER_FPR_ORDER=4 | grep -c reached)" "1/0"
+  check "e21c: E20_FPR_ORDER (a boot-argument leaf) is refused with E21_CONFIRM=1" \
+    "$(t20 unset 'echo reached' "$p" E21_CONFIRM=1 E20_FPR_ORDER=0 | grep -c 'E20_FPR_ORDER=0 is refused')" "1"
+  check "e21c: off, nothing changes (E20's pin, checkout and runs root)" \
+    "$(t20 1 'echo $E15_MOCA_PIN $E15_MOCA_URL $E15_MOCA $E15_RUNS' "$p")" "$E20_FIXPIN https://github.com/rossoctl/moca.git $TROOT/moca-e20 $TROOT/runs-e20/blk"
+  check "e21c: params.json records e21_worker_fpr_order under E21_CONFIRM=1 only" \
+    "$(grep -c '"e21_worker_fpr_order": "${E21_WORKER_FPR_ORDER:-}" or None} if "${E21_CONFIRM:-}" == "1" else {}),' "$RIG/rung.sh")" "1"
+}
+
 test_e20_pin_is_a_full_sha
 test_e20_profile_off_is_unchanged
 test_e20_profile_on
 test_e20_rung
+test_e21_confirm
 
 test_e17b_setup_never_deletes_the_sealed_snapshot() {
   local snip="$TMP/e17b-snapstep.sh"
