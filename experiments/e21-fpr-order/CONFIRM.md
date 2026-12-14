@@ -49,3 +49,44 @@ A saving is 1 - (host memory per idle lease VM at +45 s, mean) / (the same run's
 
 The confirmation holds when all five hold, and the KVM gate passes. Every rung's worker banner must print the
 rung's `lease_fpr_order=` (confirm.sh stops otherwise).
+
+## 4. Results (2026-12-14, metal rig)
+
+**The confirmation holds.** With the order set by the worker, the saving reproduces E21's boot-argument saving
+within 3% at both orders. VMM CPU is unchanged, every call was ok, and the KVM gate passes.
+
+| criterion | this run | E21 Phase 2 | bar | holds |
+|---|---|---|---|---|
+| control (kernel order, +45 s) | 346.0 MiB | 343.1 MiB | within 10% (+0.8%) | yes |
+| c1: the worker's default, 4 | 58.0% saved (145.3 MiB) | 59.0% (140.7 MiB) | within 10% relative (-1.7%) | yes |
+| c2: order 0 | 69.7% saved (105.0 MiB) | 71.5% (97.7 MiB) | within 10% relative (-2.6%) | yes |
+| c3: VMM CPU per lease VM-hour | x1.005 (4), x1.009 (0) | x1.006, x1.001 | at most x1.10 | yes |
+| calls | 896/896, 896/896, 897/897 | all ok | all ok | yes |
+
+- **Run order:** seed 1314 gave rung 3 (w0) first, then 1 (wkernel), then 2 (wdef). Each rung's banner printed its
+  `lease_fpr_order=` (`results/confirm/*/banner.txt`).
+- **Other figures:**
+  - restore p95: 75.0, 66.7 and 66.9 ms (kernel, 4, 0);
+  - host busy: 10.46%, 10.55% and 10.74%;
+  - THP splits: 0 in every rung.
+- **Latency** (`results/confirm/latency.md`): the same pattern as Phase 2.
+  - `py_shmem`, the small command that follows a large free, has a median of 16.1 ms at the kernel's order, 19.0 ms
+    at order 4 and 19.9 ms at order 0. E21 measured 15.8, 18.5 and 19.7 ms.
+  - Its p95 is 27.0, 32.7 and 31.0 ms; E21 measured 22.5, 27.4 and 31.2 ms. The kernel rung's p95 is 4.5 ms above
+    E21's, so this run's tail is noisier at every order, not only the lowered ones.
+  - `py_import`'s median is 601, 625 and 632 ms (+4% and +5%); E21 measured +1.5% and +4.5%.
+  - The other classes are within 2% at the median.
+- **KVM gate, as root on the rig.** The rig has no C compiler, so these ran without `-race`.
+  - `TestGateLeaseFPROrder` and `TestGateLeaseFreePageReporting` pass on `e20-bd4d8224-baked-blk`.
+  - As a control, `TestGateLeaseFPROrder` fails on E21's leaf `e20-b17233c8-baked-blk`, whose agent predates #1314:
+    the lease guest reads `9`, not the configured `0`. So the gate tells the two agents apart.
+- **Rig changes, all in the rig manifest with an undo:**
+  - the e15 and e21 trees were synced (the e17 and e20 trees were left as E19 had them);
+  - setup ran at the pin, and the leaf was built;
+  - the apt timers were stopped for the rungs and restarted afterwards;
+  - `E20=1 setup.sh` then rebuilt the shared stock binaries at b17233c8, byte-identical to the ones found (sha256
+    `94fab348…`, `363aafcd…`);
+  - the checkout `moca-e21c`, the leaf, `runs-e21c` and the results were kept: they are named by their pin, and
+    nothing else uses them.
+- **Raw data** (`calls.jsonl`, `samples.jsonl` and the worker logs) stays on the rig, under `/srv/e15/e21/confirm`
+  and `/srv/e15/runs-e21c`. It has not been published.
