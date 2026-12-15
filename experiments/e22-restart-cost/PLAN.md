@@ -1,7 +1,8 @@
 # E22 plan: the cost of killing an idle lease
 
-Version: 0.1, 2026-12-15, for `SPEC.md` v0.1 (draft). Not approved. No rig time until the experimenter approves this
-PLAN and the SPEC, and no measured cell until `predictions.json` is sealed.
+Version: 0.2, 2026-12-15, for `SPEC.md` v0.2. **Approved** by the experimenter on 2026-12-15. No measured cell until
+`predictions.json` is sealed; the bring-up's smoke sessions run before the seal and are not samples.
+Version: 0.1, 2026-12-15 (draft).
 
 The pin is E20's `b17233c8`. The rig is the AWS metal rig, which holds E20's trees, E21's `baked-blk-o4` leaf and
 E19's tooling.
