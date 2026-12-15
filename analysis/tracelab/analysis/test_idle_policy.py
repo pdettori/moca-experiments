@@ -110,3 +110,15 @@ def test_weighted_profile_mixes_trace_and_pycache(monkeypatch):
     prof, w = M.weighted_profile(sess)
     assert w["shell_read"] == 0.5 and w["other"] == 0.5
     assert prof["restart_post"] == 0.5 * 10 + 0.5 * 40 and prof["resume"] == 0.5 * 1 + 0.5 * 2
+
+
+def test_max_pause_drops_long_pause_policies(tmp_path, monkeypatch):
+    import json
+    seen = []
+    real = M.evaluate
+    monkeypatch.setattr(M, "evaluate", lambda sg, kind, t, k, order, ratio=M.ZRAM_RATIO: seen.append((kind, t, k)) or real(sg, kind, t, k, order, ratio))
+    monkeypatch.setattr(M.common, "load_corpus", lambda point: [{"calls": [{"offset_ms": 0, "dur_ms": 10, "gap_ms": 50000, "class": "read"},
+                                                                          {"offset_ms": 50010, "dur_ms": 10, "gap_ms": 0, "class": "read"}]}])
+    monkeypatch.setattr(M.common, "OUT_TAB", str(tmp_path))
+    M.main(["--max-pause-s", "240"])
+    assert all(k - t <= 240 for kind, t, k in seen if kind == "pause") and any(kind == "pause" for kind, _, _ in seen)

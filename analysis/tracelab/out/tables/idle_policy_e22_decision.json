@@ -1,0 +1,134 @@
+{
+ "weights": {
+  "shell_read": 0.5108833577354808,
+  "read": 0.10429477794045876,
+  "write": 0.07959980478282089,
+  "other": 0.3052220595412396
+ },
+ "trace_weighted": {
+  "resume": 19.163051244509518,
+  "restart_post": 80.25179274442817,
+  "restart_pre": 101.0618327639499
+ },
+ "paused_mib": {
+  "4": 73.84
+ },
+ "decision": {
+  "4": {
+   "py_grep": {
+    "latency_gain": -0.03272252628183808,
+    "latency_policy": "pause at 35 s, kill at 45 s",
+    "memory_gain": -0.0004381123385076007,
+    "memory_policy": "pause at 35 s, kill at 45 s",
+    "step3": false,
+    "outcome": "kill, with a frontier timeout"
+   },
+   "py_import": {
+    "latency_gain": 0.04475570431274001,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.045135300276207525,
+    "memory_policy": "pause at 120 s, kill at 300 s",
+    "step3": false,
+    "outcome": "kill, with a frontier timeout"
+   },
+   "py_short": {
+    "latency_gain": 0.23111002638561703,
+    "latency_policy": "pause at 60 s, kill at 300 s",
+    "memory_gain": 0.1703679856727369,
+    "memory_policy": "pause at 60 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   },
+   "read": {
+    "latency_gain": 0.22212449127536177,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.1703679856727369,
+    "memory_policy": "pause at 60 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   },
+   "shell_read": {
+    "latency_gain": 0.22911745411400541,
+    "latency_policy": "pause at 60 s, kill at 300 s",
+    "memory_gain": 0.1703679856727369,
+    "memory_policy": "pause at 60 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   },
+   "write": {
+    "latency_gain": 0.2439898675307235,
+    "latency_policy": "pause at 60 s, kill at 300 s",
+    "memory_gain": 0.1703679856727369,
+    "memory_policy": "pause at 60 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   },
+   "trace-weighted": {
+    "latency_gain": 0.16366096950353431,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.11004263322870543,
+    "memory_policy": "pause at 120 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   }
+  },
+  "0": {
+   "py_grep": {
+    "latency_gain": -0.03272252628183808,
+    "latency_policy": "pause at 35 s, kill at 45 s",
+    "memory_gain": -0.0020798335132926533,
+    "memory_policy": "pause at 35 s, kill at 45 s",
+    "step3": false,
+    "outcome": "kill, with a frontier timeout"
+   },
+   "py_import": {
+    "latency_gain": 0.035633180999988294,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.02846019483534061,
+    "memory_policy": "pause at 120 s, kill at 300 s",
+    "step3": false,
+    "outcome": "kill, with a frontier timeout"
+   },
+   "py_short": {
+    "latency_gain": 0.22058277451045794,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.1323748466281995,
+    "memory_policy": "pause at 60 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   },
+   "read": {
+    "latency_gain": 0.21469582879101407,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.1323748466281995,
+    "memory_policy": "pause at 60 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   },
+   "shell_read": {
+    "latency_gain": 0.2194875023931433,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.1323748466281995,
+    "memory_policy": "pause at 60 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   },
+   "write": {
+    "latency_gain": 0.22766253321364902,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.1323748466281995,
+    "memory_policy": "pause at 60 s, kill at 300 s",
+    "step3": true,
+    "outcome": "step 3: replay the traces under load"
+   },
+   "trace-weighted": {
+    "latency_gain": 0.15567398404074342,
+    "latency_policy": "pause at 120 s, kill at 300 s",
+    "memory_gain": 0.08506217160717607,
+    "memory_policy": "pause at 120 s, kill at 300 s",
+    "step3": false,
+    "outcome": "kill, with a frontier timeout"
+   }
+  }
+ }
+}

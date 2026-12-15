@@ -159,6 +159,10 @@ def per_exec(sg):
 
 
 CEILING_S = 1800  # SH_LEASE_IDLE_CEILING_S: the longest lease idle that ships (E22 SPEC §7)
+# The decision compares each pause policy with "the best kill policy" (SPEC §7). Kill policies are one timeout K, so
+# the comparison uses K every 5 s up to the ceiling: on the table's coarse grid a gap between two timeouts (180 and
+# 300 s, say) reads as a gain the pause policy does not have against the timeout in between.
+FINE_KS = tuple(range(30, CEILING_S + 1, 5))
 TRACE_CLASSES = ("shell_read", "read", "write")
 PYCACHE_PROFILES = ("py_short", "py_import", "py_grep")
 
@@ -261,6 +265,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--point", default="long", help="replay corpus point (long: gaps capped at 2 h)")
     ap.add_argument("--inputs", default=None, help="E22's measured inputs (JSON); writes idle_policy_e22* tables")
+    ap.add_argument("--max-pause-s", type=float, default=None,
+                    help="drop pause policies that hold a VM paused longer than this (E22 SPEC §7, part 2's gate)")
     a = ap.parse_args(argv)
     sessions = common.load_corpus(a.point)
     sg = sessions_gaps(sessions)
@@ -276,8 +282,9 @@ def main(argv=None):
     hdr = ["order", "policy", "idle MiB per session", "resumes per 1k cmds", "restarts per 1k cmds",
            "pauses per session-hour"] + [f"added ms per cmd, {p}" for p in PROFILES]
     out, results = [], {}
+    policies = [p for p in POLICIES if not (p[0] == "pause" and a.max_pause_s is not None and p[2] - p[1] > a.max_pause_s)]
     for order in ("9", "4", "0"):
-        for kind, t, k in POLICIES:
+        for kind, t, k in policies:
             if kind == "pause" and order == "9":
                 continue
             r = evaluate(sg, kind, t, k, order)
@@ -328,6 +335,10 @@ def main(argv=None):
     _write(["idle gap after a command", "gaps", "% of gaps"], rows, "idle_policy_gaps")
     if a.inputs:
         import json
+        for order in ("4", "0"):
+            for k in FINE_KS:
+                if (order, "kill", None, k) not in results:
+                    results[(order, "kill", None, k)] = evaluate(sg, "kill", None, k, order)
         dec = {o: {p: decision(results, o, p) for p in PROFILES} for o in ("4", "0")}
         with open(os.path.join(common.OUT_TAB, "idle_policy_e22_decision.json"), "w") as f:
             json.dump({"weights": weights, "trace_weighted": PROFILES["trace-weighted"], "paused_mib": PAUSED_OVERRIDE,
