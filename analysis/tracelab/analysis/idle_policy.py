@@ -50,6 +50,8 @@ ZRAM_RATIO = 0.48
 
 
 def paused_mib(order, ratio=ZRAM_RATIO):
+    if order in PAUSED_OVERRIDE:
+        return PAUSED_OVERRIDE[order]
     own = CURVES[order]["post"] - ROOTFS_SHARE
     return ROOTFS_SHARE + ratio * own
 
@@ -156,6 +158,66 @@ def per_exec(sg):
             "pauses_per_session_h": 0.0, "added_ms": added}
 
 
+CEILING_S = 1800  # SH_LEASE_IDLE_CEILING_S: the longest lease idle that ships (E22 SPEC §7)
+TRACE_CLASSES = ("shell_read", "read", "write")
+PYCACHE_PROFILES = ("py_short", "py_import", "py_grep")
+
+
+def load_inputs(path):
+    """E22's measured inputs: {"profiles": {name: {"resume": ms, "restart_post": ms, "restart_pre": ms}},
+    "paused_mib": {order: MiB}}. Profiles named in the file replace the built-in ones; the rest are dropped, so the
+    model runs on measured figures only."""
+    import json
+    d = json.load(open(path))
+    PROFILES.clear()
+    PROFILES.update(d["profiles"])
+    PAUSED_OVERRIDE.update({str(k): float(v) for k, v in d.get("paused_mib", {}).items()})
+    return d
+
+
+PAUSED_OVERRIDE = {}
+
+
+def weighted_profile(sessions, min_gap_s=300):
+    """E22 SPEC §7: the trace classes at their shares of the commands after a gap of min_gap_s or more, every other
+    class at the mean of the three pycache profiles. Returns (profile, weights)."""
+    mix, n = next_after_long_gaps(sessions, min_gap_s)
+    share = {cls: cnt / n for cls, cnt, _ in mix}
+    w = {c: share.get(c, 0.0) for c in TRACE_CLASSES if c in PROFILES}
+    rest = 1.0 - sum(w.values())
+    py = [PROFILES[p] for p in PYCACHE_PROFILES if p in PROFILES]
+    prof = {}
+    for k in ("resume", "restart_post", "restart_pre"):
+        mean_py = sum(p[k] for p in py) / len(py) if py else 0.0
+        prof[k] = sum(w[c] * PROFILES[c][k] for c in w) + rest * mean_py
+    return prof, dict(w, other=rest)
+
+
+def decision(results, order, prof, ceiling=CEILING_S):
+    """E22 SPEC §7 on one profile: for every pause policy with K <= ceiling, its latency gain over the best kill policy
+    at no more idle memory, and its memory gain over the leanest kill policy at no more latency. Step 3 if any pause
+    policy gains >= 20% latency or >= 10% memory."""
+    pts = {(kind, t, k): (r["idle_mib"], r["added_ms"][prof]) for (o, kind, t, k), r in results.items()
+           if o == order and k <= ceiling}
+    kills = [v for (kind, _, _), v in pts.items() if kind == "kill"]
+    best = {"latency_gain": None, "latency_policy": None, "memory_gain": None, "memory_policy": None}
+    for (kind, t, k), (m, lat) in pts.items():
+        if kind != "pause":
+            continue
+        at_mem = [kl for km, kl in kills if km <= m + 1e-9]
+        if at_mem and min(at_mem) > 0:
+            g = (min(at_mem) - lat) / min(at_mem)
+            if best["latency_gain"] is None or g > best["latency_gain"]:
+                best.update(latency_gain=g, latency_policy=label(kind, t, k))
+        at_lat = [km for km, kl in kills if kl <= lat + 1e-9]
+        if at_lat:
+            g = (min(at_lat) - m) / min(at_lat)
+            if best["memory_gain"] is None or g > best["memory_gain"]:
+                best.update(memory_gain=g, memory_policy=label(kind, t, k))
+    step3 = (best["latency_gain"] or 0) >= 0.20 or (best["memory_gain"] or 0) >= 0.10
+    return dict(best, step3=step3, outcome="step 3: replay the traces under load" if step3 else "kill, with a frontier timeout")
+
+
 def frontier(points):
     """The points no other point beats on both idle memory and added latency: [(mem, ms, label)], by memory."""
     pts = sorted(points)
@@ -198,9 +260,16 @@ def label(kind, t_s, k_s):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--point", default="long", help="replay corpus point (long: gaps capped at 2 h)")
+    ap.add_argument("--inputs", default=None, help="E22's measured inputs (JSON); writes idle_policy_e22* tables")
     a = ap.parse_args(argv)
     sessions = common.load_corpus(a.point)
     sg = sessions_gaps(sessions)
+    suffix = ""
+    if a.inputs:
+        load_inputs(a.inputs)
+        prof, weights = weighted_profile(sessions)
+        PROFILES["trace-weighted"] = prof
+        suffix = "_e22"
     os.makedirs(common.OUT_TAB, exist_ok=True)
 
     rows, n = gap_table(sg)
@@ -227,7 +296,7 @@ def main(argv=None):
             for mem, ms, lab in frontier(pts):
                 fr.append([order, prof, lab, round(mem, 1), round(ms, 2)])
     _write(["order", "profile", "policy on the frontier", "idle MiB per session", "added ms per cmd"], fr,
-           "idle_policy_frontier")
+           "idle_policy_frontier" + suffix)
     # Against today's timeout, kill at 300 s, per order and profile: the best other policy of each kind at no more
     # idle memory (its latency), and at no more added latency (its memory).
     vs = []
@@ -246,17 +315,28 @@ def main(argv=None):
             vs.append(row)
     _write(["order", "profile", "kill at 300 s: idle MiB", "kill at 300 s: added ms",
             "best kill at ≤ that memory: added ms", "best kill at ≤ that latency: idle MiB",
-            "best pause at ≤ that memory: added ms", "best pause at ≤ that latency: idle MiB"], vs, "idle_policy_vs_kill300")
+            "best pause at ≤ that memory: added ms", "best pause at ≤ that latency: idle MiB"], vs, "idle_policy_vs_kill300" + suffix)
     nx = []
     for g in (DROP_S, 300, 1800):
         mix, n_next = next_after_long_gaps(sessions, g)
         for cls, cnt, pct in mix[:8]:
             nx.append([f"≥ {g:g} s", n_next, cls, cnt, round(pct, 1)])
-    _write(["gap before the command", "commands", "class", "count", "% of them"], nx, "idle_policy_next_class")
+    _write(["gap before the command", "commands", "class", "count", "% of them"], nx, "idle_policy_next_class" + suffix)
     r = per_exec(sg)
     out.append(["–", "per-Exec", 0.0, 0.0, round(r["restarts_per_1k"], 1), 0.0] + [round(r["added_ms"][p], 2) for p in PROFILES])
-    _write(hdr, out, "idle_policy")
+    _write(hdr, out, "idle_policy" + suffix)
     _write(["idle gap after a command", "gaps", "% of gaps"], rows, "idle_policy_gaps")
+    if a.inputs:
+        import json
+        dec = {o: {p: decision(results, o, p) for p in PROFILES} for o in ("4", "0")}
+        with open(os.path.join(common.OUT_TAB, "idle_policy_e22_decision.json"), "w") as f:
+            json.dump({"weights": weights, "trace_weighted": PROFILES["trace-weighted"], "paused_mib": PAUSED_OVERRIDE,
+                       "decision": dec}, f, indent=1)
+        drows = [[o, p, None if d["latency_gain"] is None else round(100 * d["latency_gain"], 1), d["latency_policy"],
+                  None if d["memory_gain"] is None else round(100 * d["memory_gain"], 1), d["memory_policy"], d["outcome"]]
+                 for o, dd in dec.items() for p, d in dd.items()]
+        _write(["order", "profile", "best latency gain %", "at", "best memory gain %", "at", "outcome"], drows,
+               "idle_policy_e22_decision")
     print(f"{len(sg)} sessions, {n} gaps, point {a.point}; tables in {common.OUT_TAB}")
     return 0
 

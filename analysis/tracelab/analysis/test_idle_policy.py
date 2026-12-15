@@ -79,3 +79,34 @@ def test_next_after_long_gaps_counts_the_following_command():
                        {"gap_ms": 0, "class": "read"}]}]
     mix, n = M.next_after_long_gaps(sess, 300)
     assert n == 1 and mix[0][0] == "vcs"
+
+
+def test_decision_rule_on_synthetic_results():
+    res = {("4", "kill", None, 300): {"idle_mib": 60.0, "added_ms": {"x": 10.0}},
+           ("4", "kill", None, 600): {"idle_mib": 80.0, "added_ms": {"x": 5.0}},
+           ("4", "pause", 35, 600): {"idle_mib": 60.0, "added_ms": {"x": 7.0}},  # vs kill 300 at <= 60 MiB: 30% faster
+           ("4", "pause", 35, 7200): {"idle_mib": 10.0, "added_ms": {"x": 0.0}}}  # above the ceiling: ignored
+    d = M.decision(res, "4", "x")
+    assert abs(d["latency_gain"] - 0.30) < 1e-9 and d["step3"] is True
+    # 5% faster than kill 300 at equal memory, and 6.25% leaner than kill 600 (64 MiB) at no more latency: neither bar
+    res[("4", "pause", 35, 600)]["added_ms"]["x"] = 9.5
+    res[("4", "kill", None, 600)]["idle_mib"] = 64.0
+    d = M.decision(res, "4", "x")
+    assert d["step3"] is False and abs(d["latency_gain"] - 0.05) < 1e-9 and abs(d["memory_gain"] - 0.0625) < 1e-9
+    # at 80 MiB the same pause policy is 25% leaner than kill 600 at no more latency: the memory bar alone passes
+    res[("4", "kill", None, 600)]["idle_mib"] = 80.0
+    assert M.decision(res, "4", "x")["step3"] is True
+
+
+def test_weighted_profile_mixes_trace_and_pycache(monkeypatch):
+    monkeypatch.setattr(M, "PROFILES", {"shell_read": {"resume": 1, "restart_post": 10, "restart_pre": 10},
+                                        "read": {"resume": 1, "restart_post": 20, "restart_pre": 20},
+                                        "write": {"resume": 1, "restart_post": 30, "restart_pre": 30},
+                                        "py_short": {"resume": 2, "restart_post": 40, "restart_pre": 40},
+                                        "py_import": {"resume": 2, "restart_post": 40, "restart_pre": 40},
+                                        "py_grep": {"resume": 2, "restart_post": 40, "restart_pre": 40}})
+    sess = [{"calls": [{"gap_ms": 400000, "class": "a"}, {"gap_ms": 400000, "class": "shell_read"},
+                       {"gap_ms": 0, "class": "vcs"}]}]
+    prof, w = M.weighted_profile(sess)
+    assert w["shell_read"] == 0.5 and w["other"] == 0.5
+    assert prof["restart_post"] == 0.5 * 10 + 0.5 * 40 and prof["resume"] == 0.5 * 1 + 0.5 * 2
