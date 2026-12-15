@@ -1,8 +1,12 @@
 # E22: the cost of killing an idle lease
 
-Version: 0.2, 2026-12-15. **Approved** by the experimenter on 2026-12-15, with `PLAN.md`, the §7 criteria, the
+Version: 0.2.1, 2026-12-15. **Approved** by the experimenter on 2026-12-15, with `PLAN.md`, the §7 criteria, the
 §7 class weighting and the §9 fallback as proposed. No measured cell until `predictions.json` is sealed with the
 experimenter.
+- 0.2.1, 2026-12-15, before any rig time: §4.3's short pause is about 240 s, not 270 s. E19's cycle primes with
+  `py_analyze` (about 16 s), so with a 270 s pause F would come after the `ship-300` lease's 300 s idle timeout and
+  meet a new lease. The long pause stays about 1500 s under `ship-1800`. Part 2's three concurrent sessions are all
+  samples: the analysis's warm-up exclusion does not apply to them.
 Version: 0.1, 2026-12-15 (draft).
 
 ## 1. Question
@@ -87,7 +91,7 @@ the VM 35 s after call 1 and resuming it 3 s before F. Two pause lengths:
 
 | pause | lease idle timeout | rung |
 |---|---|---|
-| 270 s | 300 s (`ship-300`) | N = 3: three sessions at once |
+| about 240 s | 300 s (`ship-300`) | N = 3: three sessions at once |
 | 1500 s | 1800 s (a new `ship-1800` arm) | N = 3 |
 
 Each rung is one sample set of three. The check is that F, S and the closing call succeed, and F's time with the
@@ -131,7 +135,7 @@ A cell with more than 10% of its cycles excluded is reported and not used.
 | otherwise | kill, with a timeout from the model's frontier; E19 stays closed |
 
 Part 2 gates the pause side. If a 1500 s pause fails or its F is more than 100 ms slower than E19's 35 s figure,
-pause policies longer than 270 s are dropped from the model.
+pause policies longer than 240 s are dropped from the model.
 
 ## 8. Draft predictions (sealed as `predictions.json` only with the experimenter)
 
@@ -140,7 +144,7 @@ pause policies longer than 270 s are dropped from the model.
 | P1 | `py_import`'s restart cost is 60–200 ms | E19's per-Exec F less lease F was 85 ms; a lease start adds a little |
 | P2 | `shell_read`'s and `read`'s restart costs are each 20–120 ms | small files on a small workspace; the host cache is warm |
 | P3 | `py_grep`'s restart cost is at least 300 ms | `grep -rc` over the venv reads it into a cold guest cache |
-| P4 | a 1500 s pause resumes, and its F is within 30 ms of the 270 s pause's | a paused VM's state does not age; only its clock jumps |
+| P4 | a 1500 s pause resumes, and its F is within 30 ms of the 240 s pause's | a paused VM's state does not age; only its clock jumps |
 | P5 | at order 4, `py_import`'s net ratio is 0.35–0.50 | the extra memory order 4 leaves unreported is freed pages, which compress well |
 | P6 | the decision is "kill" | the trace classes restart cheaply, so the model's warm-restart rows apply |
 

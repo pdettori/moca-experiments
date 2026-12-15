@@ -1,6 +1,6 @@
 # E22 plan: the cost of killing an idle lease
 
-Version: 0.2, 2026-12-15, for `SPEC.md` v0.2. **Approved** by the experimenter on 2026-12-15. No measured cell until
+Version: 0.2.1, 2026-12-15, for `SPEC.md` v0.2.1. **Approved** by the experimenter on 2026-12-15. No measured cell until
 `predictions.json` is sealed; the bring-up's smoke sessions run before the seal and are not samples.
 Version: 0.1, 2026-12-15 (draft).
 
@@ -22,7 +22,7 @@ E19's tooling.
    - per stage, a cell list and an arm (`ship-300` or `ship-1800`) for the lease cells.
 
    Tests for the new cell lists.
-5. **Model re-run.** `analysis/tracelab/analysis/idle_policy.py` gains:
+5. **Model re-run** (built at report time: it needs no rig, and its code is on #55's branch). `analysis/tracelab/analysis/idle_policy.py` gains:
    - `--inputs FILE`, which replaces its restart costs and order-4 paused figure with E22's;
    - a weighted profile from the trace mix (SPEC §7);
    - the decision table.

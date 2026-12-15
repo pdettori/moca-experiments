@@ -3088,7 +3088,7 @@ test_e17d_profile_on
 RE20="$(cd "$RIG/../../e20-pmem-dax-rootfs/rig" 2>/dev/null && pwd || echo "$RIG/../../e20-pmem-dax-rootfs/rig")"
 e20_pin_file="$RE20/e20-pins.sh"
 t20() { # t20 E20-value|unset EXPR [VAR=val ...]: evaluate EXPR after sourcing lib.sh and points.sh at a scratch root
-  local ev=$1 expr=$2 un=(-u E17B -u E17C -u E17D -u E20_ROOTFS -u E20_PIN_SCRIPT -u E20_FPR_ORDER) ea=()
+  local ev=$1 expr=$2 un=(-u E17B -u E17C -u E17D -u E20_ROOTFS -u E20_PIN_SCRIPT -u E20_FPR_ORDER -u E22) ea=()
   shift 2
   if [ "$ev" = unset ]; then un+=(-u E20); else ea+=(E20="$ev"); fi
   env "${un[@]}" ${ea[@]+"${ea[@]}"} "$@" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash -c 'source "$1"; source "$2"; source "$3"; eval "$4"' \
@@ -3154,6 +3154,15 @@ test_e20_profile_on() {
     "$(t20 1 'e15_point pycache-baked; worker_snapimg; echo $E15_RUNS' "$p" E15_HOST_PROFILE=fresh-metal | tr '\n' ' ')" "e20-$pin8-baked-blk $TROOT/runs-e20/blk "
   check "e21: a bad E20_FPR_ORDER is refused at source time (exit 3)" \
     "$(t20 1 'echo reached' "$p" E20_FPR_ORDER=11 | grep -c 'E20_FPR_ORDER=11 is not a page reporting order')/$(t20 1 'echo reached' "$p" E20_FPR_ORDER=x | grep -c 'reached')" "1/0"
+  # E22: ship-1800 exists only with E22=1 on E20's profile, at pycache-baked, with the 1800 s idle ceiling.
+  check "e22: E22=1 adds ship-1800 to the arms and to pycache-baked's, idle 1800 s" \
+    "$(t20 1 'e15_is_arm ship-1800 && printf "arm "; e15_point pycache-baked; case " $E15_P_ARMS " in *" ship-1800 "*) printf "point ";; esac; e17b_idle_timeout_s ship-1800' "$p" E22=1 E15_HOST_PROFILE=fresh-metal | tr '\n' ' ')" "arm point 1800 "
+  check "e22: without E22=1 ship-1800 is not an arm, not a point arm, not a lease arm" \
+    "$(t20 1 'e15_is_arm ship-1800 || printf "no-arm "; e15_point pycache-baked; case " $E15_P_ARMS " in *" ship-1800 "*) ;; *) printf "no-point ";; esac; e17b_lease_arm ship-1800 || printf "no-lease"' "$p" E15_HOST_PROFILE=fresh-metal)" "no-arm no-point no-lease"
+  check "e22: E22=1 without E20=1 does not add ship-1800" \
+    "$(t20 unset 'e15_is_arm ship-1800 || printf "no-arm"' "$p" E22=1 E15_HOST_PROFILE=fresh-metal)" "no-arm"
+  check "e22: the default point does not list ship-1800 (E22's long pauses run pycache-baked only)" \
+    "$(t20 1 'e15_point default; case " $E15_P_ARMS " in *" ship-1800 "*) printf yes;; *) printf no;; esac' "$p" E22=1 E15_HOST_PROFILE=fresh-metal)" "no"
   check "e21: params.json records e20_fpr_order under E20=1 only" \
     "$(grep -c '"e20_fpr_order": int("${E20_FPR_ORDER:-}") if "${E20_FPR_ORDER:-}" else None} if "$e20_rec" == "1" else {}),' "$RIG/rung.sh")" "1"
   check "e20 on: E20=1 implies E17C=1 and E17B=1, exported to child processes; E17D stays unset" \

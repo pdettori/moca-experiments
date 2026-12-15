@@ -320,6 +320,9 @@ if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17B:-}" = 1 ]; then E15_ARMS+=
 # E17c (E17C=1, fresh-metal only): ship-300-nd is ship-300 with the idle page-cache drop off (SH_LEASE_CACHE_DROP_S=0;
 # worker_env). With E17C unset the arm list above stands.
 if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17C:-}" = 1 ]; then E15_ARMS+=(ship-300-nd); fi
+# E22 (E22=1 on E20's profile, fresh-metal only; experiments/e22-restart-cost): ship-1800 is the shipped lease at the
+# worker's idle ceiling, 1800 s (the token's idle_timeout_s; worker_env as ship-300). With E22 unset the list stands.
+if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E22:-}" = 1 ] && [ "${E20:-}" = 1 ]; then E15_ARMS+=(ship-1800); fi
 # E17d (E17D=1, fresh-metal only; spec §14.2): ship-300-l2 is ship-300 (the same worker env) whose driver mints the mode
 # lease+processes and runs the level-2 restart rule on library-l2.json (e17d_lease_flags, e17d_arm_library).
 if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17D:-}" = 1 ]; then E15_ARMS+=(ship-300-l2); fi
@@ -343,6 +346,7 @@ e15_default_warmup() {
   fresh-metal:lease-30 | fresh-metal:lease-120) echo 1200 ;; # E17: as resident-300
   fresh-metal:ship-30 | fresh-metal:ship-120 | fresh-metal:ship-300) echo 1200 ;; # E17b: as the lease arms
   fresh-metal:ship-300-nd) echo 1200 ;;                                              # E17c: as ship-300
+  fresh-metal:ship-1800) echo 1200 ;;                                                # E22: as ship-300
   fresh-metal:ship-300-l2) echo 1200 ;;                                              # E17d: as ship-300
   *) echo 600 ;;
   esac
@@ -1099,12 +1103,13 @@ worker_env() {
   sbx) depth=2 ;;
   resident-inf | resident-300) depth=0 ;;
   lease-30 | lease-120) depth=0 ;; # E17 (fresh-metal only; E15_ARMS)
-  ship-30 | ship-120 | ship-300 | ship-300-nd | ship-300-l2)
+  ship-30 | ship-120 | ship-300 | ship-300-nd | ship-300-l2 | ship-1800)
     # E17b (E17B=1): the shipped lease. Admission is bounded by host RAM less 8 GiB (spec §6) and the slots sit above the
     # ladder's top N; the lease knobs (SH_LEASE_*) are left unset, so the worker's defaults stand and its banner prints them.
     # E17c's ship-300-nd (E17C=1) is ship-300 plus SH_LEASE_CACHE_DROP_S=0 (the idle page-cache drop off; below).
     [ "${E17B:-}" = 1 ] || die "worker_env: arm $arm exists only under E17B=1"
     [ "$arm" != ship-300-nd ] || [ "${E17C:-}" = 1 ] || die "worker_env: arm $arm exists only under E17C=1"
+    [ "$arm" != ship-1800 ] || [ "${E22:-}" = 1 ] || die "worker_env: arm $arm exists only under E22=1"
     # E17d's ship-300-l2 (E17D=1) is ship-300's env exactly: the level-2 mode is the token's claim, not a worker knob
     # (SH_LEASE_CACHE_DROP_S and SH_LEASE_MAX_PROCESSES stay at the worker's defaults, spec §14.2).
     [ "$arm" != ship-300-l2 ] || [ "${E17D:-}" = 1 ] || die "worker_env: arm $arm exists only under E17D=1"
@@ -1183,6 +1188,7 @@ e17b_lease_arm() {
   ship-30 | ship-120 | ship-300) true ;;
   ship-300-nd) [ "${E17C:-}" = 1 ] ;;
   ship-300-l2) [ "${E17D:-}" = 1 ] ;;
+  ship-1800) [ "${E22:-}" = 1 ] ;;
   *) false ;;
   esac
 }
@@ -1324,8 +1330,8 @@ e17b_token_dir_remove() {
 worker_bin() {
   ! e15_e17a_arm_refused "$1" || exit 1
   case "$1" in
-  sbx | ship-30 | ship-120 | ship-300)
-    # ship-* exist only in the E17b profile
+  sbx | ship-30 | ship-120 | ship-300 | ship-1800)
+    # ship-* exist only in the E17b profile (ship-1800 only under E22=1: e15_is_arm refuses it otherwise)
     if [ "${E17B:-}" = 1 ]; then
       stock_worker_bin
     elif [ "$1" = sbx ]; then
