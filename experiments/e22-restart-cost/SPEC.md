@@ -1,7 +1,9 @@
 # E22: the cost of killing an idle lease
 
-Version: 0.1, 2026-12-15 (draft). Not approved: no rig time until the experimenter approves this SPEC and `PLAN.md`,
-and no measured cell until `predictions.json` is sealed with the experimenter.
+Version: 0.2, 2026-12-15. **Approved** by the experimenter on 2026-12-15, with `PLAN.md`, the §7 criteria, the
+§7 class weighting and the §9 fallback as proposed. No measured cell until `predictions.json` is sealed with the
+experimenter.
+Version: 0.1, 2026-12-15 (draft).
 
 ## 1. Question
 
