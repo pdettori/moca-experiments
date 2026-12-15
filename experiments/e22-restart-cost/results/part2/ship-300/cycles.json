@@ -1,0 +1,209 @@
+{
+ "arm": "lease-zram",
+ "t_s": 35,
+ "cycles": [
+  {
+   "session": "e15-pycache-baked-ship-300-n3-e22-2-lease-zram-ship-300-t259-py_import-1797365989-0-0",
+   "warmup": false,
+   "vm": "vm-2",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797366017.0226645,
+   "F_send": 1797366294.5623963,
+   "idle_s": 277.53973174095154,
+   "F_ms": 873.083,
+   "S_ms": 477.461,
+   "resume_ms": 1,
+   "F_total_ms": 874.083,
+   "before_F": {
+    "t": 1797366293.094,
+    "own": 6721536,
+    "swap": 128241664,
+    "zram_ratio": 0.4755292959133432,
+    "net": 67704204.18867552,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797366042.08,
+    "own": 519626752,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 519626752.0,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 256,
+    "pause_ms": 1,
+    "reclaim_ms": 342,
+    "reclaim_stime_s": 0.330951,
+    "reclaim_result": "ok",
+    "before": {
+     "current": 454713344,
+     "swap": 0
+    },
+    "after": {
+     "current": 318083072,
+     "swap": 136630272
+    },
+    "swap_max_after": "0",
+    "error": null
+   },
+   "resume": {
+    "late_ms": 20,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n3-e22-2-lease-zram-ship-300-t259-py_import-1797365989-1-0",
+   "warmup": true,
+   "vm": "vm-3",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797366017.0314565,
+   "F_send": 1797366294.5655243,
+   "idle_s": 277.5340678691864,
+   "F_ms": 869.942,
+   "S_ms": 478.258,
+   "resume_ms": 1,
+   "F_total_ms": 870.942,
+   "before_F": {
+    "t": 1797366293.094,
+    "own": 6549504,
+    "swap": 107376640,
+    "zram_ratio": 0.4755292959133432,
+    "net": 57610242.01674052,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797366042.08,
+    "own": 509591552,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 509591552.0,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 589,
+    "pause_ms": 1,
+    "reclaim_ms": 282,
+    "reclaim_stime_s": 0.272877,
+    "reclaim_result": "ok",
+    "before": {
+     "current": 451584000,
+     "swap": 0
+    },
+    "after": {
+     "current": 335998976,
+     "swap": 115585024
+    },
+    "swap_max_after": "0",
+    "error": null
+   },
+   "resume": {
+    "late_ms": 19,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n3-e22-2-lease-zram-ship-300-t259-py_import-1797365989-2-0",
+   "warmup": false,
+   "vm": "vm-4",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797366016.9502368,
+   "F_send": 1797366294.5601711,
+   "idle_s": 277.6099343299866,
+   "F_ms": 875.302,
+   "S_ms": 474.312,
+   "resume_ms": 1,
+   "F_total_ms": 876.302,
+   "before_F": {
+    "t": 1797366293.094,
+    "own": 6381568,
+    "swap": 107884544,
+    "zram_ratio": 0.4755292959133432,
+    "net": 57683829.248252094,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797366042.08,
+    "own": 522174464,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 522174464.0,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 3,
+    "pause_ms": 1,
+    "reclaim_ms": 304,
+    "reclaim_stime_s": 0.294513,
+    "reclaim_result": "ok",
+    "before": {
+     "current": 429723648,
+     "swap": 0
+    },
+    "after": {
+     "current": 316088320,
+     "swap": 113893376
+    },
+    "swap_max_after": "0",
+    "error": null
+   },
+   "resume": {
+    "late_ms": 1,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  }
+ ],
+ "contamination": [
+  {
+   "t": 1797366296.08,
+   "kind": "host_swap_not_vms",
+   "host_used": 32940032,
+   "vms": 0
+  }
+ ]
+}

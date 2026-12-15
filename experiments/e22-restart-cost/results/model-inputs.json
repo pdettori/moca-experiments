@@ -1,0 +1,54 @@
+{
+ "source": "E22 results/part1/summary.json, results/part3/summary.json (SPEC \u00a77)",
+ "profiles": {
+  "py_grep": {
+   "resume": 60.28,
+   "restart_post": 90.42,
+   "restart_pre": 239.9
+  },
+  "py_import": {
+   "resume": 57.69,
+   "restart_post": 126.88,
+   "restart_pre": 204.7
+  },
+  "py_short": {
+   "resume": 8.99,
+   "restart_post": 73.66,
+   "restart_pre": 50.9
+  },
+  "read": {
+   "resume": 8.99,
+   "restart_post": 67.78,
+   "restart_pre": 67.78
+  },
+  "shell_read": {
+   "resume": 8.99,
+   "restart_post": 72.49,
+   "restart_pre": 72.49
+  },
+  "write": {
+   "resume": 8.99,
+   "restart_post": 82.24,
+   "restart_pre": 82.24
+  }
+ },
+ "paused_mib": {
+  "4": 73.84
+ },
+ "notes": {
+  "resume_trace_classes": "py_short's measured resume (no trace-class pause cell)",
+  "order4_zram_ratio": {
+   "py_short": 0.532,
+   "py_import": 0.401,
+   "py_grep": 0.458
+  },
+  "order4_zram_ratio_mean": 0.464,
+  "rootfs_share_mib": 16.0,
+  "part2_F_total_median_ms": {
+   "ship-300": 874.083,
+   "ship-1800": 869.925
+  },
+  "part3_py_import_lease_zram_F_total_ms": 709.815,
+  "e19_35s_py_import_F_total_ms": 715.3
+ }
+}
