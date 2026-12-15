@@ -1,0 +1,275 @@
+"""Idle-lease policy model on the TraceLab sessions: keep, pause into zram, or kill an idle lease VM.
+
+    /path/to/venv/bin/python analysis/idle_policy.py [--point long]
+
+For every traced session the replay corpus gives the idle gap after each command (gap_ms: from the command's end to
+the next one's start; a gap capped at H reads exactly H). A lease VM serves the session. Each gap is priced under a
+policy:
+
+  kill K          the VM keeps running for up to K s of idle, then is destroyed; a gap longer than K makes the next
+                  command start a new VM (a restart)
+  pause T, K      the VM runs for T s, is paused and its anonymous memory reclaimed into zram, and is destroyed at
+                  K s; a gap in (T, K] makes the next command resume the paused VM (a resume), a longer one restart it
+  per-Exec        no VM between commands: no idle memory, every command starts a fresh VM
+
+The idle VM's host memory against idle age is E21's (N = 128, per VM, own memory plus its share of the rootfs file;
+experiments/e21-fpr-order/results/phase2/metrics-1..3.json): the +15 s reading until the guest's 30 s page-cache
+drop has run, the +45 s reading after. A paused VM holds the rootfs share plus zram's net of its own memory, at
+E19's ratio (experiments/e19-pause-reclaim/results/stage-a). The trailing idle after a session's last command lasts
+until the policy destroys the VM. Busy time costs the same under every lease policy and is not counted.
+
+First-command penalties are E19's medians on the baked fixture at order 0, against a lease kept running at the same
+idle age, for three command profiles (py_short, py_import, py_grep). A resume is measured. A restart is not: it is
+read from E19's per-Exec cells, a fresh VM per command. For py_grep that reading is a range: per-Exec's first call
+after an idle was cold (2.2 s) and its second warm (0.36 s). The probe that measures a real restart is step 2.
+
+Outputs: out/tables/idle_policy_gaps, idle_policy, idle_policy_frontier (the policies no other beats on both idle
+memory and added latency, per order and profile, over the whole grid of K and T) and idle_policy_next_class (what
+kind of command follows a long gap), each as .csv and .md.
+"""
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common  # noqa: E402
+
+DROP_S = 30.0  # the guest's idle page-cache drop (SH_LEASE_CACHE_DROP_S); reporting follows within seconds
+
+# Host memory per idle lease VM at N = 128, MiB (E21 phase 2: +15 s before the drop, +45 s after it).
+CURVES = {
+    "9": {"pre": 439.8, "post": 343.1},
+    "4": {"pre": 318.4, "post": 140.7},
+    "0": {"pre": 290.4, "post": 97.7},
+}
+# The rootfs file's per-VM share in the N = 128 figure: E21 o0 per-VM 97.7 less E19's order-0 own memory at 35 s,
+# about 81 MiB (py_import 80.8, py_grep 84.3, py_short 79.9). zram cannot take it: it is the host's page cache.
+ROOTFS_SHARE = 97.7 - 81.7
+# zram net / own memory at 35 s (E19 lease-zram against lease, medians: 0.57, 0.45, 0.50).
+ZRAM_RATIO = 0.48
+
+
+def paused_mib(order, ratio=ZRAM_RATIO):
+    own = CURVES[order]["post"] - ROOTFS_SHARE
+    return ROOTFS_SHARE + ratio * own
+
+
+# Penalties in ms, against a lease kept running at the same idle age (E19 Stage A medians, order 0, block rootfs).
+#   resume:       lease-zram F_total - lease F, 35 s idle
+#   restart_post: per-Exec F - lease F at 35 s (after the drop); py_grep low uses per-Exec's warm second call
+#   restart_pre:  per-Exec F - lease F at 0 s (before the drop): per-Exec's cost on a short gap
+PROFILES = {
+    "py_short": {"resume": 21.2 - 13.8, "restart_post": 63.3 - 13.8, "restart_pre": 63.3 - 12.4},
+    "py_import": {"resume": 715.3 - 661.7, "restart_post": 746.3 - 661.7, "restart_pre": 746.3 - 541.6},
+    "py_grep (low)": {"resume": 360.3 - 319.5, "restart_post": 362.3 - 319.5, "restart_pre": 362.3 - 122.4},
+    "py_grep (high)": {"resume": 360.3 - 319.5, "restart_post": 2232.9 - 319.5, "restart_pre": 2232.9 - 122.4},
+}
+
+KS = (30, 45, 60, 90, 120, 180, 300, 450, 600, 900, 1200, 1800, 3600, 7200)
+TS = (35, 60, 120, 300, 600)
+POLICIES = [("kill", None, k) for k in KS] + [("pause", t, k) for t in TS for k in KS if k > t]
+# The table shows these; the frontier uses the whole grid.
+SHOWN = {("kill", None, k) for k in (30, 60, 120, 300, 600, 1800, 7200)} | {
+    ("pause", t, k) for t, k in ((35, 300), (35, 600), (35, 1800), (35, 7200), (120, 1800), (120, 7200),
+                                 (300, 1800), (300, 7200))}
+
+
+def running_mib_s(age_s, curve):
+    """MiB-seconds of a running idle VM from age 0 to age_s."""
+    pre = min(age_s, DROP_S)
+    post = max(0.0, age_s - DROP_S)
+    return pre * curve["pre"] + post * curve["post"]
+
+
+def price_gap(g_s, kind, t_s, k_s, curve, paused):
+    """(MiB-seconds, event) for one idle gap of g_s seconds. event: None, 'resume' or 'restart'."""
+    if kind == "kill":
+        mem = running_mib_s(min(g_s, k_s), curve)
+        return mem, ("restart" if g_s > k_s else None)
+    if kind == "pause":
+        if g_s <= t_s:
+            return running_mib_s(g_s, curve), None
+        mem = running_mib_s(t_s, curve) + (min(g_s, k_s) - t_s) * paused
+        return mem, ("resume" if g_s <= k_s else "restart")
+    raise ValueError(kind)
+
+
+def price_trailing(kind, t_s, k_s, curve, paused):
+    """MiB-seconds after a session's last command: the VM lives until the policy destroys it."""
+    if kind == "kill":
+        return running_mib_s(k_s, curve)
+    return running_mib_s(min(t_s, k_s), curve) + max(0.0, k_s - t_s) * paused
+
+
+def sessions_gaps(sessions):
+    """[(span_s, [gap_s between commands])] per session; the last command's gap is the trailing idle."""
+    out = []
+    for s in sessions:
+        cs = s["calls"]
+        if not cs:
+            continue
+        # offset_ms is from the previous command's send (the driver's), and a command is never sent before the
+        # previous one ends (driver/replay.go), so the span is each step, at least the previous command's length.
+        span_ms = sum(max(b["offset_ms"], a["dur_ms"]) for a, b in zip(cs, cs[1:])) + cs[-1]["dur_ms"]
+        out.append((span_ms / 1000.0, [c["gap_ms"] / 1000.0 for c in cs[:-1]]))
+    return out
+
+
+def evaluate(sg, kind, t_s, k_s, order, ratio=ZRAM_RATIO):
+    curve = CURVES[order]
+    paused = paused_mib(order, ratio)
+    mem = span = 0.0
+    n_cmd = resumes = restarts = pauses = 0
+    for span_s, gaps in sg:
+        span += span_s
+        n_cmd += len(gaps) + 1
+        for g in gaps:
+            m, ev = price_gap(g, kind, t_s, k_s, curve, paused)
+            mem += m
+            if kind == "pause" and g > t_s:
+                pauses += 1
+            if ev == "resume":
+                resumes += 1
+            elif ev == "restart":
+                restarts += 1
+        mem += price_trailing(kind, t_s, k_s, curve, paused)
+        if kind == "pause" and k_s > t_s:
+            pauses += 1
+    added = {p: (resumes * v["resume"] + restarts * v["restart_post"]) / n_cmd for p, v in PROFILES.items()}
+    return {"idle_mib": mem / span, "commands": n_cmd, "resumes_per_1k": 1000.0 * resumes / n_cmd,
+            "restarts_per_1k": 1000.0 * restarts / n_cmd, "pauses_per_session_h": pauses / (span / 3600.0),
+            "added_ms": added}
+
+
+def per_exec(sg):
+    # A session's first command starts a VM under every policy, so only the commands after a gap differ.
+    n_cmd = pre = post = 0
+    for _, gaps in sg:
+        n_cmd += len(gaps) + 1
+        for g in gaps:
+            if g < DROP_S:
+                pre += 1
+            else:
+                post += 1
+    added = {p: (pre * v["restart_pre"] + post * v["restart_post"]) / n_cmd for p, v in PROFILES.items()}
+    return {"idle_mib": 0.0, "commands": n_cmd, "resumes_per_1k": 0.0, "restarts_per_1k": 1000.0 * (pre + post) / n_cmd,
+            "pauses_per_session_h": 0.0, "added_ms": added}
+
+
+def frontier(points):
+    """The points no other point beats on both idle memory and added latency: [(mem, ms, label)], by memory."""
+    pts = sorted(points)
+    out, best = [], float("inf")
+    for mem, ms, lab in pts:
+        if ms < best - 1e-12:
+            out.append((mem, ms, lab))
+            best = ms
+    return out
+
+
+def next_after_long_gaps(sessions, min_gap_s):
+    """Class mix of the command that follows a gap of at least min_gap_s: {class: share}."""
+    from collections import Counter
+    c = Counter()
+    for s in sessions:
+        cs = s["calls"]
+        for a, b in zip(cs, cs[1:]):
+            if a["gap_ms"] / 1000.0 >= min_gap_s:
+                c[b["class"]] += 1
+    n = sum(c.values())
+    return [(k, v, 100.0 * v / n) for k, v in c.most_common()], n
+
+
+def gap_table(sg):
+    gaps = [g for _, gs in sg for g in gs]
+    edges = [0, 5, DROP_S, 60, 120, 300, 600, 1800, 7200]
+    rows = []
+    for lo, hi in zip(edges, edges[1:] + [float("inf")]):
+        n = sum(1 for g in gaps if lo <= g < hi) if hi != float("inf") else sum(1 for g in gaps if g >= lo)
+        label = f"{lo:g}–{hi:g} s" if hi != float("inf") else f"≥ {lo:g} s (capped at H)"
+        rows.append([label, n, round(100.0 * n / len(gaps), 2)])
+    return rows, len(gaps)
+
+
+def label(kind, t_s, k_s):
+    return f"kill at {k_s:g} s" if kind == "kill" else f"pause at {t_s:g} s, kill at {k_s:g} s"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--point", default="long", help="replay corpus point (long: gaps capped at 2 h)")
+    a = ap.parse_args(argv)
+    sessions = common.load_corpus(a.point)
+    sg = sessions_gaps(sessions)
+    os.makedirs(common.OUT_TAB, exist_ok=True)
+
+    rows, n = gap_table(sg)
+    hdr = ["order", "policy", "idle MiB per session", "resumes per 1k cmds", "restarts per 1k cmds",
+           "pauses per session-hour"] + [f"added ms per cmd, {p}" for p in PROFILES]
+    out, results = [], {}
+    for order in ("9", "4", "0"):
+        for kind, t, k in POLICIES:
+            if kind == "pause" and order == "9":
+                continue
+            r = evaluate(sg, kind, t, k, order)
+            results[(order, kind, t, k)] = r
+            if (kind, t, k) not in SHOWN:
+                continue
+            out.append([order, label(kind, t, k), round(r["idle_mib"], 1), round(r["resumes_per_1k"], 1),
+                        round(r["restarts_per_1k"], 1), round(r["pauses_per_session_h"], 2)]
+                       + [round(r["added_ms"][p], 2) for p in PROFILES])
+    # The frontier per order and profile, over the whole grid.
+    fr = []
+    for order in ("4", "0"):
+        for prof in PROFILES:
+            pts = [(r["idle_mib"], r["added_ms"][prof], label(kind, t, k))
+                   for (o, kind, t, k), r in results.items() if o == order]
+            for mem, ms, lab in frontier(pts):
+                fr.append([order, prof, lab, round(mem, 1), round(ms, 2)])
+    _write(["order", "profile", "policy on the frontier", "idle MiB per session", "added ms per cmd"], fr,
+           "idle_policy_frontier")
+    # Against today's timeout, kill at 300 s, per order and profile: the best other policy of each kind at no more
+    # idle memory (its latency), and at no more added latency (its memory).
+    vs = []
+    for order in ("4", "0"):
+        base = results[(order, "kill", None, 300)]
+        for prof in PROFILES:
+            bm, bl = base["idle_mib"], base["added_ms"][prof]
+            row = [order, prof, round(bm, 1), round(bl, 2)]
+            for kind in ("kill", "pause"):
+                cand = [(r["idle_mib"], r["added_ms"][prof], label(kk, t, k)) for (o, kk, t, k), r in results.items()
+                        if o == order and kk == kind and not (kk == "kill" and k == 300)]
+                at_mem = min((c for c in cand if c[0] <= bm + 1e-9), key=lambda c: c[1], default=None)
+                at_lat = min((c for c in cand if c[1] <= bl + 1e-9), key=lambda c: c[0], default=None)
+                row.append(f"{at_mem[1]:.2f} ms ({at_mem[2]})" if at_mem else "–")
+                row.append(f"{at_lat[0]:.1f} MiB ({at_lat[2]})" if at_lat else "–")
+            vs.append(row)
+    _write(["order", "profile", "kill at 300 s: idle MiB", "kill at 300 s: added ms",
+            "best kill at ≤ that memory: added ms", "best kill at ≤ that latency: idle MiB",
+            "best pause at ≤ that memory: added ms", "best pause at ≤ that latency: idle MiB"], vs, "idle_policy_vs_kill300")
+    nx = []
+    for g in (DROP_S, 300, 1800):
+        mix, n_next = next_after_long_gaps(sessions, g)
+        for cls, cnt, pct in mix[:8]:
+            nx.append([f"≥ {g:g} s", n_next, cls, cnt, round(pct, 1)])
+    _write(["gap before the command", "commands", "class", "count", "% of them"], nx, "idle_policy_next_class")
+    r = per_exec(sg)
+    out.append(["–", "per-Exec", 0.0, 0.0, round(r["restarts_per_1k"], 1), 0.0] + [round(r["added_ms"][p], 2) for p in PROFILES])
+    _write(hdr, out, "idle_policy")
+    _write(["idle gap after a command", "gaps", "% of gaps"], rows, "idle_policy_gaps")
+    print(f"{len(sg)} sessions, {n} gaps, point {a.point}; tables in {common.OUT_TAB}")
+    return 0
+
+
+def _write(header, rows, name):
+    import csv
+    with open(os.path.join(common.OUT_TAB, name + ".csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(header)
+        w.writerows(rows)
+    with open(os.path.join(common.OUT_TAB, name + ".md"), "w") as f:
+        f.write(common._md_table(header, rows) + "\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

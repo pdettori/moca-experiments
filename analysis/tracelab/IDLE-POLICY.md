@@ -1,0 +1,103 @@
+# Idle lease policy on the TraceLab sessions: keep, pause into zram, or kill
+
+A model, not a measurement: it prices the idle gaps of the traced sessions with costs E19, E20 and E21 measured.
+The script is `analysis/idle_policy.py`; its tables are `out/tables/idle_policy*.md`. Run it with the corpora from
+release `data-v2` in `data/corpora/` (see README).
+
+**Question.** When a lease VM goes idle, is it better to pause it and reclaim its memory into zram, or to kill it
+when its idle timeout expires and start a new VM for the next command?
+
+**Answer, from the model.** On these traces pausing gains little. It helps only where a restart costs far more than
+a resume, and the restart cost is the input no experiment has measured.
+
+- **Against today's timeout (kill at 300 s), at the same memory,** the best pause policy cuts the added latency
+  by 14% for short commands and 39% for a command that would pay a cold 1.9 s restart. For `py_import`, and for
+  `py_grep` with a warm restart, no pause policy does as well as kill at 300 s.
+- **At the same latency,** pausing saves 4% of idle memory for short commands and 13% for the cold-restart case.
+- **The bigger levers are elsewhere.** Lowering the reporting order from 9 to 4 halves the idle memory per session
+  (126 to 67 MiB) at no latency cost. The kill timeout itself moves memory by tens of percent.
+
+## Inputs
+
+- **Sessions.** The `long` replay corpus: 4,147 TraceLab sessions (Claude Code and Codex), 534,133 commands, gaps
+  capped at H = 7200 s. Every gap after a command is priced; the trailing idle after the last command lasts until
+  the policy destroys the VM.
+- **Idle memory per VM** at N = 128, own memory plus its share of the rootfs file (E21 phase 2): the +15 s reading
+  before the guest's 30 s page-cache drop, the +45 s reading after it.
+
+  | order | before the drop | after the drop | paused into zram |
+  |---|---|---|---|
+  | 9, the kernel's default | 440 MiB | 343 MiB | – |
+  | 4, the default rossoctl/moca#1322 proposes | 318 MiB | 141 MiB | 76 MiB |
+  | 0, the opt-in | 290 MiB | 98 MiB | 55 MiB |
+
+  A paused VM keeps the rootfs share (16 MiB) and nets 0.48 of the rest (E19's median ratio at 35 s). At order 4
+  that ratio is an assumption: no experiment paused an order-4 lease.
+- **Penalties on the next command,** against a lease kept running at the same idle age (E19 medians, order 0):
+
+  | profile | resume after a pause | restart after a kill |
+  |---|---|---|
+  | `py_short` | 7 ms | 50 ms |
+  | `py_import` | 54 ms | 85 ms |
+  | `py_grep`, warm restart | 41 ms | 43 ms |
+  | `py_grep`, cold restart | 41 ms | 1913 ms |
+
+  The resume is measured. The restart is read from E19's per-Exec cells, a fresh VM per command. For `py_grep` it
+  is a range: per-Exec's first call after an idle took 2.2 s and its second 0.36 s.
+
+## Results
+
+What follows a gap: 85% of gaps are under 30 s, 3.9% reach today's 300 s timeout, 1.0% exceed 30 minutes. The
+command after a long gap is most often a `shell_read` (`find`, `grep`, `cat`): 38% after 30 s, 51% after 300 s.
+
+Policies at order 4, per active session (`out/tables/idle_policy.md` has all of them, at orders 9, 4 and 0):
+
+| policy | idle MiB per session | resumes per 1k commands | restarts per 1k commands | added ms per command, `py_short` / `py_import` / `py_grep` cold |
+|---|---|---|---|---|
+| kill at 300 s, order 9: today | 126.3 | 0 | 38.4 | 1.9 / 3.3 / 73.4 |
+| kill at 300 s | 67.0 | 0 | 38.4 | 1.9 / 3.3 / 73.4 |
+| kill at 120 s | 49.3 | 0 | 68.3 | 3.4 / 5.8 / 130.8 |
+| kill at 1800 s | 125.4 | 0 | 9.8 | 0.5 / 0.8 / 18.8 |
+| pause at 35 s, kill at 600 s | 62.5 | 112.2 | 21.7 | 1.9 / 7.9 / 46.1 |
+| pause at 300 s, kill at 7200 s | 159.4 | 38.4 | 0 | 0.3 / 2.1 / 1.6 |
+| per-Exec | 0 | – | 992.2 | 50.3 / 185.5 / 2065.2 |
+
+Against kill at 300 s, order 4 (`out/tables/idle_policy_vs_kill300.md`; the frontier over the whole grid of
+timeouts is `idle_policy_frontier.md`):
+
+| profile | best pause at ≤ 67.0 MiB | best pause at ≤ kill 300 s's latency |
+|---|---|---|
+| `py_short` | 1.64 against 1.90 ms (pause at 60 s, kill at 600 s) | 64.1 MiB (pause at 120 s, kill at 450 s) |
+| `py_import` | 4.59 against 3.25 ms: worse | 72.2 MiB: more |
+| `py_grep`, warm restart | 2.85 against 1.64 ms: worse | 72.2 MiB: more |
+| `py_grep`, cold restart | 44.6 against 73.4 ms (pause at 60 s, kill at 600 s) | 58.0 MiB (pause at 35 s, kill at 450 s) |
+
+Order 0 gives the same ranking at lower memory. So does the `default` corpus (gaps capped at 1800 s); its absolute
+memory per session is higher because the cap shortens the sessions.
+
+## Why
+
+A pause trades a restart for a resume on every gap between the pause and the kill, and holds a paused VM for that
+time. It pays when a restart costs much more than a resume. For `py_import` the two are close (85 against 54 ms),
+so killing earlier buys the same latency for less memory. For a command that would read cold files on a fresh VM,
+the restart is about 50 times dearer than a resume, and a paused VM is worth holding.
+
+## Limits
+
+- **The restart cost is a proxy.** A new lease after a kill pays a restore, the lease start and the workspace
+  mount; E19's per-Exec cells skip the lease start. Whether the commands that follow long gaps, mostly
+  `shell_read`, pay a cold read on a fresh VM decides the answer, and it is not measured.
+- **Penalties are N = 1 medians on E17's pycache workload**, mapped onto three profiles. The traced commands are
+  not those commands; the profiles bracket them.
+- **Long pauses are untested.** E19 paused VMs for about 15 s. A resume after minutes or hours, guest timers and
+  clock jumps, is not measured.
+- **No load.** zram's CPU (a reclaim of 0.2–0.3 s per pause, 2–6 pauses per session-hour here), many paused VMs,
+  and admission are not modelled.
+- **Means only.** The added latency is a mean per command. It falls on the commands after long gaps, the first a
+  returning user runs.
+- **lease+processes is out of scope.** Killing its VM ends its processes; pausing keeps them. That is a
+  functional difference the model does not price.
+- **Memory per active session** is idle memory averaged over each session's span; busy time is the same under
+  every lease policy and is left out.
+- **DAX is not modelled.** It shortens the first command after idle for a kept or resumed lease (E19); its effect
+  on a restart is not measured.
