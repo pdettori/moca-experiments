@@ -1,11 +1,11 @@
 {
- "status": "draft",
- "sealed": false,
+ "status": "sealed",
+ "sealed": true,
  "spec": "experiments/e23-resume-age/SPEC.md",
  "section": "\u00a74 criteria, \u00a75 predictions (v0.2)",
  "recordedAt": "2026-12-16",
  "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
- "note": "DRAFT for the experimenter. Not sealed. The predictions are SPEC \u00a75's as approved; the bring-up smoke (not samples) is recorded as calibration only.",
+ "note": "Sealed. The predictions are SPEC \u00a75's as approved; the bring-up smoke (not samples) is recorded as calibration only.",
  "calibration": {
   "smoke_shell_read_a60": {
    "kept_F_ms": 21.9,
@@ -41,5 +41,7 @@
    "claim": "the decision is kill"
   }
  ],
- "deviations": []
+ "deviations": [],
+ "sealedAt": "2026-12-16T03:29:00Z",
+ "sealNote": "Sealed by the experimenter (\"seal\") after the bring-up smoke, before any measured cell. Never edited after this point; deviations are recorded in RESULTS.md."
 }
