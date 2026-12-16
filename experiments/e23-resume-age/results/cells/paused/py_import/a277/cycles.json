@@ -1,0 +1,72 @@
+{
+ "arm": "paused",
+ "cycles": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e23-cells-paused-py_import-a277-1797391752-0-0",
+   "warmup": true,
+   "ok": true,
+   "fault": null,
+   "F_ms": 854.975,
+   "S_ms": 454.298,
+   "resume_ms": 1,
+   "F_total_ms": 855.975,
+   "idle_s": 276.54811692237854
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e23-cells-paused-py_import-a277-1797391752-0-1",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "F_ms": 724.813,
+   "S_ms": 452.656,
+   "resume_ms": 2,
+   "F_total_ms": 726.813,
+   "idle_s": 276.5455765724182
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e23-cells-paused-py_import-a277-1797391752-0-2",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "F_ms": 744.536,
+   "S_ms": 452.89,
+   "resume_ms": 1,
+   "F_total_ms": 745.536,
+   "idle_s": 276.54681420326233
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e23-cells-paused-py_import-a277-1797391752-0-3",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "F_ms": 735.028,
+   "S_ms": 453.487,
+   "resume_ms": 1,
+   "F_total_ms": 736.028,
+   "idle_s": 276.54731130599976
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e23-cells-paused-py_import-a277-1797391752-0-4",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "F_ms": 724.611,
+   "S_ms": 452.058,
+   "resume_ms": 1,
+   "F_total_ms": 725.611,
+   "idle_s": 276.5489628314972
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e23-cells-paused-py_import-a277-1797391752-0-5",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "F_ms": 742.139,
+   "S_ms": 457.741,
+   "resume_ms": 1,
+   "F_total_ms": 743.139,
+   "idle_s": 276.54161977767944
+  }
+ ],
+ "contamination": 0
+}

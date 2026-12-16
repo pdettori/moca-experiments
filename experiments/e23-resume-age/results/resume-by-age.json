@@ -1,0 +1,10 @@
+{
+ "source": "E23 results/cells/summary.json (SPEC \u00a74)",
+ "trace": {
+  "120": 7.559,
+  "277": 6.405,
+  "60": 6.915
+ },
+ "py_import_277": 77.357,
+ "part3_py_import": 57.69
+}
