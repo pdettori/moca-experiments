@@ -1,7 +1,9 @@
 # E23: what a resume costs against idle age
 
-Version: 0.1, 2026-12-16 (draft). Not approved: no rig time until the experimenter approves this SPEC and `PLAN.md`,
-and no measured cell until `predictions.json` is sealed with the experimenter.
+Version: 0.2, 2026-12-16. **Approved** by the experimenter on 2026-12-16 (review of #59), with `PLAN.md`, the §2.3
+cells, the §4 criteria and the model change as proposed. No measured cell until `predictions.json` is sealed with the
+experimenter.
+Version: 0.1, 2026-12-16 (draft).
 
 ## 1. Question
 

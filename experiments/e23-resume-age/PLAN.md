@@ -1,7 +1,8 @@
 # E23 plan: what a resume costs against idle age
 
-Version: 0.1, 2026-12-16, for `SPEC.md` v0.1 (draft). Not approved. No rig time until the experimenter approves this
-PLAN and the SPEC, and no measured cell until `predictions.json` is sealed.
+Version: 0.2, 2026-12-16, for `SPEC.md` v0.2. **Approved** by the experimenter on 2026-12-16 (review of #59). No
+measured cell until `predictions.json` is sealed; the bring-up smoke runs before the seal and is not a sample.
+Version: 0.1, 2026-12-16 (draft).
 
 The pin, rig and leaves are E22's. E22's tooling is on rossoctl/moca-experiments#57.
 
@@ -14,7 +15,7 @@ The pin, rig and leaves are E22's. E22's tooling is on rossoctl/moca-experiments
    offset), and E22's preflight for zram.
 3. **Analysis.** `analysis/resume.py`: per cell, E19's `stage_a.py cycles` plus E22's lease check (F on the first VM);
    per class and age, the resume cost. Tests on synthetic cells.
-4. **Model.** `idle_policy.py` gains a resume cost that depends on the gap (`--resume-by-age FILE`), as SPEC §4
+4. **Model** (built at report time: it needs no rig, and its code is on #55's branch). `idle_policy.py` gains a resume cost that depends on the gap (`--resume-by-age FILE`), as SPEC §4
    defines it. Tests.
 
 ## Rig
