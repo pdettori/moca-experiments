@@ -122,3 +122,27 @@ def test_max_pause_drops_long_pause_policies(tmp_path, monkeypatch):
     monkeypatch.setattr(M.common, "OUT_TAB", str(tmp_path))
     M.main(["--max-pause-s", "240"])
     assert all(k - t <= 240 for kind, t, k in seen if kind == "pause") and any(kind == "pause" for kind, _, _ in seen)
+
+
+def test_interp_is_flat_outside_and_linear_between():
+    pts = [(60.0, 5.0), (120.0, 10.0), (277.0, 30.0)]
+    assert M.interp(pts, 40) == 5.0 and M.interp(pts, 90) == 7.5 and M.interp(pts, 1000) == 30.0
+
+
+def test_resume_by_age_prices_each_resumed_gap(monkeypatch):
+    monkeypatch.setattr(M, "PROFILES", {"x": {"resume": 1.0, "restart_post": 0.0, "restart_pre": 0.0}})
+    monkeypatch.setattr(M, "RESUME_BY_AGE", {"x": lambda g: g})  # cost = the gap's age
+    sg = [(10.0, [100.0, 200.0, 10.0])]  # four commands; gaps 100 and 200 are resumed under pause 35/300
+    r = M.evaluate(sg, "pause", 35, 300, "0")
+    assert r["resumes_per_1k"] == 500 and r["added_ms"]["x"] == (100 + 200) / 4
+
+
+def test_load_resume_by_age_scales_the_pycache_classes(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(M, "PROFILES", {"shell_read": {"resume": 9.0, "restart_post": 70, "restart_pre": 70},
+                                        "py_import": {"resume": 57.7, "restart_post": 127, "restart_pre": 205}})
+    p = tmp_path / "r.json"
+    p.write_text(json.dumps({"trace": {"60": 6, "277": 20}, "py_import_277": 157.7, "part3_py_import": 57.7}))
+    f = M.load_resume_by_age(str(p))
+    assert f["shell_read"](60) == 6 and f["shell_read"](277) == 20
+    assert f["py_import"](35) == 57.7 and abs(f["py_import"](277) - 157.7) < 1e-9 and abs(f["py_import"](156) - 107.7) < 1e-9

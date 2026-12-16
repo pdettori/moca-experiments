@@ -122,6 +122,7 @@ def evaluate(sg, kind, t_s, k_s, order, ratio=ZRAM_RATIO):
     paused = paused_mib(order, ratio)
     mem = span = 0.0
     n_cmd = resumes = restarts = pauses = 0
+    resumed = []
     for span_s, gaps in sg:
         span += span_s
         n_cmd += len(gaps) + 1
@@ -132,12 +133,18 @@ def evaluate(sg, kind, t_s, k_s, order, ratio=ZRAM_RATIO):
                 pauses += 1
             if ev == "resume":
                 resumes += 1
+                if RESUME_BY_AGE is not None:
+                    resumed.append(g)
             elif ev == "restart":
                 restarts += 1
         mem += price_trailing(kind, t_s, k_s, curve, paused)
         if kind == "pause" and k_s > t_s:
             pauses += 1
-    added = {p: (resumes * v["resume"] + restarts * v["restart_post"]) / n_cmd for p, v in PROFILES.items()}
+    if RESUME_BY_AGE is None:
+        added = {p: (resumes * v["resume"] + restarts * v["restart_post"]) / n_cmd for p, v in PROFILES.items()}
+    else:
+        added = {p: (sum(RESUME_BY_AGE[p](g) for g in resumed) + restarts * v["restart_post"]) / n_cmd
+                 for p, v in PROFILES.items()}
     return {"idle_mib": mem / span, "commands": n_cmd, "resumes_per_1k": 1000.0 * resumes / n_cmd,
             "restarts_per_1k": 1000.0 * restarts / n_cmd, "pauses_per_session_h": pauses / (span / 3600.0),
             "added_ms": added}
@@ -180,6 +187,37 @@ def load_inputs(path):
 
 
 PAUSED_OVERRIDE = {}
+# E23: a resume's cost by the gap's idle age, {profile: f(gap_s) -> ms}; None prices every resume at the profile's flat
+# "resume" figure (E22's part 3, after a 15 s pause).
+RESUME_BY_AGE = None
+
+
+def interp(points, x):
+    """Piecewise-linear through [(x, y)] sorted by x, flat outside."""
+    if x <= points[0][0]:
+        return points[0][1]
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return points[-1][1]
+
+
+def load_resume_by_age(path):
+    """E23 SPEC §4: {"trace": {age: ms}, "py_import_277": ms, "part3_py_import": ms}. Trace classes take shell_read's
+    cost by age; the pycache classes take their flat part 3 cost plus (E23 py_import at 277 s - part 3's), scaled
+    linearly from 35 s to 277 s."""
+    import json
+    d = json.load(open(path))
+    pts = sorted((float(k), float(v)) for k, v in d["trace"].items())
+    delta = float(d["py_import_277"]) - float(d["part3_py_import"])
+    fns = {}
+    for name, prof in PROFILES.items():
+        if name in TRACE_CLASSES:
+            fns[name] = lambda g, pts=pts: interp(pts, g)
+        else:
+            base = prof["resume"]
+            fns[name] = lambda g, base=base: base + delta * min(1.0, max(0.0, (g - 35.0) / (277.0 - 35.0)))
+    return fns
 
 
 def weighted_profile(sessions, min_gap_s=300):
@@ -265,6 +303,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--point", default="long", help="replay corpus point (long: gaps capped at 2 h)")
     ap.add_argument("--inputs", default=None, help="E22's measured inputs (JSON); writes idle_policy_e22* tables")
+    ap.add_argument("--resume-by-age", default=None, help="E23's resume cost by idle age (JSON); with --inputs")
     ap.add_argument("--max-pause-s", type=float, default=None,
                     help="drop pause policies that hold a VM paused longer than this (E22 SPEC §7, part 2's gate)")
     a = ap.parse_args(argv)
@@ -276,6 +315,15 @@ def main(argv=None):
         prof, weights = weighted_profile(sessions)
         PROFILES["trace-weighted"] = prof
         suffix = "_e22"
+        if a.resume_by_age:
+            global RESUME_BY_AGE
+            fns = load_resume_by_age(a.resume_by_age)
+            # the weighted profile's resume by age mixes its classes' by their weights (SPEC §7 of E22)
+            py = [p for p in PYCACHE_PROFILES if p in fns]
+            fns["trace-weighted"] = lambda g: (sum(weights[c] * fns[c](g) for c in TRACE_CLASSES if c in fns)
+                                               + weights["other"] * sum(fns[p](g) for p in py) / len(py))
+            RESUME_BY_AGE = fns
+            suffix = "_e23"
     os.makedirs(common.OUT_TAB, exist_ok=True)
 
     rows, n = gap_table(sg)
@@ -340,14 +388,14 @@ def main(argv=None):
                 if (order, "kill", None, k) not in results:
                     results[(order, "kill", None, k)] = evaluate(sg, "kill", None, k, order)
         dec = {o: {p: decision(results, o, p) for p in PROFILES} for o in ("4", "0")}
-        with open(os.path.join(common.OUT_TAB, "idle_policy_e22_decision.json"), "w") as f:
+        with open(os.path.join(common.OUT_TAB, "idle_policy" + suffix + "_decision.json"), "w") as f:
             json.dump({"weights": weights, "trace_weighted": PROFILES["trace-weighted"], "paused_mib": PAUSED_OVERRIDE,
                        "decision": dec}, f, indent=1)
         drows = [[o, p, None if d["latency_gain"] is None else round(100 * d["latency_gain"], 1), d["latency_policy"],
                   None if d["memory_gain"] is None else round(100 * d["memory_gain"], 1), d["memory_policy"], d["outcome"]]
                  for o, dd in dec.items() for p, d in dd.items()]
         _write(["order", "profile", "best latency gain %", "at", "best memory gain %", "at", "outcome"], drows,
-               "idle_policy_e22_decision")
+               "idle_policy" + suffix + "_decision")
     print(f"{len(sg)} sessions, {n} gaps, point {a.point}; tables in {common.OUT_TAB}")
     return 0
 
