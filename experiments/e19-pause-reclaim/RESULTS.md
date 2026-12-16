@@ -108,16 +108,17 @@ the zram lease must keep half the lease's lead. On `py_import` it keeps 37% of i
 ## Against the other strategies
 
 Host memory per idle VM and the first command after idle, `py_import`, 35 s idle (N = 1; E21's figures at N = 128
-include the shared rootfs cost, E19's are per VM). E19 measured only order-0 leases. rossoctl/moca#1322, open as
-this is written, makes the worker set the reporting order, with a default of 4 and order 0 as an opt-in. The E21
+include the shared rootfs cost, E19's are per VM). E19 measured only order-0 leases. rossoctl/moca#1322 (merged
+2026-12-14, after this report was first written; not yet in a release) makes the worker set the reporting order,
+with a default of 4 and order 0 as an opt-in. The E21
 confirmation run (rossoctl/moca-experiments#53) measured 346, 145 and 105 MiB at orders 9, 4 and 0, against
 E21's 343, 141 and 98.
 
 | strategy | idle memory per VM | first command | later commands |
 |---|---|---|---|
 | per-Exec | 0 (no VM between commands) | 746 ms | 740 ms |
-| lease, order 9, the kernel's default, shipped today (E21) | 343 MiB at N = 128 | – | – |
-| lease, order 4, the default rossoctl/moca#1322 proposes (E21) | 141 MiB at N = 128; 91 MiB own at N = 1 in E21's harness | not measured | – |
+| lease, order 9, the kernel's default, shipped up to v0.12.1 (E21) | 343 MiB at N = 128 | – | – |
+| lease, order 4, the default since rossoctl/moca#1322 (E21) | 141 MiB at N = 128; 91 MiB own at N = 1 in E21's harness | not measured | – |
 | lease, order 0, opt-in (`SH_LEASE_FPR_ORDER=0` under #1322) (E21) | 98 MiB at N = 128; 81 MiB own here | 662 ms | 457 ms |
 | lease, order 0, DAX | 87 MiB own | 527 ms | 465 ms |
 | lease, order 0, paused into zram | 37 MiB net | 715 ms | 458 ms |
@@ -135,7 +136,7 @@ E21's 343, 141 and 98.
   2, so this does not change a verdict; S is the fairer per-Exec figure for that class.
 - **One rig, one corpus** (E17's pycache, baked fixture), as in E20 and E21.
 - **Order 0 only.** Every lease arm ran at order 0, E21's best and the opt-in under rossoctl/moca#1322. None ran at
-  order 4, the default that change proposes (see Recommendation).
+  order 4, the default since that change (see Recommendation; E22 measured it).
 
 ## Recommendation
 
@@ -143,7 +144,7 @@ E21's 343, 141 and 98.
 on this verdict:
 
 - **What it buys.** Pausing an idle lease into zram after the drop saves about 35–45 MiB per idle VM on top of
-  order 0 (`SH_LEASE_FPR_ORDER=0`; the default rossoctl/moca#1322 proposes is 4), about half of what remains. That
+  order 0 (`SH_LEASE_FPR_ORDER=0`; the default since rossoctl/moca#1322 is 4), about half of what remains. That
   matters only where idle leases are what limits a host. It costs a pause, a 200–300 ms reclaim off the request
   path, and 7–57 ms on the next command.
 - **Never before the drop.** Before the 30 s drop it saves a fifth, costs 2 s of reclaim, and doubles some first
@@ -156,7 +157,9 @@ on this verdict:
 - **Per-Exec stays.** It holds no memory between commands and gives every command a clean VM. A lease wins on
   latency, most of all on the commands after the first (457 against 740 ms on `py_import`).
 
-**The baseline at the default is unmeasured.** At order 4 an idle lease also holds memory its guest has freed but
+**The baseline at the default was unmeasured here; E22 measured it.** E22's part 3
+(`experiments/e22-restart-cost/RESULTS.md`) paused order-4 leases into zram: net 42.6–54.0 MiB against 100.8–106.2 MiB
+of own memory, a ratio of 0.40–0.53. What follows is this report's text as first written. At order 4 an idle lease also holds memory its guest has freed but
 not reported, and zram would take that too. So the saving on top of order 4 may differ from the 40–45 MiB measured on
 top of order 0, in either direction. A revisit, or Stage B, should use order 4 as its baseline, since that is what
 ships, with order 0 as the comparison that shows what opting in buys.
