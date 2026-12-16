@@ -1,0 +1,361 @@
+{
+ "c1": {
+  "holds": false,
+  "classes": {
+   "py_import": {
+    "lease_own_mib": 80.83984375,
+    "zram_net_mib": 36.66483260362538,
+    "ratio": 0.4535490285831407,
+    "saving_mib": 44.17501114637462,
+    "holds": true
+   },
+   "py_grep": {
+    "lease_own_mib": 84.298828125,
+    "zram_net_mib": 42.27389482842956,
+    "ratio": 0.5014766606926608,
+    "saving_mib": 42.02493329657044,
+    "holds": false
+   }
+  }
+ },
+ "c2": {
+  "holds": false,
+  "checks": {
+   "py_short/t0": {
+    "zram_F_total_median": 17.279,
+    "zram_F_total_p95": 44.219,
+    "lease_F_median": 12.4345,
+    "sbx_F_median": 63.251000000000005,
+    "sbx_F_p95": 154.714,
+    "median_bar": 37.84275,
+    "p95_bar": 156.714,
+    "median_ok": true,
+    "p95_ok": true,
+    "holds": true
+   },
+   "py_short/t5": {
+    "zram_F_total_median": 18.063,
+    "zram_F_total_p95": 44.549,
+    "lease_F_median": 11.567,
+    "sbx_F_median": 63.251000000000005,
+    "sbx_F_p95": 154.714,
+    "median_bar": 37.409000000000006,
+    "p95_bar": 156.714,
+    "median_ok": true,
+    "p95_ok": true,
+    "holds": true
+   },
+   "py_short/t35": {
+    "zram_F_total_median": 21.228499999999997,
+    "zram_F_total_p95": 52.18,
+    "lease_F_median": 13.8115,
+    "sbx_F_median": 63.251000000000005,
+    "sbx_F_p95": 154.714,
+    "median_bar": 38.53125,
+    "p95_bar": 156.714,
+    "median_ok": true,
+    "p95_ok": true,
+    "holds": true
+   },
+   "py_import/t0": {
+    "zram_F_total_median": 664.47,
+    "zram_F_total_p95": 675.918,
+    "lease_F_median": 541.5545,
+    "sbx_F_median": 746.2925,
+    "sbx_F_p95": 766.528,
+    "median_bar": 643.9235,
+    "p95_bar": 768.528,
+    "median_ok": false,
+    "p95_ok": true,
+    "holds": false
+   },
+   "py_import/t5": {
+    "zram_F_total_median": 654.6745,
+    "zram_F_total_p95": 670.443,
+    "lease_F_median": 542.8245,
+    "sbx_F_median": 746.2925,
+    "sbx_F_p95": 766.528,
+    "median_bar": 644.5585,
+    "p95_bar": 768.528,
+    "median_ok": false,
+    "p95_ok": true,
+    "holds": false
+   },
+   "py_import/t35": {
+    "zram_F_total_median": 715.308,
+    "zram_F_total_p95": 730.952,
+    "lease_F_median": 661.7049999999999,
+    "sbx_F_median": 746.2925,
+    "sbx_F_p95": 766.528,
+    "median_bar": 703.99875,
+    "p95_bar": 768.528,
+    "median_ok": false,
+    "p95_ok": true,
+    "holds": false
+   }
+  }
+ },
+ "c3": {
+  "holds": true,
+  "cells": {}
+ },
+ "controls": {
+  "pause": {
+   "holds": true,
+   "classes": {
+    "py_short": {
+     "returned_mib": -1.560546875,
+     "holds": true
+    },
+    "py_import": {
+     "returned_mib": 0.53125,
+     "holds": true
+    },
+    "py_grep": {
+     "returned_mib": 3.001953125,
+     "holds": true
+    }
+   }
+  },
+  "noswap": {
+   "holds": true,
+   "classes": {
+    "py_short": {
+     "change": 0.04695983955388153,
+     "holds": true
+    },
+    "py_import": {
+     "change": -0.04445518241121044,
+     "holds": true
+    },
+    "py_grep": {
+     "change": 0.014550172609531753,
+     "holds": true
+    }
+   }
+  }
+ },
+ "reported": {
+  "dax": {
+   "py_short": {
+    "zram_dax_net_mib": 42.8000918222359,
+    "lease_dax_own_mib": 87.7421875,
+    "zram_net_mib": 45.56380530222842,
+    "ratio_vs_lease_dax": 0.48779376308843336,
+    "net_less_than_zram_mib": 2.763713479992518,
+    "zram_dax_F_total_median": 18.9085,
+    "zram_F_total_median": 21.228499999999997
+   },
+   "py_import": {
+    "zram_dax_net_mib": 38.35190222454706,
+    "lease_dax_own_mib": 86.63671875,
+    "zram_net_mib": 36.66483260362538,
+    "ratio_vs_lease_dax": 0.44267491633906164,
+    "net_less_than_zram_mib": -1.687069620921683,
+    "zram_dax_F_total_median": 584.0715,
+    "zram_F_total_median": 715.308
+   },
+   "py_grep": {
+    "zram_dax_net_mib": 45.51713753092382,
+    "lease_dax_own_mib": 91.044921875,
+    "zram_net_mib": 42.27389482842956,
+    "ratio_vs_lease_dax": 0.4999415298902284,
+    "net_less_than_zram_mib": -3.243242702494257,
+    "zram_dax_F_total_median": 153.666,
+    "zram_F_total_median": 360.272
+   }
+  },
+  "S_vs_lease": {
+   "py_short/t0": {
+    "zram_S_median": 9.5005,
+    "zram_S_p95": 36.797,
+    "lease_S_median": 9.2945,
+    "lease_S_p95": 26.872
+   },
+   "py_short/t5": {
+    "zram_S_median": 9.1765,
+    "zram_S_p95": 9.557,
+    "lease_S_median": 8.566500000000001,
+    "lease_S_p95": 9.439
+   },
+   "py_short/t35": {
+    "zram_S_median": 8.2285,
+    "zram_S_p95": 40.695,
+    "lease_S_median": 7.3545,
+    "lease_S_p95": 32.334
+   },
+   "py_import/t0": {
+    "zram_S_median": 457.596,
+    "zram_S_p95": 460.713,
+    "lease_S_median": 460.0505,
+    "lease_S_p95": 470.037
+   },
+   "py_import/t5": {
+    "zram_S_median": 455.6635,
+    "zram_S_p95": 462.583,
+    "lease_S_median": 458.2345,
+    "lease_S_p95": 465.738
+   },
+   "py_import/t35": {
+    "zram_S_median": 458.375,
+    "zram_S_p95": 466.832,
+    "lease_S_median": 457.2505,
+    "lease_S_p95": 522.006
+   },
+   "py_grep/t0": {
+    "zram_S_median": 116.608,
+    "zram_S_p95": 116.956,
+    "lease_S_median": 117.258,
+    "lease_S_p95": 117.956
+   },
+   "py_grep/t5": {
+    "zram_S_median": 116.6765,
+    "zram_S_p95": 117.144,
+    "lease_S_median": 117.739,
+    "lease_S_p95": 118.426
+   },
+   "py_grep/t35": {
+    "zram_S_median": 115.939,
+    "zram_S_p95": 117.025,
+    "lease_S_median": 115.8155,
+    "lease_S_p95": 116.964
+   }
+  },
+  "early_T_ratio": {
+   "py_short/t0": 0.835928102387898,
+   "py_short/t5": 0.7930790444741875,
+   "py_import/t0": 0.8124852378187,
+   "py_import/t5": 0.780272012055829,
+   "py_grep/t0": 0.7900765781786728,
+   "py_grep/t5": 0.7539783516620044
+  },
+  "full_reclaim": {
+   "py_short": {
+    "full_net_mib": 45.73377036174924,
+    "zram_net_mib": 45.56380530222842,
+    "full_F_total_median": 43.980000000000004,
+    "zram_F_total_median": 21.228499999999997
+   },
+   "py_import": {
+    "full_net_mib": 34.592861289149056,
+    "zram_net_mib": 36.66483260362538,
+    "full_F_total_median": 739.78,
+    "zram_F_total_median": 715.308
+   },
+   "py_grep": {
+    "full_net_mib": 40.31903381477507,
+    "zram_net_mib": 42.27389482842956,
+    "full_F_total_median": 388.825,
+    "zram_F_total_median": 360.272
+   }
+  }
+ },
+ "decision": "1 fails: stop; order 0 already took what reclaim would win",
+ "predictions": {
+  "P1": {
+   "holds": true,
+   "measured": {
+    "py_short": {
+     "returned_mib": -1.560546875,
+     "holds": true
+    },
+    "py_import": {
+     "returned_mib": 0.53125,
+     "holds": true
+    },
+    "py_grep": {
+     "returned_mib": 3.001953125,
+     "holds": true
+    }
+   }
+  },
+  "P2": {
+   "holds": true,
+   "measured": {
+    "py_short": {
+     "change": 0.04695983955388153,
+     "holds": true
+    },
+    "py_import": {
+     "change": -0.04445518241121044,
+     "holds": true
+    },
+    "py_grep": {
+     "change": 0.014550172609531753,
+     "holds": true
+    }
+   }
+  },
+  "P3": {
+   "holds": false,
+   "measured": {
+    "ratios": {
+     "py_import": 0.4535490285831407,
+     "py_grep": 0.5014766606926608
+    },
+    "py_import_saving_mib": 44.17501114637462
+   }
+  },
+  "P4": {
+   "holds": false,
+   "measured": {
+    "py_short/t0": 0.835928102387898,
+    "py_short/t5": 0.7930790444741875,
+    "py_import/t0": 0.8124852378187,
+    "py_import/t5": 0.780272012055829,
+    "py_grep/t0": 0.7900765781786728,
+    "py_grep/t5": 0.7539783516620044
+   }
+  },
+  "P5a": {
+   "holds": true,
+   "measured": {
+    "py_import_t35_F_total_median": 715.308
+   }
+  },
+  "P5b": {
+   "holds": false,
+   "measured": {
+    "py_import_miss_ms": {
+     "0": 20.546500000000037,
+     "5": 10.115999999999985
+    },
+    "c2_holds": false
+   }
+  },
+  "P5c": {
+   "holds": true,
+   "measured": {
+    "py_short_t35_F_total_median": 21.228499999999997
+   }
+  },
+  "P6": {
+   "holds": true,
+   "measured": {
+    "zram_dax_net_minus_zram_net_mib": {
+     "py_short": -2.763713479992518,
+     "py_import": 1.687069620921683,
+     "py_grep": 3.243242702494257
+    }
+   }
+  },
+  "P7": {
+   "holds": true,
+   "measured": {}
+  },
+  "P8": {
+   "holds": true,
+   "measured": {
+    "zram_dax": 584.0715,
+    "zram": 715.308
+   }
+  },
+  "P9": {
+   "holds": true,
+   "measured": {
+    "F_total_diff_ms": 24.47199999999998,
+    "net_diff_mib": -2.071971314476322
+   }
+  }
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "lease_own_mib": 78.8515625,
+ "zram_net_mib": 36.044731199011025,
+ "zram_F_total_ms": 734.854,
+ "sbx_F_ms": 749.2860000000001,
+ "saving_mib": 42.806831300988975,
+ "saving_share": 0.5428786690306736,
+ "memory": true,
+ "latency": true,
+ "passes": true
+}

@@ -1,0 +1,302 @@
+{
+ "arm": "lease-pause",
+ "t_s": 35,
+ "cycles": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_grep-1797222244-0-0",
+   "warmup": true,
+   "vm": "vm-2",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797222272.8194044,
+   "F_send": 1797222325.3081095,
+   "idle_s": 52.48870515823364,
+   "F_ms": 682.277,
+   "S_ms": 116.306,
+   "resume_ms": 1,
+   "F_total_ms": 683.277,
+   "before_F": {
+    "t": 1797222324.524,
+    "own": 86134784,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 86134784.0,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797222298.541,
+    "own": 544055296,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 544055296.0,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 13,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 16,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_grep-1797222244-0-1",
+   "warmup": false,
+   "vm": "vm-3",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797222342.7366095,
+   "F_send": 1797222396.5680406,
+   "idle_s": 53.8314311504364,
+   "F_ms": 319.866,
+   "S_ms": 115.514,
+   "resume_ms": 1,
+   "F_total_ms": 320.866,
+   "before_F": {
+    "t": 1797222395.544,
+    "own": 93503488,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 93503488.0,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797222368.562,
+    "own": 543965184,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 543965184.0,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 16,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 2,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_grep-1797222244-0-2",
+   "warmup": false,
+   "vm": "vm-4",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797222413.6243587,
+   "F_send": 1797222467.4465942,
+   "idle_s": 53.82223558425903,
+   "F_ms": 320.455,
+   "S_ms": 115.61,
+   "resume_ms": 1,
+   "F_total_ms": 321.455,
+   "before_F": {
+    "t": 1797222466.568,
+    "own": 81666048,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 81666048.0,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797222439.588,
+    "own": 545382400,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 545382400.0,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 10,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 6,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_grep-1797222244-0-3",
+   "warmup": false,
+   "vm": "vm-5",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797222484.5312722,
+   "F_send": 1797222538.314034,
+   "idle_s": 53.78276181221008,
+   "F_ms": 317.806,
+   "S_ms": 116.224,
+   "resume_ms": 1,
+   "F_total_ms": 318.806,
+   "before_F": {
+    "t": 1797222537.592,
+    "own": 87040000,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 87040000.0,
+    "swap_max": 0,
+    "cg": "pool-3",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797222509.607,
+    "own": 544169984,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 544169984.0,
+    "swap_max": 0,
+    "cg": "pool-3",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 2,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 13,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_grep-1797222244-0-4",
+   "warmup": false,
+   "vm": "vm-6",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797222555.3770232,
+   "F_send": 1797222609.184736,
+   "idle_s": 53.80771279335022,
+   "F_ms": 319.208,
+   "S_ms": 115.937,
+   "resume_ms": 1,
+   "F_total_ms": 320.208,
+   "before_F": {
+    "t": 1797222608.61,
+    "own": 83451904,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 83451904.0,
+    "swap_max": 0,
+    "cg": "pool-4",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797222580.63,
+    "own": 544595968,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 544595968.0,
+    "swap_max": 0,
+    "cg": "pool-4",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 10,
+    "pause_ms": 0,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 15,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  }
+ ],
+ "contamination": []
+}

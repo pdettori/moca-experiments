@@ -1,0 +1,302 @@
+{
+ "arm": "lease-pause",
+ "t_s": 35,
+ "cycles": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_import-1797213359-0-0",
+   "warmup": true,
+   "vm": "vm-2",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797213383.9945598,
+   "F_send": 1797213437.57512,
+   "idle_s": 53.58056020736694,
+   "F_ms": 789.253,
+   "S_ms": 462.272,
+   "resume_ms": 0,
+   "F_total_ms": 789.253,
+   "before_F": {
+    "t": 1797213436.511,
+    "own": 81367040,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 81367040.0,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797213409.536,
+    "own": 461725696,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 461725696.0,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 4,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 5,
+    "resume_ms": 0,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_import-1797213359-0-1",
+   "warmup": false,
+   "vm": "vm-3",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797213455.4909966,
+   "F_send": 1797213509.6624286,
+   "idle_s": 54.17143201828003,
+   "F_ms": 657.397,
+   "S_ms": 458.763,
+   "resume_ms": 0,
+   "F_total_ms": 657.397,
+   "before_F": {
+    "t": 1797213508.527,
+    "own": 78966784,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 78966784.0,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797213480.558,
+    "own": 462327808,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 462327808.0,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 11,
+    "pause_ms": 0,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 4,
+    "resume_ms": 0,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_import-1797213359-0-2",
+   "warmup": false,
+   "vm": "vm-4",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797213527.4634628,
+   "F_send": 1797213581.5800984,
+   "idle_s": 54.11663556098938,
+   "F_ms": 660.428,
+   "S_ms": 459.803,
+   "resume_ms": 1,
+   "F_total_ms": 661.428,
+   "before_F": {
+    "t": 1797213580.556,
+    "own": 90296320,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 90296320.0,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797213552.581,
+    "own": 462536704,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 462536704.0,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 16,
+    "pause_ms": 0,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 1,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_import-1797213359-0-3",
+   "warmup": false,
+   "vm": "vm-5",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797213599.549791,
+   "F_send": 1797213653.5094302,
+   "idle_s": 53.95963907241821,
+   "F_ms": 655.23,
+   "S_ms": 453.607,
+   "resume_ms": 1,
+   "F_total_ms": 656.23,
+   "before_F": {
+    "t": 1797213652.579,
+    "own": 87179264,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 87179264.0,
+    "swap_max": 0,
+    "cg": "pool-3",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797213624.602,
+    "own": 458383360,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 458383360.0,
+    "swap_max": 0,
+    "cg": "pool-3",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 6,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 4,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e19-stage-a-lease-pause-t35-py_import-1797213359-0-4",
+   "warmup": false,
+   "vm": "vm-6",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797213671.4880912,
+   "F_send": 1797213725.4292743,
+   "idle_s": 53.94118309020996,
+   "F_ms": 659.482,
+   "S_ms": 456.519,
+   "resume_ms": 1,
+   "F_total_ms": 660.482,
+   "before_F": {
+    "t": 1797213724.599,
+    "own": 81240064,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 81240064.0,
+    "swap_max": 0,
+    "cg": "pool-4",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797213696.628,
+    "own": 455254016,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 455254016.0,
+    "swap_max": 0,
+    "cg": "pool-4",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 0,
+    "pause_ms": 1,
+    "reclaim_ms": null,
+    "reclaim_stime_s": null,
+    "reclaim_result": null,
+    "before": null,
+    "after": null,
+    "swap_max_after": null,
+    "error": null
+   },
+   "resume": {
+    "late_ms": 18,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  }
+ ],
+ "contamination": []
+}

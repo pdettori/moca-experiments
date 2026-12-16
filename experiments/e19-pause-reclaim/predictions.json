@@ -1,0 +1,108 @@
+{
+ "status": "sealed",
+ "sealed": true,
+ "spec": "experiments/e19-pause-reclaim/SPEC.md",
+ "section": "\u00a77 criteria, \u00a79 predictions (revised on the gate), SPEC v0.3.3",
+ "recordedAt": "2026-12-13",
+ "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
+ "note": "Sealed. The gate (results/GATE.md) is the calibration; these predictions are for Stage A (N = 1, ten samples a cell). Net memory is own + memory.swap.current x (zram mem_used_total / orig_data_size), at the last sample before F.",
+ "calibration": {
+  "gate": "pass: py_import T = 35 s, lease own 78.9 MiB, lease-zram net 36.0 MiB (saving 42.8 MiB, 54.3%); lease-zram F_total median 734.9 ms against sbx 749.3 ms",
+  "gate_py_import_t35": {
+   "lease": {
+    "own_mib": 78.9,
+    "F_median_ms": 662.6,
+    "F_p95_ms": 675.1,
+    "S_median_ms": 455.6
+   },
+   "lease_zram": {
+    "net_mib": 36.0,
+    "own_mib": 6.0,
+    "F_total_median_ms": 734.9,
+    "F_total_p95_ms": 749.7,
+    "resume_ms": 23
+   },
+   "lease_zram_anon": {
+    "net_mib": 38.8,
+    "own_mib": 6.9,
+    "F_total_median_ms": 705.3,
+    "F_total_p95_ms": 725.2,
+    "resume_ms": 1
+   },
+   "sbx": {
+    "F_median_ms": 749.3,
+    "F_p95_ms": 756.9
+   },
+   "zram_ratio": 0.4
+  }
+ },
+ "criterion_thresholds": {
+  "1_memory": "T = 35 s: lease-zram net / lease own (medians) <= 0.50 for py_import and for py_grep; py_import saving >= 30 MiB (lease-zram: anonymous-only reclaim)",
+  "2_latency": "py_short and py_import, each T: lease-zram median F_total <= (lease median F + sbx median F) / 2; p95 F_total <= sbx p95 F + 2 ms",
+  "3_correctness": "no failed call, no contamination, instrument faults <= 10% of a cell's cycles",
+  "control_pause": "lease-pause own within 5 MiB of lease own, every class",
+  "control_noswap": "lease-reclaim-noswap own within 10% of lease own, every class"
+ },
+ "predictions": [
+  {
+   "id": "P1",
+   "claim": "lease-pause returns under 5 MiB in every class",
+   "basis": "pausing frees nothing"
+  },
+  {
+   "id": "P2",
+   "claim": "lease-reclaim-noswap changes own memory by under 10% in every class",
+   "basis": "without swap reclaim takes only the clean host cache, which own memory excludes"
+  },
+  {
+   "id": "P3",
+   "claim": "criterion 1 holds: at T = 35 s the net ratio is 0.40-0.55 for py_import and py_grep, and py_import saves 30-50 MiB",
+   "basis": "gate: 0.49 (anon) and 0.46 (full) on py_import, zram at 0.40; py_grep's residual is similar guest state at a smaller size"
+  },
+  {
+   "id": "P4",
+   "claim": "at T = 0 s and 5 s, before the drop, the net ratio is 0.30-0.50",
+   "basis": "the guest page cache (about 440 MiB at +25 s) is still there and goes to zram at about 0.40"
+  },
+  {
+   "id": "P5a",
+   "claim": "at T = 35 s, py_import's median lease-zram F_total is 690-730 ms (its criterion 2 median bar is about 706 ms, so that check is a coin toss)",
+   "basis": "gate: lease-zram-anon 705.3 ms, lease F 662.6 ms, sbx F 749.3 ms"
+  },
+  {
+   "id": "P5b",
+   "claim": "at T = 0 s and at T = 5 s, lease-zram's median F_total for py_import is more than 50 ms above criterion 2's median bar, so criterion 2 fails",
+   "basis": "before the drop the lease's F is warm (about 460 ms, bar about 605 ms), while the zram lease faults the guest's whole cache back"
+  },
+  {
+   "id": "P5c",
+   "claim": "py_short's median lease-zram F_total at T = 35 s is 20-80 ms",
+   "basis": "a small working set faults back from zram; per-Exec py_short is about 90 ms"
+  },
+  {
+   "id": "P6",
+   "claim": "at T = 35 s lease-zram-dax's median net memory is within 10 MiB of lease-zram's, in every class",
+   "basis": "at order 0 and after the drop neither guest holds rootfs cache; the rest of the guest is the same (E21: DAX is not a memory lever at order 0)"
+  },
+  {
+   "id": "P7",
+   "claim": "no correctness failure",
+   "basis": "smoke and gate: 0 failed calls in 46 cycles"
+  },
+  {
+   "id": "P8",
+   "claim": "lease-zram-dax's median F_total for py_import is below lease-zram's",
+   "basis": "F reads the venv from the pinned DAX file, with no guest cache to refill and nothing of it in zram"
+  },
+  {
+   "id": "P9",
+   "claim": "for py_import at T = 35 s, lease-zram-full's median F_total is 15-50 ms above lease-zram's, and its median net memory is within 5 MiB of lease-zram's",
+   "basis": "gate: full 734.9 against anonymous-only 705.3 ms, nets 36.0 and 38.8 MiB"
+  }
+ ],
+ "deviations": [],
+ "reclaim": "SPEC v0.3.3, the experimenter's decision after the gate: lease-zram and lease-zram-dax reclaim anonymous memory only (memory.stat anon bytes, swappiness=max); lease-zram-full reclaims the whole cgroup and is reported at T = 35 s. The gate's lease-zram-anon cell is v0.3.3's lease-zram.",
+ "decision_expected": "criterion 1 holds and criterion 2 fails at T = 0 or 5 s: 'Stage B, limited to long idle', or, if T = 35 s also fails, 'report the trade; Stage B only if the experimenter chooses it' (SPEC \u00a77)",
+ "sealedAt": "2026-12-13T23:00:13Z",
+ "sealNote": "Sealed by the experimenter (\"seal it and start stage A\") after the gate and SPEC v0.3.3, before any Stage A cell. Never edited after this point; deviations are recorded in RESULTS.md."
+}
