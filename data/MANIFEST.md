@@ -7,7 +7,7 @@ the sealed `predictions*.json`, and the analysis code. The raw traces are only n
 re-derive those summaries from scratch.
 
 They are published as release assets of this repository, one archive per experiment arm.
-E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`); E21's as `data-v10`; E19's as `data-v11`; E22's as `data-v12`. E17's derived results are in git under
+E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`); E21's as `data-v10`; E19's as `data-v11`; E22's as `data-v12`; E23's as `data-v13`. E17's derived results are in git under
 `experiments/e17-lease/results/`.
 The `data-v1` and `data-v2` archives were built before the 2026-11 experiments/ reorganization,
 so their members still use the old paths (`e15/results/...`, `e16/results/...`). The fetch
@@ -307,6 +307,37 @@ E20's `phase0_readings.py`):
 
 This was verified on 2026-12-16 with the analysis in #57, which holds the committed records.
 
+### E23 rung traces (`data-v13`)
+
+Every E23 run, pulled from the AWS metal rig on 2026-12-16 (moca `b17233c8`, `experiments/e23-resume-age`): its 8
+cells and 2 smoke cells. **Raw files only**, as `data-v9` to `data-v12`. Under
+`experiments/e23-resume-age/results/raw/`:
+
+- `runs/blk-o4/<point>/ship-300/N1-e23-*/`: every E23 rung directory, as `rung.sh` wrote it under the rig's
+  `runs-e20/`, at points `pycache-baked` and `default`. `worker.raw.log` is not included.
+- `cells/<arm>/<class>/a<age>/`, `smoke/`: the per-cell directories `e23.sh` wrote. Each has `vm_sampler.py`'s
+  `samples.jsonl`, the pauser's `pauser.jsonl`, the copied `calls.jsonl`, `params.json` and `worker.log`, the rung's
+  `rung.log` and the rootfs drop record. `cells/` also holds the seeded `order.json`.
+- `corpora/`: the cell corpora. `logs/run/`: the measured chain's script and log, and the smoke log.
+- `rig/`: the E23 rig change manifest (`e23-manifest.md`), with the rig's hostname replaced by `<RIG_HOST>`.
+
+The files are plain. Uncompressed, the members total 32.0 MB (31,974,349 bytes).
+
+| Archive                           | Files | Size   | Extracts under                                                          | sha256                                                             |
+| --------------------------------- | ----- | ------ | ----------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-e23-raw.tar.gz` | 216   | 1.1 MB | `experiments/e23-resume-age/results/raw/` (members carry full paths)    | `293a579f488311748f1aee3d3b09c0f1a43591a40818857e3521498d9355fb46` |
+
+The file list is `data/e23.files`. To rebuild the derived records, run from `results/raw/` with E23's analysis
+(`experiments/e23-resume-age/analysis/`; it imports E22's `restart.py` and E19's `stage_a.py`):
+
+1. **Cells.** In each `cells/<arm>/<class>/a<age>/`, run `resume.py cycles --dir . --arm <arm> > cycles.json`. The
+   results equal the committed cells.
+2. **Summary.** `resume.py summary cells` equals the committed `results/cells/summary.json`.
+3. **Model input.** With the summary written to `cells/summary.json`, `inputs.py .` equals
+   `results/resume-by-age.json`.
+
+This was verified on 2026-12-16 with E23's analysis, which the results PR holds.
+
 ### Analysis inputs (`data-v2`)
 
 The tracelab analysis (`analysis/tracelab/`) also needs the E15 AWS preliminary results and the
@@ -325,7 +356,7 @@ the analysis; `data/fetch-data.sh` covers the per-experiment archives only.
 
 ```bash
 data/fetch-data.sh            # all archives
-data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20, e21, e19, e22)
+data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20, e21, e19, e22, e23)
 ```
 
 The script downloads from the release, verifies the sha256 against this table, and extracts
@@ -341,7 +372,7 @@ at the repo root. It refuses to extract an archive whose checksum does not match
 | `driver-cpu.jsonl`                  | driver process CPU samples                                 |
 | `worker.log`, `worker.log.gz`       | worker log for the run                                     |
 
-Only `data-v7` to `data-v12` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
+Only `data-v7` to `data-v13` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
 
 Files with the same names under `experiments/e15-session-density/results/calibration/` and `experiments/e16-low-duty/results/calibration/`,
 `experiments/e16-low-duty/results/control/` are small and stay in git.
