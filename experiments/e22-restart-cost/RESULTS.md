@@ -14,7 +14,7 @@ cells' `cycles.json`, and `model-inputs.json`. The model re-run is on rossoctl/m
 | item | result |
 |---|---|
 | validity | holds: 24 cells, every counted cycle passed the lease check, no failed call, no contamination flag |
-| part 2 gate | **trips**: after a 1500 s pause the first command is 155 ms slower than E19's 15 s pause, against a 100 ms bar, so pause policies that hold a VM paused longer than 240 s are dropped |
+| part 2 gate | **trips**: after a 1500 s pause the first command is 155 ms slower than E19's 35 s figure of 715.3 ms (the sealed reference), against a 100 ms bar, so pause policies that hold a VM paused longer than 240 s are dropped |
 | decision | **step 3, by a hair**: on the trace-weighted profile at order 4, pausing saves 11.0% of idle memory at equal latency, against a 10% bar |
 | predictions | 4 of 6 hold |
 
@@ -136,9 +136,10 @@ a kill timeout with the same latency.
 
 ## Recommendation
 
-**Do not build step 3's trace replay yet.** As sealed the row says step 3, but it passes by one point on one
-criterion, the gain is about 7 MiB per active session, and part 2 points the other way. One cheap measurement
-decides it:
+**The sealed answer stands: step 3.** The protocol's decision rule returns step 3, and this report does not
+overturn it. But do not build step 3's trace replay on it yet: it passes by one point on one criterion, the gain is
+about 7 MiB per active session, and part 2 points the other way. E23 (rossoctl/moca-experiments#59) is the cheap
+measurement that decides whether to act on the sealed row:
 
 - **The resume cost against idle age, with controls.** At 60, 120 and 277 s of idle, a paused lease and a kept lease
   at the same age, on `shell_read` and `py_import`, one session at a time. That separates the long idle from the
