@@ -1,0 +1,25 @@
+gap before the command,commands,class,count,% of them
+≥ 30 s,78410,shell_read,29710,37.9
+≥ 30 s,78410,write,15224,19.4
+≥ 30 s,78410,interpreter,6835,8.7
+≥ 30 s,78410,read,6224,7.9
+≥ 30 s,78410,host_infra,5132,6.5
+≥ 30 s,78410,vcs,3519,4.5
+≥ 30 s,78410,process,3453,4.4
+≥ 30 s,78410,network,2373,3.0
+≥ 300 s,20490,shell_read,10468,51.1
+≥ 300 s,20490,read,2137,10.4
+≥ 300 s,20490,interpreter,1667,8.1
+≥ 300 s,20490,write,1631,8.0
+≥ 300 s,20490,process,1458,7.1
+≥ 300 s,20490,vcs,951,4.6
+≥ 300 s,20490,host_infra,945,4.6
+≥ 300 s,20490,other,307,1.5
+≥ 1800 s,5239,shell_read,2579,49.2
+≥ 1800 s,5239,process,571,10.9
+≥ 1800 s,5239,read,412,7.9
+≥ 1800 s,5239,interpreter,385,7.3
+≥ 1800 s,5239,host_infra,376,7.2
+≥ 1800 s,5239,write,356,6.8
+≥ 1800 s,5239,vcs,323,6.2
+≥ 1800 s,5239,other,80,1.5
