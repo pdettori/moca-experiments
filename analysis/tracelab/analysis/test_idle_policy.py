@@ -146,3 +146,10 @@ def test_load_resume_by_age_scales_the_pycache_classes(tmp_path, monkeypatch):
     f = M.load_resume_by_age(str(p))
     assert f["shell_read"](60) == 6 and f["shell_read"](277) == 20
     assert f["py_import"](35) == 57.7 and abs(f["py_import"](277) - 157.7) < 1e-9 and abs(f["py_import"](156) - 107.7) < 1e-9
+
+
+def test_resume_by_age_needs_inputs(tmp_path):
+    import pytest
+    with pytest.raises(SystemExit) as e:
+        M.main(["--resume-by-age", str(tmp_path / "r.json")])
+    assert e.value.code == 2

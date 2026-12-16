@@ -70,6 +70,9 @@ PROFILES = {
 KS = (30, 45, 60, 90, 120, 180, 300, 450, 600, 900, 1200, 1800, 3600, 7200)
 TS = (35, 60, 120, 300, 600)
 POLICIES = [("kill", None, k) for k in KS] + [("pause", t, k) for t in TS for k in KS if k > t]
+# Shown in the main table under a pause gate (--max-pause-s): the gate drops every SHOWN pause policy longer than
+# 240 s, so these, which hold a VM paused for at most 240 s, show what a run's resume pricing does.
+SHOWN_GATED = {("pause", 60, 120), ("pause", 60, 300), ("pause", 120, 300)}
 # The table shows these; the frontier uses the whole grid.
 SHOWN = {("kill", None, k) for k in (30, 60, 120, 300, 600, 1800, 7200)} | {
     ("pause", t, k) for t, k in ((35, 300), (35, 600), (35, 1800), (35, 7200), (120, 1800), (120, 7200),
@@ -307,6 +310,8 @@ def main(argv=None):
     ap.add_argument("--max-pause-s", type=float, default=None,
                     help="drop pause policies that hold a VM paused longer than this (E22 SPEC §7, part 2's gate)")
     a = ap.parse_args(argv)
+    if a.resume_by_age and not a.inputs:
+        ap.error("--resume-by-age needs --inputs: it changes the resume cost of E22's measured profiles")
     sessions = common.load_corpus(a.point)
     sg = sessions_gaps(sessions)
     suffix = ""
@@ -315,8 +320,11 @@ def main(argv=None):
         prof, weights = weighted_profile(sessions)
         PROFILES["trace-weighted"] = prof
         suffix = "_e22"
+        resume_by_age = None
         if a.resume_by_age:
             global RESUME_BY_AGE
+            import json as _json
+            resume_by_age = dict(_json.load(open(a.resume_by_age)), path=a.resume_by_age)
             fns = load_resume_by_age(a.resume_by_age)
             # the weighted profile's resume by age mixes its classes' by their weights (SPEC §7 of E22)
             py = [p for p in PYCACHE_PROFILES if p in fns]
@@ -337,7 +345,7 @@ def main(argv=None):
                 continue
             r = evaluate(sg, kind, t, k, order)
             results[(order, kind, t, k)] = r
-            if (kind, t, k) not in SHOWN:
+            if (kind, t, k) not in SHOWN and not (a.max_pause_s is not None and (kind, t, k) in SHOWN_GATED):
                 continue
             out.append([order, label(kind, t, k), round(r["idle_mib"], 1), round(r["resumes_per_1k"], 1),
                         round(r["restarts_per_1k"], 1), round(r["pauses_per_session_h"], 2)]
@@ -389,8 +397,9 @@ def main(argv=None):
                     results[(order, "kill", None, k)] = evaluate(sg, "kill", None, k, order)
         dec = {o: {p: decision(results, o, p) for p in PROFILES} for o in ("4", "0")}
         with open(os.path.join(common.OUT_TAB, "idle_policy" + suffix + "_decision.json"), "w") as f:
-            json.dump({"weights": weights, "trace_weighted": PROFILES["trace-weighted"], "paused_mib": PAUSED_OVERRIDE,
-                       "decision": dec}, f, indent=1)
+            json.dump({"inputs": a.inputs, "max_pause_s": a.max_pause_s, "weights": weights,
+                       "trace_weighted": PROFILES["trace-weighted"], "paused_mib": PAUSED_OVERRIDE,
+                       "resume_by_age": resume_by_age, "decision": dec}, f, indent=1)
         drows = [[o, p, None if d["latency_gain"] is None else round(100 * d["latency_gain"], 1), d["latency_policy"],
                   None if d["memory_gain"] is None else round(100 * d["memory_gain"], 1), d["memory_policy"], d["outcome"]]
                  for o, dd in dec.items() for p, d in dd.items()]
