@@ -1,6 +1,6 @@
 # Idle lease policy on the TraceLab sessions: keep, pause into zram, or kill
 
-A model, not a measurement: it prices the idle gaps of the traced sessions with costs E19, E20 and E21 measured.
+A model, not a measurement: it prices the idle gaps of the traced sessions with costs E19, E20, E21 and E22 measured.
 The script is `analysis/idle_policy.py`; its tables are `out/tables/idle_policy*.md`. Run it with the corpora from
 release `data-v2` in `data/corpora/` (see README).
 
@@ -8,7 +8,9 @@ release `data-v2` in `data/corpora/` (see README).
 when its idle timeout expires and start a new VM for the next command?
 
 **Answer, from the model.** On these traces pausing gains little. It helps only where a restart costs far more than
-a resume, and the restart cost is the input no experiment has measured.
+a resume. On proxy restart costs the wins are modest (below). E22 measured the restart cost: on measured inputs at
+order 4 the trace-weighted decision is step 3 by one point — 16.4% latency or 11.0% memory — and a resume that costs
+10 ms more turns it back to kill (see E22).
 
 - **Against today's timeout (kill at 300 s), at the same memory,** the best pause policy cuts the added latency
   by 14% for short commands and 39% for a command that would pay a cold 1.9 s restart. For `py_import`, and for
@@ -75,6 +77,34 @@ timeouts is `idle_policy_frontier.md`):
 Order 0 gives the same ranking at lower memory. So does the `default` corpus (gaps capped at 1800 s); its absolute
 memory per session is higher because the cap shortens the sessions.
 
+## E22: the model on measured inputs
+
+E22 (`experiments/e22-restart-cost`) measured the costs the tables above proxy, and the model re-runs on them:
+`python3 analysis/idle_policy.py --inputs <path>/model-inputs.json --max-pause-s 240` writes the
+`idle_policy_*_e22` tables.
+
+- **Inputs** (E22's `results/model-inputs.json`, on rossoctl/moca-experiments#57). Resume 9.0 / 57.7 / 60.3 ms and
+  restart 73.7 / 126.9 / 90.4 ms for `py_short` / `py_import` / `py_grep`; the trace classes take `py_short`'s
+  resume (no trace-class pause cell); the order-4 paused VM is 73.8 MiB. The weights after gaps of 300 s or more are
+  `shell_read` 51.1%, `read` 10.4%, `write` 8.0%, the other 30.5% at the pycache mean: a weighted resume of 19.2 ms
+  and restart of 80.3 ms.
+- **Part 2's gate.** A resume after a 1500 s pause was 155 ms slower than E19's 35 s figure, over the 100 ms bar, so
+  pause policies that hold a VM paused longer than 240 s are dropped from the comparison (`--max-pause-s 240`).
+- **Decision.** Order 4, trace-weighted: pausing at 120 s and killing at 300 s gains 16.4% latency at equal memory
+  and 11.0% memory at equal latency; 11.0% clears the 10% memory bar, so the rule returns step 3
+  (`out/tables/idle_policy_e22_decision.md`). At order 0 the trace-weighted row is 15.6% / 8.5%, kill.
+- **It is fragile.** Adding to every resume cost, order 4 trace-weighted:
+
+  | extra resume cost | latency gain | memory gain | outcome |
+  |---|---|---|---|
+  | 0 | 16.4% | 11.0% | step 3 |
+  | +10 ms | 9.5% | 7.9% | kill |
+  | +20 ms | 2.6% | 2.2% | kill |
+  | +30 ms | −2.5% | 0% | kill |
+
+  The absolute saving is about 7 MiB per active session, and the long-idle resume is measured on `py_import` in a
+  cell without a kept-lease control at the same age. E23 (rossoctl/moca-experiments#59) measures exactly that.
+
 ## Why
 
 A pause trades a restart for a resume on every gap between the pause and the kill, and holds a paused VM for that
@@ -84,13 +114,14 @@ the restart is about 50 times dearer than a resume, and a paused VM is worth hol
 
 ## Limits
 
-- **The restart cost is a proxy.** A new lease after a kill pays a restore, the lease start and the workspace
-  mount; E19's per-Exec cells skip the lease start. Whether the commands that follow long gaps, mostly
-  `shell_read`, pay a cold read on a fresh VM decides the answer, and it is not measured.
+- **The Results tables use proxy restart costs.** A new lease after a kill pays a restore, the lease start and the
+  workspace mount; E19's per-Exec cells skip the lease start. E22's part 1 measured the restart on a real lease
+  (68–127 ms, the trace classes included), and the E22 section re-prices on those inputs.
 - **Penalties are N = 1 medians on E17's pycache workload**, mapped onto three profiles. The traced commands are
   not those commands; the profiles bracket them.
-- **Long pauses are untested.** E19 paused VMs for about 15 s. A resume after minutes or hours, guest timers and
-  clock jumps, is not measured.
+- **Long pauses are barely tested.** E19 paused VMs for about 15 s; E22's part 2 resumed one cell after 1500 s,
+  without a kept-lease control at the same age, and it tripped the gate. A controlled resume after minutes or hours,
+  guest timers and clock jumps, is still unmeasured (E23).
 - **No load.** zram's CPU (a reclaim of 0.2–0.3 s per pause, 2–6 pauses per session-hour here), many paused VMs,
   and admission are not modelled.
 - **Means only.** The added latency is a mean per command. It falls on the commands after long gaps, the first a
