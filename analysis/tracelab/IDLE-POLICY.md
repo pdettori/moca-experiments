@@ -1,5 +1,11 @@
 # Idle lease policy on the TraceLab sessions: keep, pause into zram, or kill
 
+**Follow-up, 2026-12-16.** E22 (`experiments/e22-restart-cost`) measured the inputs this model guessed: a restart costs
+a roughly fixed 68–127 ms, with no cold restart, and order-4 zram nets 0.40–0.53. E23 (`experiments/e23-resume-age`)
+measured the resume cost against idle age: 6–8 ms for `shell_read` at every age. With those inputs the decision
+(`out/tables/idle_policy_e23_decision.md`) is pause at 120 s and kill at 300 s, saving 11.0% of idle memory at equal
+latency at order 4, one point above the 10% bar. The text below is this model's first, pre-measurement reading.
+
 A model, not a measurement: it prices the idle gaps of the traced sessions with costs E19, E20, E21 and E22 measured.
 The script is `analysis/idle_policy.py`; its tables are `out/tables/idle_policy*.md`. Run it with the corpora from
 release `data-v2` in `data/corpora/` (see README).
@@ -30,11 +36,11 @@ order 4 the trace-weighted decision is step 3 by one point — 16.4% latency or 
   | order | before the drop | after the drop | paused into zram |
   |---|---|---|---|
   | 9, the kernel's default | 440 MiB | 343 MiB | – |
-  | 4, the default rossoctl/moca#1322 proposes | 318 MiB | 141 MiB | 76 MiB |
+  | 4, the default since rossoctl/moca#1322 | 318 MiB | 141 MiB | 76 MiB |
   | 0, the opt-in | 290 MiB | 98 MiB | 55 MiB |
 
   A paused VM keeps the rootfs share (16 MiB) and nets 0.48 of the rest (E19's median ratio at 35 s). At order 4
-  that ratio is an assumption: no experiment paused an order-4 lease.
+  that ratio was an assumption here; E22's part 3 then measured it (0.40–0.53).
 - **Penalties on the next command,** against a lease kept running at the same idle age (E19 medians, order 0):
 
   | profile | resume after a pause | restart after a kill |
