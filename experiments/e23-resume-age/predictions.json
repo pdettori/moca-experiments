@@ -1,0 +1,45 @@
+{
+ "status": "draft",
+ "sealed": false,
+ "spec": "experiments/e23-resume-age/SPEC.md",
+ "section": "\u00a74 criteria, \u00a75 predictions (v0.2)",
+ "recordedAt": "2026-12-16",
+ "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
+ "note": "DRAFT for the experimenter. Not sealed. The predictions are SPEC \u00a75's as approved; the bring-up smoke (not samples) is recorded as calibration only.",
+ "calibration": {
+  "smoke_shell_read_a60": {
+   "kept_F_ms": 21.9,
+   "paused_F_total_ms": 27.9,
+   "resume_cost_ms": 6.0,
+   "idle_s": 60.0,
+   "cgroup_current_before_reclaim_mib": 26
+  }
+ },
+ "criterion_thresholds": {
+  "validity": "every counted cycle's F on the session's first VM (one lease start), the pauser's resume before F, no failed call, no contamination flag; a cell with more than one of its five samples excluded is reported and not used",
+  "decision": "E22's model and rule (5 s kill grid, pauses of at most 240 s) with the resume cost by gap: shell_read's measured cost at the ages, linear between and flat outside, for every trace class; the pycache classes at E22 part 3's cost plus the difference between E23's py_import cost at 277 s and part 3's, scaled linearly from 35 s to 277 s. Step 3 if the trace-weighted profile at order 4 still passes E22's rule; otherwise kill"
+ },
+ "predictions": [
+  {
+   "id": "P1",
+   "claim": "shell_read's resume cost at 60 s is under 20 ms"
+  },
+  {
+   "id": "P2",
+   "claim": "shell_read's resume cost at 277 s is under 30 ms"
+  },
+  {
+   "id": "P3",
+   "claim": "py_import's resume cost at 277 s, one session at a time, is under 100 ms"
+  },
+  {
+   "id": "P4",
+   "claim": "the kept lease's F at 277 s is within 10% of its F at 60 s, for shell_read"
+  },
+  {
+   "id": "P5",
+   "claim": "the decision is kill"
+  }
+ ],
+ "deviations": []
+}
