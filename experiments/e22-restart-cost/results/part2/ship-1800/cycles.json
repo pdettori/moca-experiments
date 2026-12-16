@@ -1,0 +1,202 @@
+{
+ "arm": "lease-zram",
+ "t_s": 35,
+ "cycles": [
+  {
+   "session": "e15-pycache-baked-ship-1800-n3-e22-2-lease-zram-ship-1800-t1519-py_import-1797366297-0-0",
+   "warmup": false,
+   "vm": "vm-3",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797366323.97226,
+   "F_send": 1797367861.4507933,
+   "idle_s": 1537.4785332679749,
+   "F_ms": 865.785,
+   "S_ms": 475.85,
+   "resume_ms": 1,
+   "F_total_ms": 866.785,
+   "before_F": {
+    "t": 1797367860.449,
+    "own": 7520256,
+    "swap": 109297664,
+    "zram_ratio": 0.48343041561712846,
+    "net": 60358071.13350126,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797366349.313,
+    "own": 513761280,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 513761280.0,
+    "swap_max": 0,
+    "cg": "pool-1",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 465,
+    "pause_ms": 1,
+    "reclaim_ms": 297,
+    "reclaim_stime_s": 0.288827,
+    "reclaim_result": "ok",
+    "before": {
+     "current": 432496640,
+     "swap": 0
+    },
+    "after": {
+     "current": 311447552,
+     "swap": 121049088
+    },
+    "swap_max_after": "0",
+    "error": null
+   },
+   "resume": {
+    "late_ms": 5,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-1800-n3-e22-2-lease-zram-ship-1800-t1519-py_import-1797366297-1-0",
+   "warmup": false,
+   "vm": "vm-4",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797366323.7616224,
+   "F_send": 1797367861.447667,
+   "idle_s": 1537.6860444545746,
+   "F_ms": 868.925,
+   "S_ms": 475.921,
+   "resume_ms": 1,
+   "F_total_ms": 869.925,
+   "before_F": {
+    "t": 1797367860.449,
+    "own": 6774784,
+    "swap": 103727104,
+    "zram_ratio": 0.48343041561712846,
+    "net": 56919620.99748111,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797366349.313,
+    "own": 507981824,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 507981824.0,
+    "swap_max": 0,
+    "cg": "pool-2",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 7,
+    "pause_ms": 1,
+    "reclaim_ms": 341,
+    "reclaim_stime_s": 0.271928,
+    "reclaim_result": "eagain",
+    "before": {
+     "current": 426684416,
+     "swap": 0
+    },
+    "after": {
+     "current": 313188352,
+     "swap": 113401856
+    },
+    "swap_max_after": "0",
+    "error": null
+   },
+   "resume": {
+    "late_ms": 6,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  },
+  {
+   "session": "e15-pycache-baked-ship-1800-n3-e22-2-lease-zram-ship-1800-t1519-py_import-1797366297-2-0",
+   "warmup": true,
+   "vm": "vm-2",
+   "ok": true,
+   "fault": null,
+   "statuses": [
+    "ok",
+    "ok",
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "call1_end": 1797366323.971784,
+   "F_send": 1797367861.4454262,
+   "idle_s": 1537.4736421108246,
+   "F_ms": 871.156,
+   "S_ms": 480.903,
+   "resume_ms": 1,
+   "F_total_ms": 872.156,
+   "before_F": {
+    "t": 1797367860.449,
+    "own": 7061504,
+    "swap": 106557440,
+    "zram_ratio": 0.48343041561712846,
+    "net": 58574611.50629723,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "plus25": {
+    "t": 1797366349.313,
+    "own": 514711552,
+    "swap": 0,
+    "zram_ratio": 5.0,
+    "net": 514711552.0,
+    "swap_max": 0,
+    "cg": "pool-0",
+    "pin": null
+   },
+   "act": {
+    "late_ms": 160,
+    "pause_ms": 1,
+    "reclaim_ms": 306,
+    "reclaim_stime_s": 0.296118,
+    "reclaim_result": "ok",
+    "before": {
+     "current": 461996032,
+     "swap": 0
+    },
+    "after": {
+     "current": 346853376,
+     "swap": 115400704
+    },
+    "swap_max_after": "0",
+    "error": null
+   },
+   "resume": {
+    "late_ms": 9,
+    "resume_ms": 1,
+    "state": "Running",
+    "error": null
+   },
+   "contamination": []
+  }
+ ],
+ "contamination": []
+}

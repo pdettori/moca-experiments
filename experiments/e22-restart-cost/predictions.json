@@ -1,0 +1,79 @@
+{
+ "status": "sealed",
+ "sealed": true,
+ "spec": "experiments/e22-restart-cost/SPEC.md",
+ "section": "\u00a77 criteria, \u00a78 predictions (v0.2.1)",
+ "recordedAt": "2026-12-15",
+ "codeCommit": "moca b17233c8c7f8e1968078a0a84329616f2b64b637",
+ "note": "Sealed. The predictions are SPEC \u00a78's as approved; the bring-up smoke (not samples) is recorded as calibration only.",
+ "calibration": {
+  "smoke_ship30": {
+   "py_import": {
+    "F_ms": [
+     778.8,
+     767.7
+    ],
+    "S_ms": [
+     453.5,
+     456.8
+    ]
+   },
+   "shell_read": {
+    "F_ms": [
+     94.0,
+     101.1
+    ],
+    "S_ms": [
+     11.8,
+     12.1
+    ]
+   },
+   "note": "every F ran on a new lease (worker log: lease end reason=idle at 31-33 s, then a second lease start)"
+  },
+  "smoke_zram_order4": {
+   "py_import": {
+    "net_before_F_mib": 45.9,
+    "own_mib": 5.8,
+    "F_total_ms": 717.9
+   }
+  },
+  "e19_order0_reference": {
+   "py_import_lease_F_ms_t35": 661.7,
+   "py_import_lease_zram_net_mib": 36.7
+  }
+ },
+ "criterion_thresholds": {
+  "validity": "every counted cycle meets SPEC \u00a74.2's lease check; no failed call; no contamination flag in parts 2 and 3; a cell with more than 10% of cycles excluded is reported and not used",
+  "decision": "model re-run (restart costs per trace class from part 1, order-4 paused figure from part 3, trace-mix weights after gaps of 300 s or more, lease timeout <= 1800 s): step 3 if a pause policy beats the best kill policy by >= 20% added latency at equal idle memory or >= 10% idle memory at equal latency; otherwise kill with a frontier timeout",
+  "part2_gate": "if a 1500 s pause fails, or its F is more than 100 ms slower than E19's 35 s figure, pause policies longer than 240 s are dropped from the model"
+ },
+ "predictions": [
+  {
+   "id": "P1",
+   "claim": "py_import's restart cost (median F ship-30 less median F ship-300) is 60-200 ms"
+  },
+  {
+   "id": "P2",
+   "claim": "shell_read's and read's restart costs are each 20-120 ms"
+  },
+  {
+   "id": "P3",
+   "claim": "py_grep's restart cost is at least 300 ms"
+  },
+  {
+   "id": "P4",
+   "claim": "a 1500 s pause resumes, and its F_total is within 30 ms of the 240 s pause's"
+  },
+  {
+   "id": "P5",
+   "claim": "at order 4, py_import's net ratio (lease-zram net / lease own, before F, T = 35 s) is 0.35-0.50"
+  },
+  {
+   "id": "P6",
+   "claim": "the decision is kill"
+  }
+ ],
+ "deviations": [],
+ "sealedAt": "2026-12-15T17:11:03Z",
+ "sealNote": "Sealed by the experimenter (\"seal\") after the bring-up smoke, before any measured cell. Never edited after this point; deviations are recorded in RESULTS.md."
+}

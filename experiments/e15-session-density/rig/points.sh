@@ -186,6 +186,10 @@ e15_point() {
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17C:-}" = 1 ]; then
     case "$1" in default | smoke | pycache | pycache-low | pycache-d64 | pycache-d768 | pycache-baked) E15_P_ARMS+=" ship-300-nd" ;; esac
   fi
+  # E22 (E22=1 on E20's profile, fresh-metal): ship-1800 runs E19's and E22's point (E22's long pauses).
+  if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E22:-}" = 1 ] && [ "${E20:-}" = 1 ]; then
+    case "$1" in pycache-baked) E15_P_ARMS+=" ship-1800" ;; esac
+  fi
   # E17d (E17D=1, fresh-metal): ship-300-l2 runs E17d's two points only (rung.sh refuses an arm its point does not list).
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17D:-}" = 1 ]; then
     case "$1" in pycache-l2 | squeeze-l2) E15_P_ARMS+=" ship-300-l2" ;; esac

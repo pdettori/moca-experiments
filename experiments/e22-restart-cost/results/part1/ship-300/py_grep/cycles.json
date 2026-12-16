@@ -1,0 +1,203 @@
+{
+ "arm": "ship-300",
+ "cycles": [
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-0",
+   "warmup": true,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-2"
+   ],
+   "exec_vms": [
+    "vm-2",
+    "vm-2",
+    "vm-2",
+    "vm-2"
+   ],
+   "F_ms": 645.117,
+   "S_ms": 115.885,
+   "idle_s": 49.88298845291138
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-1",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-3"
+   ],
+   "exec_vms": [
+    "vm-3",
+    "vm-3",
+    "vm-3",
+    "vm-3"
+   ],
+   "F_ms": 319.498,
+   "S_ms": 115.458,
+   "idle_s": 49.88679003715515
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-10",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-12"
+   ],
+   "exec_vms": [
+    "vm-12",
+    "vm-12",
+    "vm-12",
+    "vm-12"
+   ],
+   "F_ms": 313.713,
+   "S_ms": 114.911,
+   "idle_s": 49.886813163757324
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-2",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-4"
+   ],
+   "exec_vms": [
+    "vm-4",
+    "vm-4",
+    "vm-4",
+    "vm-4"
+   ],
+   "F_ms": 315.96,
+   "S_ms": 115.266,
+   "idle_s": 49.88645100593567
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-3",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-5"
+   ],
+   "exec_vms": [
+    "vm-5",
+    "vm-5",
+    "vm-5",
+    "vm-5"
+   ],
+   "F_ms": 315.112,
+   "S_ms": 114.757,
+   "idle_s": 49.88706040382385
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-4",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-6"
+   ],
+   "exec_vms": [
+    "vm-6",
+    "vm-6",
+    "vm-6",
+    "vm-6"
+   ],
+   "F_ms": 314.205,
+   "S_ms": 115.511,
+   "idle_s": 49.886451721191406
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-5",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-7"
+   ],
+   "exec_vms": [
+    "vm-7",
+    "vm-7",
+    "vm-7",
+    "vm-7"
+   ],
+   "F_ms": 317.212,
+   "S_ms": 114.959,
+   "idle_s": 49.88738441467285
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-6",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-8"
+   ],
+   "exec_vms": [
+    "vm-8",
+    "vm-8",
+    "vm-8",
+    "vm-8"
+   ],
+   "F_ms": 319.795,
+   "S_ms": 116.685,
+   "idle_s": 49.885539293289185
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-7",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-9"
+   ],
+   "exec_vms": [
+    "vm-9",
+    "vm-9",
+    "vm-9",
+    "vm-9"
+   ],
+   "F_ms": 317.942,
+   "S_ms": 115.095,
+   "idle_s": 49.88691544532776
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-8",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-10"
+   ],
+   "exec_vms": [
+    "vm-10",
+    "vm-10",
+    "vm-10",
+    "vm-10"
+   ],
+   "F_ms": 311.574,
+   "S_ms": 115.332,
+   "idle_s": 49.886422872543335
+  },
+  {
+   "session": "e15-pycache-baked-ship-300-n1-e22-1-ship-300-py_grep-1797356909-0-9",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-11"
+   ],
+   "exec_vms": [
+    "vm-11",
+    "vm-11",
+    "vm-11",
+    "vm-11"
+   ],
+   "F_ms": 297.951,
+   "S_ms": 116.252,
+   "idle_s": 49.88612389564514
+  }
+ ]
+}

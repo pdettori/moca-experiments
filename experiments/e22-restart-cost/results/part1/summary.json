@@ -1,0 +1,348 @@
+{
+ "cells": {
+  "ship-30/py_grep": {
+   "arm": "ship-30",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 405.9575,
+    "p95": 410.907,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 114.021,
+    "p95": 114.621,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 49.88668656349182,
+    "p95": 49.88782501220703,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-30/py_import": {
+   "arm": "ship-30",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 782.6705,
+    "p95": 797.881,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 459.6935,
+    "p95": 463.451,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 49.54290592670441,
+    "p95": 49.54865789413452,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-30/py_short": {
+   "arm": "ship-30",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 88.5015,
+    "p95": 115.743,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 7.1515,
+    "p95": 8.519,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 46.99210464954376,
+    "p95": 46.99456477165222,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-30/read": {
+   "arm": "ship-30",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 93.945,
+    "p95": 98.32,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 9.4445,
+    "p95": 10.103,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 46.99162566661835,
+    "p95": 46.99228048324585,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-30/shell_read": {
+   "arm": "ship-30",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 94.439,
+    "p95": 99.889,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 11.523,
+    "p95": 13.148,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 46.98930263519287,
+    "p95": 46.98972511291504,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-30/write": {
+   "arm": "ship-30",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 138.27550000000002,
+    "p95": 142.979,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 36.807500000000005,
+    "p95": 38.273,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 46.96437966823578,
+    "p95": 46.96538257598877,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-300/py_grep": {
+   "arm": "ship-300",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 315.536,
+    "p95": 319.795,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 115.299,
+    "p95": 116.685,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 49.88662087917328,
+    "p95": 49.88738441467285,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-300/py_import": {
+   "arm": "ship-300",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 655.7955,
+    "p95": 661.656,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 455.827,
+    "p95": 461.539,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 49.54318416118622,
+    "p95": 49.546029567718506,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-300/py_short": {
+   "arm": "ship-300",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 14.839500000000001,
+    "p95": 49.751,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 7.92,
+    "p95": 21.576,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 46.992212772369385,
+    "p95": 46.994709491729736,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-300/read": {
+   "arm": "ship-300",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 26.164,
+    "p95": 26.952,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 10.229,
+    "p95": 10.919,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 46.99151968955994,
+    "p95": 46.99210214614868,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-300/shell_read": {
+   "arm": "ship-300",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 21.950499999999998,
+    "p95": 23.433,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 12.1675,
+    "p95": 12.987,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 46.98926544189453,
+    "p95": 46.98990225791931,
+    "n": 10
+   },
+   "usable": true
+  },
+  "ship-300/write": {
+   "arm": "ship-300",
+   "cycles": 10,
+   "good": 10,
+   "failed": 0,
+   "faults": [],
+   "excluded_share": 0.0,
+   "F_ms": {
+    "median": 56.0325,
+    "p95": 58.896,
+    "n": 10
+   },
+   "S_ms": {
+    "median": 36.595,
+    "p95": 37.902,
+    "n": 10
+   },
+   "idle_s": {
+    "median": 46.96433389186859,
+    "p95": 46.965144872665405,
+    "n": 10
+   },
+   "usable": true
+  }
+ },
+ "restart": {
+  "py_grep": {
+   "restart_ms": 90.42149999999998,
+   "F_ship30_median": 405.9575,
+   "F_ship300_median": 315.536,
+   "F_ship30_p95": 410.907,
+   "F_ship300_p95": 319.795,
+   "S_diff_ms": -1.2780000000000058,
+   "usable": true
+  },
+  "py_import": {
+   "restart_ms": 126.875,
+   "F_ship30_median": 782.6705,
+   "F_ship300_median": 655.7955,
+   "F_ship30_p95": 797.881,
+   "F_ship300_p95": 661.656,
+   "S_diff_ms": 3.8664999999999736,
+   "usable": true
+  },
+  "py_short": {
+   "restart_ms": 73.66199999999999,
+   "F_ship30_median": 88.5015,
+   "F_ship300_median": 14.839500000000001,
+   "F_ship30_p95": 115.743,
+   "F_ship300_p95": 49.751,
+   "S_diff_ms": -0.7684999999999995,
+   "usable": true
+  },
+  "read": {
+   "restart_ms": 67.78099999999999,
+   "F_ship30_median": 93.945,
+   "F_ship300_median": 26.164,
+   "F_ship30_p95": 98.32,
+   "F_ship300_p95": 26.952,
+   "S_diff_ms": -0.7844999999999995,
+   "usable": true
+  },
+  "shell_read": {
+   "restart_ms": 72.48849999999999,
+   "F_ship30_median": 94.439,
+   "F_ship300_median": 21.950499999999998,
+   "F_ship30_p95": 99.889,
+   "F_ship300_p95": 23.433,
+   "S_diff_ms": -0.6445000000000007,
+   "usable": true
+  },
+  "write": {
+   "restart_ms": 82.24300000000002,
+   "F_ship30_median": 138.27550000000002,
+   "F_ship300_median": 56.0325,
+   "F_ship30_p95": 142.979,
+   "F_ship300_p95": 58.896,
+   "S_diff_ms": 0.21250000000000568,
+   "usable": true
+  }
+ }
+}

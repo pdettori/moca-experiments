@@ -1,0 +1,203 @@
+{
+ "arm": "ship-300",
+ "cycles": [
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-0",
+   "warmup": true,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-2"
+   ],
+   "exec_vms": [
+    "vm-2",
+    "vm-2",
+    "vm-2",
+    "vm-2"
+   ],
+   "F_ms": 82.217,
+   "S_ms": 12.182,
+   "idle_s": 46.98895311355591
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-1",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-3"
+   ],
+   "exec_vms": [
+    "vm-3",
+    "vm-3",
+    "vm-3",
+    "vm-3"
+   ],
+   "F_ms": 21.718,
+   "S_ms": 11.698,
+   "idle_s": 46.988943099975586
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-10",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-12"
+   ],
+   "exec_vms": [
+    "vm-12",
+    "vm-12",
+    "vm-12",
+    "vm-12"
+   ],
+   "F_ms": 22.978,
+   "S_ms": 12.103,
+   "idle_s": 46.98847723007202
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-2",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-4"
+   ],
+   "exec_vms": [
+    "vm-4",
+    "vm-4",
+    "vm-4",
+    "vm-4"
+   ],
+   "F_ms": 23.433,
+   "S_ms": 12.987,
+   "idle_s": 46.98990225791931
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-3",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-5"
+   ],
+   "exec_vms": [
+    "vm-5",
+    "vm-5",
+    "vm-5",
+    "vm-5"
+   ],
+   "F_ms": 22.752,
+   "S_ms": 12.576,
+   "idle_s": 46.989097356796265
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-4",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-6"
+   ],
+   "exec_vms": [
+    "vm-6",
+    "vm-6",
+    "vm-6",
+    "vm-6"
+   ],
+   "F_ms": 22.115,
+   "S_ms": 12.408,
+   "idle_s": 46.98938965797424
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-5",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-7"
+   ],
+   "exec_vms": [
+    "vm-7",
+    "vm-7",
+    "vm-7",
+    "vm-7"
+   ],
+   "F_ms": 22.552,
+   "S_ms": 12.232,
+   "idle_s": 46.988929748535156
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-6",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-8"
+   ],
+   "exec_vms": [
+    "vm-8",
+    "vm-8",
+    "vm-8",
+    "vm-8"
+   ],
+   "F_ms": 20.743,
+   "S_ms": 12.452,
+   "idle_s": 46.98958945274353
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-7",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-9"
+   ],
+   "exec_vms": [
+    "vm-9",
+    "vm-9",
+    "vm-9",
+    "vm-9"
+   ],
+   "F_ms": 20.561,
+   "S_ms": 11.004,
+   "idle_s": 46.9892520904541
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-8",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-10"
+   ],
+   "exec_vms": [
+    "vm-10",
+    "vm-10",
+    "vm-10",
+    "vm-10"
+   ],
+   "F_ms": 20.805,
+   "S_ms": 12.023,
+   "idle_s": 46.98962354660034
+  },
+  {
+   "session": "e15-default-ship-300-n1-e22-1-ship-300-shell_read-1797358053-0-9",
+   "warmup": false,
+   "ok": true,
+   "fault": null,
+   "leases": [
+    "vm-11"
+   ],
+   "exec_vms": [
+    "vm-11",
+    "vm-11",
+    "vm-11",
+    "vm-11"
+   ],
+   "F_ms": 21.786,
+   "S_ms": 11.726,
+   "idle_s": 46.98927879333496
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 #   ARM    sbx | resident-inf | resident-300 | control | lease-30 | lease-120   (lease-*: E17, fresh-metal)
 #          | ship-30 | ship-120 | ship-300   (E17b: E17B=1, fresh-metal; the shipped lease at that idle timeout)
 #          | ship-300-nd   (E17c: E17C=1, fresh-metal; ship-300 with the idle page-cache drop off)
+#          | ship-1800     (E22: E22=1 on E20's profile, fresh-metal; the shipped lease at the 1800 s idle ceiling)
 #          | ship-300-l2   (E17d: E17D=1, fresh-metal; ship-300 at lease+processes, the level-2 restart rule, library-l2.json)
 #          (E20: E20=1, fresh-metal; E17c's arms on the E20_ROOTFS arm's leaf -- blk, pmem-nodax, pmem-dax, pmem-dax-pin)
 #   N      session population (>= 1)
@@ -656,6 +657,8 @@ commit_file=$E15_ROOT/src/COMMIT
 # never calls worker_bin for an arm it does not have (no stderr lines; its params.json is unchanged).
 ship_wbin=""
 [ "${E17B:-}" != 1 ] || ship_wbin="\"ship-30\": \"$(worker_bin ship-30)\", \"ship-120\": \"$(worker_bin ship-120)\", \"ship-300\": \"$(worker_bin ship-300)\","
+# E22: ship-1800's entry, resolved only under E22=1.
+[ "${E22:-}" != 1 ] || ship_wbin+=" \"ship-1800\": \"$(worker_bin ship-1800)\","
 # E17c: ship-300-nd's entry, resolved only under E17C=1 (an E17b rung's params.json is unchanged).
 [ "${E17C:-}" != 1 ] || ship_wbin+=" \"ship-300-nd\": \"$(worker_bin ship-300-nd)\","
 # E17d: ship-300-l2's entry, resolved only under E17D=1.
