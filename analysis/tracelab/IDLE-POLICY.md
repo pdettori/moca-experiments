@@ -16,7 +16,8 @@ when its idle timeout expires and start a new VM for the next command?
 **Answer, from the model.** On these traces pausing gains little. It helps only where a restart costs far more than
 a resume. On proxy restart costs the wins are modest (below). E22 measured the restart cost: on measured inputs at
 order 4 the trace-weighted decision is step 3 by one point — 16.4% latency or 11.0% memory — and a resume that costs
-10 ms more turns it back to kill (see E22).
+10 ms more turns it back to kill (see E22). E23 then measured the resume cost against idle age: with it the decision
+is still step 3 by one point, 14.4% latency or 11.0% memory (see E23).
 
 - **Against today's timeout (kill at 300 s), at the same memory,** the best pause policy cuts the added latency
   by 14% for short commands and 39% for a command that would pay a cold 1.9 s restart. For `py_import`, and for
@@ -108,8 +109,33 @@ E22 (`experiments/e22-restart-cost`) measured the costs the tables above proxy, 
   | +20 ms | 2.6% | 2.2% | kill |
   | +30 ms | −2.5% | 0% | kill |
 
-  The absolute saving is about 7 MiB per active session, and the long-idle resume is measured on `py_import` in a
-  cell without a kept-lease control at the same age. E23 (rossoctl/moca-experiments#59) measures exactly that.
+  The absolute saving is about 7 MiB per active session, and the long-idle resume was measured on `py_import` in a
+  cell without a kept-lease control at the same age. E23 measured it with that control (next section).
+
+## E23: the resume cost against idle age
+
+E23 (`experiments/e23-resume-age`, rossoctl/moca-experiments#59 and #61) measured the resume cost at the idle ages the
+winning policy pauses for, against a kept lease at the same age, one session at a time:
+
+| class | idle age | resume cost |
+|---|---|---|
+| `shell_read` | 60 s | 6.9 ms |
+| `shell_read` | 120 s | 7.6 ms |
+| `shell_read` | 277 s | 6.4 ms |
+| `py_import` | 277 s | 77.4 ms (19.7 ms above E22 part 3's 57.7 ms after a 15 s pause) |
+
+`python3 analysis/idle_policy.py --inputs <E22>/model-inputs.json --resume-by-age <E23>/resume-by-age.json
+--max-pause-s 240` prices each resumed gap at its age: the trace classes at `shell_read`'s cost, linear between ages
+and flat outside; the pycache classes at E22 part 3's cost plus the 19.7 ms, scaled linearly from 35 s to 277 s. It
+writes the `idle_policy_*_e23` tables; `idle_policy_e23_decision.json` records both inputs and the curve.
+
+- **Decision.** Order 4, trace-weighted: pause at 120 s and kill at 300 s gains 14.4% latency at equal memory and
+  11.0% memory at equal latency: step 3, by one point, as with E22's inputs. At order 0: 13.5% / 8.5%, kill.
+- **Why it did not move.** The trace classes resume for less than E22 assumed (6–8 against 9 ms) and the pycache
+  classes for more after a long idle; the two cancel on the memory criterion.
+- **What E22's part 2 saw** (about 160 ms more after minutes of idle) was mostly its three concurrent sessions: one
+  session at a time, the 277 s `py_import` resume costs 20 ms more than after 15 s, not 160.
+- **E23's prediction P5, "kill", failed;** 4 of its 5 predictions hold (`experiments/e23-resume-age/RESULTS.md`).
 
 ## Why
 
@@ -125,9 +151,9 @@ the restart is about 50 times dearer than a resume, and a paused VM is worth hol
   (68–127 ms, the trace classes included), and the E22 section re-prices on those inputs.
 - **Penalties are N = 1 medians on E17's pycache workload**, mapped onto three profiles. The traced commands are
   not those commands; the profiles bracket them.
-- **Long pauses are barely tested.** E19 paused VMs for about 15 s; E22's part 2 resumed one cell after 1500 s,
-  without a kept-lease control at the same age, and it tripped the gate. A controlled resume after minutes or hours,
-  guest timers and clock jumps, is still unmeasured (E23).
+- **Long pauses are tested up to minutes.** E22's part 2 resumed cells after 240 and 1500 s, and E23 measured the
+  resume against a kept lease up to 277 s of idle, one session at a time. Not measured: pauses of hours, the guest's
+  timers and clock jumps beyond the 1500 s cell, and resumes of the trace classes other than `shell_read`.
 - **No load.** zram's CPU (a reclaim of 0.2–0.3 s per pause, 2–6 pauses per session-hour here), many paused VMs,
   and admission are not modelled.
 - **Means only.** The added latency is a mean per command. It falls on the commands after long gaps, the first a

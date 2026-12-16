@@ -1,4 +1,6 @@
 {
+ "inputs": "experiments/e22-restart-cost/results/model-inputs.json",
+ "max_pause_s": 240.0,
  "weights": {
   "shell_read": 0.5108833577354808,
   "read": 0.10429477794045876,
@@ -12,6 +14,17 @@
  },
  "paused_mib": {
   "4": 73.84
+ },
+ "resume_by_age": {
+  "source": "E23 results/cells/summary.json (SPEC \u00a74)",
+  "trace": {
+   "120": 7.559,
+   "277": 6.405,
+   "60": 6.915
+  },
+  "py_import_277": 77.357,
+  "part3_py_import": 57.69,
+  "path": "experiments/e23-resume-age/results/resume-by-age.json"
  },
  "decision": {
   "4": {
