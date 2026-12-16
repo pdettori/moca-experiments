@@ -3,7 +3,6 @@
 Version: 0.3.3, 2026-12-13, for `SPEC.md` v0.3.3. **Approved** by the experimenter on 2026-12-13 (review of #50).
 No measured cycle until `predictions.json` is sealed. The gate cells (SPEC §8) run before the seal, as Phase 0
 did in E20 and E21, and are not samples for the criteria.
-Version: 0.3, 2026-12-13 (draft).
 
 The pin is E20's `b17233c8`, so E19's lease and per-`Exec` numbers line up with E20's and E21's. The rig is the AWS
 metal rig, which still holds E20's checkout, baked tree, leaves, pin helper and E21's `-o0` leaf.

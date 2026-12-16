@@ -14,12 +14,12 @@
 #   status  print the state the run depends on
 # The prior values are kept in $E15_ROOT/e19/host-state.env, written by up and read by down.
 set -euo pipefail
-E15_PROG=e19-host-setup.sh
+E15_PROG=e19-host-setup.sh  # shellcheck disable=SC2034  # read by lib.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 for _lib in "$HERE/../../e15-session-density/rig/lib.sh" "$HERE/../../e15/rig/lib.sh"; do [ -f "$_lib" ] && break; done
 # shellcheck disable=SC1090
 . "$_lib"
-E15_MANIFEST=${E19_MANIFEST:-$HOME/e19-manifest.md}
+E15_MANIFEST=${E19_MANIFEST:-$HOME/e19-manifest.md}  # shellcheck disable=SC2034  # read by lib.sh
 STATE=$E15_ROOT/e19/host-state.env
 CG=/sys/fs/cgroup
 GUARD_OUT=$E15_ROOT/e19/swapguard.jsonl

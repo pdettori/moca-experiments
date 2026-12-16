@@ -142,9 +142,10 @@ E21's 343, 141 and 98.
 **As sealed, E19 stops: no worker patch for pause and reclaim now.** The case for revisiting it rests on density, not
 on this verdict:
 
-- **What it buys.** Pausing an idle lease into zram after the drop saves about 40–45 MiB per idle VM on top of
-  order 0 (`SH_LEASE_FPR_ORDER=0`; the default rossoctl/moca#1322 proposes is 4), about half of what remains. That matters only where idle leases are what limits a host. It costs a
-  pause, a 200–300 ms reclaim off the request path, and 7–57 ms on the next command.
+- **What it buys.** Pausing an idle lease into zram after the drop saves about 35–45 MiB per idle VM on top of
+  order 0 (`SH_LEASE_FPR_ORDER=0`; the default rossoctl/moca#1322 proposes is 4), about half of what remains. That
+  matters only where idle leases are what limits a host. It costs a pause, a 200–300 ms reclaim off the request
+  path, and 7–57 ms on the next command.
 - **Never before the drop.** Before the 30 s drop it saves a fifth, costs 2 s of reclaim, and doubles some first
   commands. Order 0 plus the drop already does that job better, for an operator who opts in to order 0.
 - **Reclaim anonymous memory only.** If pause and reclaim are ever built, they should leave the shared rootfs cache
