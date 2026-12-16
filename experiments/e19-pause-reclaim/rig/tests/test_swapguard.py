@@ -68,6 +68,25 @@ def test_a_recreated_cgroup_is_written_again(tmp_path):
     assert keep
 
 
+def test_a_failed_write_is_retried_on_the_next_scan(tmp_path):
+    if os.geteuid() == 0:
+        import pytest
+
+        pytest.skip("root may write through the mode bits")
+    root = tree(tmp_path)
+    swap = os.path.join(root, "e15-vms.slice/cg-1", "memory.swap.max")
+    os.chmod(swap, 0o444)
+    out = io.StringIO()
+    g = G.Guard(root, ["e15-vms.slice"], out)
+    g.scan()
+    rows = [json.loads(l) for l in out.getvalue().splitlines()]
+    assert [r["cg"] for r in rows if "error" in r] == ["e15-vms.slice/cg-1"]
+    assert val(root, "e15-vms.slice/cg-1") == "max"
+    os.chmod(swap, 0o644)
+    assert g.scan() == 1
+    assert val(root, "e15-vms.slice/cg-1") == "0"
+
+
 def test_new_cgroups_between_scans(tmp_path):
     root = tree(tmp_path)
     g = G.Guard(root, ["e15-vms.slice"], io.StringIO())

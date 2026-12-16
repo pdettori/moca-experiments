@@ -8,8 +8,9 @@ E19 raises e15.slice and e15-vms.slice to MemorySwapMax=infinity so a probe VM's
 write (the pauser raises that cgroup's own limit for the write alone). Everything else under ROOT -- every VM cgroup,
 the worker's and the relay's units -- must not swap. The guard polls ROOT and writes 0 to memory.swap.max ONCE per
 cgroup, keyed by (path, inode): a pooled VM cgroup the worker removes and creates again is new and is written again,
-but a cgroup the guard has written is never rewritten, so the pauser's raise is never undone mid-write. ROOT itself
-and each --open slice (relative to ROOT) are left as they are. One JSON row per write goes to --out.
+but a cgroup the guard has written is never rewritten, so the pauser's raise is never undone mid-write. A write that
+fails is retried on the next scan. ROOT itself and each --open slice (relative to ROOT) are left as they are. One
+JSON row per attempted write goes to --out.
 """
 import argparse
 import json
@@ -42,7 +43,6 @@ class Guard:
                 continue  # removed between the walk and the stat
             if key in self.seen:
                 continue
-            self.seen.add(key)
             row = {"t": round(self.clock(), 3), "cg": os.path.relpath(cg, self.root), "ino": key[1]}
             try:
                 with open(os.path.join(cg, "memory.swap.max")) as f:
@@ -50,6 +50,7 @@ class Guard:
                 with open(os.path.join(cg, "memory.swap.max"), "w") as f:
                     f.write("0")
                 row["wrote"] = "0"
+                self.seen.add(key)  # only after the write succeeds: a failed write is retried next scan
             except OSError as e:
                 row["error"] = str(e)
             self.out.write(json.dumps(row, separators=(",", ":")) + "\n")
