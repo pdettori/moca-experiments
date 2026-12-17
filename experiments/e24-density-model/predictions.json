@@ -1,0 +1,485 @@
+{
+ "experiment": "E24",
+ "spec": "experiments/e24-density-model/SPEC.md",
+ "section": "§10",
+ "sealed": false,
+ "point": "long",
+ "warmup_s": 3600,
+ "model": {
+  "code": "analysis/density-model",
+  "commit": "6f847cc",
+  "params": {
+   "a": 1.5060082736771898,
+   "b": 0.33758061233799547,
+   "fit_points": 41,
+   "k_exec": 1.366221889512636,
+   "k_lease": 0.16625794946148326,
+   "lease_points": 4,
+   "u_max": 0.2
+  }
+ },
+ "calibration_commit": "1a00d31",
+ "rules": {
+  "mass": 0.8,
+  "no_claim_p": 0.2,
+  "start_rungs": {
+   "sbx": 56,
+   "resident-inf": 80,
+   "resident-300": 80,
+   "ship-300": 80
+  },
+  "below": "a failure at the start rung steps down the ladder until a rung holds (E16 §8)"
+ },
+ "predictions": [
+  {
+   "id": "1",
+   "arm": "sbx",
+   "kind": "n_max",
+   "claim": "sbx N_max at long is in [128, 128] (mode 128).",
+   "range": [
+    "128"
+   ],
+   "mass": 0.9167,
+   "mode": "128",
+   "distribution": {
+    "below the start rung": 0.0,
+    "56": 0.0,
+    "64": 0.0833,
+    "80": 0.0,
+    "96": 0.0,
+    "128": 0.9167,
+    "160": 0.0,
+    "192": 0.0,
+    "256": 0.0,
+    "320": 0.0,
+    "384": 0.0,
+    "448": 0.0,
+    ">= 512": 0.0
+   },
+   "metric": "runs/long/sbx/ladder.json n_max (primary verdict, E15 §8; E16 §8 deciding-rung seeds)",
+   "falsifiedBy": "a measured n_max outside the range; scored in or out, and if out the signed number of ladder steps"
+  },
+  {
+   "id": "2",
+   "arm": "sbx",
+   "kind": "binding",
+   "claim": "sbx's first failed rung at long fails condition 4 only (p95 excess above 354.4 ms), with no CPU, memory or disk binding.",
+   "n_cpu": 1420.3,
+   "n_mem": 32078.6,
+   "metric": "the first failed rung's record.json conditions and binding (runs/long/sbx)",
+   "falsifiedBy": "a first failed rung failing any other condition, or with binding != none"
+  },
+  {
+   "id": "3",
+   "arm": "resident-inf",
+   "kind": "n_max",
+   "claim": "resident-inf N_max at long is in [128, 160] (mode 128).",
+   "range": [
+    "128",
+    "160"
+   ],
+   "mass": 1.0,
+   "mode": "128",
+   "distribution": {
+    "below the start rung": 0.0,
+    "80": 0.0,
+    "96": 0.0,
+    "128": 0.75,
+    "160": 0.25,
+    "192": 0.0,
+    "256": 0.0,
+    "320": 0.0,
+    "384": 0.0,
+    "448": 0.0,
+    ">= 512": 0.0
+   },
+   "metric": "runs/long/resident-inf/ladder.json n_max (primary verdict, E15 §8; E16 §8 deciding-rung seeds)",
+   "falsifiedBy": "a measured n_max outside the range; scored in or out, and if out the signed number of ladder steps"
+  },
+  {
+   "id": "4",
+   "arm": "resident-inf",
+   "kind": "binding",
+   "claim": "resident-inf's first failed rung at long fails condition 4 only (p95 excess above 383.3 ms), with no CPU, memory or disk binding.",
+   "n_cpu": 1418.0,
+   "n_mem": 4445.2,
+   "metric": "the first failed rung's record.json conditions and binding (runs/long/resident-inf)",
+   "falsifiedBy": "a first failed rung failing any other condition, or with binding != none"
+  },
+  {
+   "id": "5",
+   "arm": "resident-300",
+   "kind": "n_max",
+   "claim": "resident-300 N_max at long is in [128, 160] (mode 128).",
+   "range": [
+    "128",
+    "160"
+   ],
+   "mass": 1.0,
+   "mode": "128",
+   "distribution": {
+    "below the start rung": 0.0,
+    "80": 0.0,
+    "96": 0.0,
+    "128": 0.5833,
+    "160": 0.4167,
+    "192": 0.0,
+    "256": 0.0,
+    "320": 0.0,
+    "384": 0.0,
+    "448": 0.0,
+    ">= 512": 0.0
+   },
+   "metric": "runs/long/resident-300/ladder.json n_max (primary verdict, E15 §8; E16 §8 deciding-rung seeds)",
+   "falsifiedBy": "a measured n_max outside the range; scored in or out, and if out the signed number of ladder steps"
+  },
+  {
+   "id": "6",
+   "arm": "resident-300",
+   "kind": "binding",
+   "claim": "resident-300's first failed rung at long fails condition 4 only (p95 excess above 400.6 ms), with no CPU, memory or disk binding.",
+   "n_cpu": 1418.0,
+   "n_mem": 7637.7,
+   "metric": "the first failed rung's record.json conditions and binding (runs/long/resident-300)",
+   "falsifiedBy": "a first failed rung failing any other condition, or with binding != none"
+  },
+  {
+   "id": "7",
+   "arm": "ship-300",
+   "kind": "n_max",
+   "claim": "ship-300 N_max at long is in [128, 160] (mode 128).",
+   "range": [
+    "128",
+    "160"
+   ],
+   "mass": 1.0,
+   "mode": "128",
+   "distribution": {
+    "below the start rung": 0.0,
+    "80": 0.0,
+    "96": 0.0,
+    "128": 0.75,
+    "160": 0.25,
+    "192": 0.0,
+    "256": 0.0,
+    "320": 0.0,
+    "384": 0.0,
+    "448": 0.0,
+    ">= 512": 0.0
+   },
+   "metric": "runs/long/ship-300/ladder.json n_max (primary verdict, E15 §8; E16 §8 deciding-rung seeds)",
+   "falsifiedBy": "a measured n_max outside the range; scored in or out, and if out the signed number of ladder steps"
+  },
+  {
+   "id": "8",
+   "arm": "ship-300",
+   "kind": "binding",
+   "claim": "ship-300's first failed rung at long fails condition 4 only (p95 excess above 369.2 ms), with no CPU, memory or disk binding.",
+   "n_cpu": 1418.0,
+   "n_mem": 6974.3,
+   "metric": "the first failed rung's record.json conditions and binding (runs/long/ship-300)",
+   "falsifiedBy": "a first failed rung failing any other condition, or with binding != none"
+  },
+  {
+   "id": "9",
+   "kind": "ratio",
+   "arms": [
+    "sbx",
+    "resident-inf"
+   ],
+   "claim": "N_max(sbx) / N_max(resident-inf) at long is in [0.8000, 1.0000].",
+   "range": [
+    0.8,
+    1.0
+   ],
+   "metric": "n_max of runs/long/sbx/ladder.json over runs/long/resident-inf/ladder.json",
+   "falsifiedBy": "a measured ratio outside the range"
+  },
+  {
+   "id": "10",
+   "kind": "ratio",
+   "arms": [
+    "ship-300",
+    "sbx"
+   ],
+   "claim": "N_max(ship-300) / N_max(sbx) at long is in [1.0000, 1.2500].",
+   "range": [
+    1.0,
+    1.25
+   ],
+   "metric": "n_max of runs/long/ship-300/ladder.json over runs/long/sbx/ladder.json",
+   "falsifiedBy": "a measured ratio outside the range"
+  },
+  {
+   "id": "11",
+   "kind": "ratio",
+   "arms": [
+    "resident-300",
+    "resident-inf"
+   ],
+   "claim": "N_max(resident-300) / N_max(resident-inf) at long is in [0.8000, 1.2500].",
+   "range": [
+    0.8,
+    1.25
+   ],
+   "metric": "n_max of runs/long/resident-300/ladder.json over runs/long/resident-inf/ladder.json",
+   "falsifiedBy": "a measured ratio outside the range"
+  },
+  {
+   "id": "12",
+   "arm": "sbx",
+   "kind": "movement",
+   "claim": "sbx's N_max rises from its default (80, E15 metal results/metal/default/sbx/ladder.json) at long.",
+   "probabilities": {
+    "rises": 0.9167,
+    "stays": 0.0,
+    "falls": 0.0833
+   },
+   "default_n_max": 80,
+   "metric": "sign of runs/long/sbx/ladder.json n_max - 80",
+   "falsifiedBy": "the opposite sign (or, for 'stays', any move)"
+  },
+  {
+   "id": "13",
+   "arm": "resident-inf",
+   "kind": "movement",
+   "claim": "no movement claim for resident-inf (another sign has P >= 0.2)",
+   "probabilities": {
+    "rises": 0.25,
+    "stays": 0.75,
+    "falls": 0.0
+   },
+   "default_n_max": 128,
+   "metric": "sign of runs/long/resident-inf/ladder.json n_max - 128",
+   "falsifiedBy": null
+  },
+  {
+   "id": "14",
+   "arm": "resident-300",
+   "kind": "movement",
+   "claim": "no movement claim for resident-300 (another sign has P >= 0.2)",
+   "probabilities": {
+    "rises": 0.4167,
+    "stays": 0.5833,
+    "falls": 0.0
+   },
+   "default_n_max": 128,
+   "metric": "sign of runs/long/resident-300/ladder.json n_max - 128",
+   "falsifiedBy": null
+  },
+  {
+   "id": "15",
+   "arm": "ship-300",
+   "kind": "movement",
+   "claim": "no movement claim for ship-300 (another sign has P >= 0.2)",
+   "probabilities": {
+    "rises": 0.25,
+    "stays": 0.75,
+    "falls": 0.0
+   },
+   "default_n_max": 128,
+   "metric": "sign of runs/long/ship-300/ladder.json n_max - 128",
+   "falsifiedBy": null
+  },
+  {
+   "id": "16",
+   "kind": "per_rung_p95",
+   "reported_not_voted": true,
+   "claim": "Measured rungs' p95 excess against each arm's member band (p05..p95 of member p95s).",
+   "bands": {
+    "sbx": {
+     "56": [
+      149.91455973386783,
+      176.8761216150364
+     ],
+     "64": [
+      153.49673960491978,
+      209.58333118550547
+     ],
+     "80": [
+      161.1592747988872,
+      413.988551893333
+     ],
+     "96": [
+      163.9373291149826,
+      323.9610949032551
+     ],
+     "128": [
+      184.73412248576184,
+      332.76003253106273
+     ],
+     "160": [
+      437.0437631970758,
+      706.21491875441
+     ],
+     "192": [
+      512.8365573835822,
+      1274.5580038301239
+     ],
+     "256": [
+      535.111472626041,
+      1455.7043662005426
+     ],
+     "320": [
+      1183.235221631101,
+      1801.9903869627115
+     ],
+     "384": [
+      1663.1050892622773,
+      2766.6440300216973
+     ],
+     "448": [
+      2506.0990446507967,
+      4162.484713398868
+     ],
+     "512": [
+      3221.1367365804253,
+      5516.04839404481
+     ]
+    },
+    "resident-inf": {
+     "80": [
+      146.62899183931412,
+      290.00916423394057
+     ],
+     "96": [
+      147.61418801047387,
+      244.33835053733017
+     ],
+     "128": [
+      163.57405388993456,
+      255.01151217379063
+     ],
+     "160": [
+      364.20104950351583,
+      592.212220377344
+     ],
+     "192": [
+      474.49669850061406,
+      1039.662164370248
+     ],
+     "256": [
+      514.618172071953,
+      1286.5003270896557
+     ],
+     "320": [
+      1176.8564918067857,
+      1820.052823453282
+     ],
+     "384": [
+      1866.5460842429022,
+      3070.4494167226367
+     ],
+     "448": [
+      2994.3541091871857,
+      4982.141143228049
+     ],
+     "512": [
+      4047.7925499424196,
+      6938.380291053047
+     ]
+    },
+    "resident-300": {
+     "80": [
+      146.94407199314662,
+      274.56287089397665
+     ],
+     "96": [
+      147.640530473619,
+      234.65984792338762
+     ],
+     "128": [
+      157.618459840459,
+      232.31608151829386
+     ],
+     "160": [
+      317.7838473678321,
+      548.8334709221285
+     ],
+     "192": [
+      412.97043683488636,
+      879.9418015701366
+     ],
+     "256": [
+      483.960291525364,
+      1048.4977364664114
+     ],
+     "320": [
+      900.7399303884011,
+      1406.8570451201465
+     ],
+     "384": [
+      1383.1005744611068,
+      2248.9733729954874
+     ],
+     "448": [
+      2190.2535867231577,
+      3641.074522990792
+     ],
+     "512": [
+      2833.3584497686165,
+      4799.467361279279
+     ]
+    },
+    "ship-300": {
+     "80": [
+      157.52885143316485,
+      285.1825792061776
+     ],
+     "96": [
+      159.60352575180696,
+      242.93908946373364
+     ],
+     "128": [
+      167.92748149376595,
+      243.61955898725833
+     ],
+     "160": [
+      339.21946075499017,
+      566.5849386142785
+     ],
+     "192": [
+      436.7375441800608,
+      948.0140664026566
+     ],
+     "256": [
+      485.76384497632574,
+      1127.9993108345084
+     ],
+     "320": [
+      974.95869673008,
+      1513.6078301821424
+     ],
+     "384": [
+      1480.980078987827,
+      2417.917520932654
+     ],
+     "448": [
+      2348.6132404638593,
+      3918.288718813744
+     ],
+     "512": [
+      3041.954619323711,
+      5154.306583902919
+     ]
+    }
+   }
+  },
+  {
+   "id": "E15-4",
+   "kind": "e15_restated",
+   "claim": "Longer gaps help SBX and resident 300 s, not resident ∞. At H = 7200 s, SBX's and resident 300 s's N_max rise; resident ∞ stays within one ladder step of its default.",
+   "metric": "ladder.json n_max at the long point vs the default point, per arm",
+   "falsifiedBy": "SBX or resident 300 s n_max at H=7200 not above its default n_max, or resident ∞ moving more than one ladder step",
+   "source": "experiments/e15-session-density/predictions-metal.json id 4 (verbatim)",
+   "note": "E24 (recorded before measurement): scored under E24's 3600 s warm-up (SPEC §4.1); defaults are E15 metal's measured 80, 128, 128."
+  },
+  {
+   "id": "E15-5",
+   "kind": "e15_restated",
+   "claim": "Removing host-infrastructure sessions and chains moves both arms the same way. Neither point reverses the default result.",
+   "source": "experiments/e15-session-density/predictions-metal.json id 5 (verbatim)",
+   "note": "E24 runs long only (D1): not tested; reported as untested."
+  }
+ ]
+}
