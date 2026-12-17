@@ -190,6 +190,16 @@ e15_point() {
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E22:-}" = 1 ] && [ "${E20:-}" = 1 ]; then
     case "$1" in pycache-baked) E15_P_ARMS+=" ship-1800" ;; esac
   fi
+  # E24 (E24=1, fresh-metal; experiments/e24-density-model/SPEC.md §7): long uses its own N = 1 baselines (no fallback to
+  # default's: the limit is the point's own), and under E17B=1 also runs ship-300. Neither is in E15_P_SETTINGS, so
+  # point_sig is unchanged. long's 3600 s warm-up is the chain's E15_WARMUP_S, not a point setting.
+  if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E24:-}" = 1 ]; then
+    case "$1" in long)
+      E15_P_FALLBACK=0
+      [ "${E17B:-}" != 1 ] || E15_P_ARMS+=" ship-300"
+      ;;
+    esac
+  fi
   # E17d (E17D=1, fresh-metal): ship-300-l2 runs E17d's two points only (rung.sh refuses an arm its point does not list).
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17D:-}" = 1 ]; then
     case "$1" in pycache-l2 | squeeze-l2) E15_P_ARMS+=" ship-300-l2" ;; esac

@@ -3442,6 +3442,20 @@ t17m() { # PROFILE E17B-value|unset EXPR [VAR=val ...]: lib.sh + points.sh sourc
   fi
 }
 printf 'MemTotal:       402653184 kB\nMemAvailable:   400000000 kB\n' >"$TMP/meminfo-e17b" # 393216 MiB
+test_e24_long_point() {
+  # E24 (experiments/e24-density-model/SPEC.md §7): under E24=1 on fresh-metal, long keeps its own N = 1 baselines and,
+  # with E17B=1, adds ship-300. Without E24, or on aws-prelim, the sealed E15 point is unchanged.
+  local fb='e15_point long; echo "$E15_P_FALLBACK|$E15_P_ARMS"'
+  check "E24: long without E24 is E15's point" "$(t17m fresh-metal unset "$fb")" "1|sbx resident-inf resident-300"
+  check "E24: long under E24=1 does not fall back to default's baseline" "$(t17m fresh-metal unset "$fb" E24=1)" "0|sbx resident-inf resident-300"
+  check "E24: long under E24=1 E17B=1 adds ship-300" "$(t17m fresh-metal 1 "$fb" E24=1)" "0|sbx resident-inf resident-300 ship-300"
+  check "E24: E17B=1 alone leaves long's arms alone" "$(t17m fresh-metal 1 "$fb")" "1|sbx resident-inf resident-300"
+  check "E24: aws-prelim ignores E24" "$(t17m aws-prelim unset "$fb" E24=1)" "1|sbx resident-inf resident-300"
+  check "E24: the default point is unchanged under E24=1 E17B=1" \
+    "$(t17m fresh-metal 1 'e15_point default; echo "$E15_P_FALLBACK|$E15_P_ARMS"' E24=1)" "0|sbx resident-inf resident-300 control ship-30 ship-120 ship-300"
+  check "E24: long's point_sig is unchanged by E24" \
+    "$([ "$(t17m fresh-metal unset 'e15_point_sig long')" = "$(t17m fresh-metal 1 'e15_point_sig long' E24=1)" ] && echo same)" "same"
+}
 test_ship_arms_known_on_fresh_metal_only() {
   local isarm='for a in ship-30 ship-120 ship-300; do e15_is_arm $a && printf "yes " || printf "no "; done'
   check "ship arms: known on fresh-metal under E17B=1" "$(t17m fresh-metal 1 "$isarm")" "yes yes yes "
@@ -3755,6 +3769,7 @@ test_rung_marks_ship_rung_failed() {
 }
 test_ship_rung_harness
 test_ship_arms_known_on_fresh_metal_only
+test_e24_long_point
 test_ship_worker_env_has_admission
 test_sbx_arm_unchanged
 test_e17b_driver_builds_to_separate_binaries
