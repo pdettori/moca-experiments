@@ -1,0 +1,207 @@
+{
+  "baseline_p95_ms": 45.715000000000146,
+  "calls": 84,
+  "class_counts": {
+    "build": 20,
+    "file_ops": 20,
+    "host_infra": 20,
+    "interpreter": 20,
+    "lint_check": 20,
+    "network": 20,
+    "opaque": 20,
+    "other": 20,
+    "process": 20,
+    "read": 20,
+    "search": 20,
+    "shell_read": 20,
+    "test": 20,
+    "unparsed": 20,
+    "vcs": 20,
+    "wait": 20,
+    "write": 20
+  },
+  "class_medians": {
+    "build": -37.78299999999945,
+    "file_ops": -529.608,
+    "host_infra": -12.39649999999989,
+    "interpreter": -10.018000000000008,
+    "lint_check": -25.33550000000001,
+    "network": -92.39549999999994,
+    "opaque": -19.769999999999982,
+    "other": -49.50550000000065,
+    "process": -49.3415,
+    "read": -13.933,
+    "search": -28.212499999999995,
+    "shell_read": -106.94,
+    "test": -52.663500000000056,
+    "unparsed": -119.8680000000004,
+    "vcs": -17.840500000000006,
+    "wait": -61.077999999999975,
+    "write": -7.43
+  },
+  "corpus_class_counts": {
+    "build": 6485,
+    "file_ops": 7469,
+    "host_infra": 26751,
+    "interpreter": 55408,
+    "lint_check": 6697,
+    "network": 6790,
+    "opaque": 8954,
+    "other": 7154,
+    "process": 13891,
+    "read": 55085,
+    "search": 2807,
+    "shell_read": 216413,
+    "test": 5579,
+    "unparsed": 1629,
+    "vcs": 32986,
+    "wait": 6097,
+    "write": 73938
+  },
+  "corpus_sha256": "a4d8b419dc6e261b3cbace88326f71dba77a60ed6a87f2ab9ae47316e9874145",
+  "driver_bin_sha256": "4971f732ec037686f65b6f97ef5f3c06911d0eae8139b4624bbc82552fd3ff9d",
+  "evaluable": [
+    {
+      "dir": "/srv/e15/runs/long/resident-300/N1-s1",
+      "seed": 1
+    },
+    {
+      "dir": "/srv/e15/runs/long/resident-300/N1-s5",
+      "seed": 5
+    },
+    {
+      "dir": "/srv/e15/runs/long/resident-300/N1-s6",
+      "seed": 6
+    }
+  ],
+  "excess_p95_ms": 133.54850000000002,
+  "global_median_ms": -36.3645,
+  "library_sha256": "3c8251383a81239366d5e9c4781af747f4c67cb18b75dc93de4db7045cce7b5f",
+  "n1_median_pace": -0.00022118724667019585,
+  "n1_pace_sessions": 7,
+  "overhead_ms": -37.78299999999945,
+  "point_sig": "cf7973035f3659f7c36f4eafbc13421506196eda76b95e29f1f886665c5b97d0",
+  "probe_failed": {},
+  "probe_runs": [
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-build",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-file_ops",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-host_infra",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-interpreter",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-lint_check",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-network",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-opaque",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-other",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-process",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-read",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-search",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-shell_read",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-test",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-unparsed",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-vcs",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-wait",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/long/resident-300/N1-probe-write",
+      "ok": 20
+    }
+  ],
+  "runs": [
+    {
+      "calls": 14,
+      "dir": "/srv/e15/runs/long/resident-300/N1-s1",
+      "p95_added_ms": 61.851999999999975
+    },
+    {
+      "calls": 28,
+      "dir": "/srv/e15/runs/long/resident-300/N1-s5",
+      "p95_added_ms": 34.922
+    },
+    {
+      "calls": 42,
+      "dir": "/srv/e15/runs/long/resident-300/N1-s6",
+      "p95_added_ms": 45.715000000000146
+    }
+  ],
+  "skipped": [
+    {
+      "reason": "empty_window",
+      "seed": 2,
+      "tag": "s2"
+    },
+    {
+      "reason": "empty_window",
+      "seed": 3,
+      "tag": "s3"
+    },
+    {
+      "reason": "empty_window",
+      "seed": 4,
+      "tag": "s4"
+    }
+  ],
+  "undercovered": []
+}
