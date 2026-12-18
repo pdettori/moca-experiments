@@ -50,8 +50,9 @@ off)
   else
     old=$(cat "$NT")
     echo "$old" >"$STATE"
-    # The UNDO drops the state file too, so after a teardown the next off records (and undoes) afresh.
-    m_line "e24 turbo.sh off: no_turbo $old -> 1 (SPEC §9; old value also in $STATE) | UNDO: echo $old | ${S}tee $NT >/dev/null; rm -f $STATE"
+    # The UNDO drops the state file too, so after a teardown the next off records (and undoes) afresh. Joined with
+    # &&: a failed restore keeps the state file and exits non-zero, so teardown.sh retries it.
+    m_line "e24 turbo.sh off: no_turbo $old -> 1 (SPEC §9; old value also in $STATE) | UNDO: echo $old | ${S}tee $NT >/dev/null && rm -f $STATE"
   fi
   set_no_turbo 1
   echo "turbo.sh: no_turbo 1 (recorded prior value $old)"

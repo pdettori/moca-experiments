@@ -63,7 +63,7 @@ check "apply: exit 0" "$?" "0"
 check "apply writes cfg" "$(cat "$CFG" 2>/dev/null)" \
   'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT mem=192G"'
 check "apply: update-grub once, no sudo, no reboot, no systemctl" "$(calls)" "update-grub ;"
-check "apply: manifest records the cfg with its undo" "$(undo_of "$CFG")" "rm -f $CFG; update-grub"
+check "apply: manifest records the cfg with its undo" "$(undo_of "$CFG")" "rm -f $CFG && update-grub"
 check "apply: manifest says reboot required" "$(grep -c '^- .*reboot required' "$M")" "1"
 check "apply: prints reboot required" "$(grep -c 'reboot required' <<<"$out")" "1"
 
@@ -113,7 +113,7 @@ check "cap.sh: unknown verb is usage, exit 2" "$?/$(grep -c usage <<<"$out")" "2
 n=$(undos "$CFG")
 out=$(GRUB_RC=1 run "$CAP" apply 2>&1)
 check "apply with a failing update-grub: exit non-zero, the UNDO already recorded" "$?/$(undos "$CFG")" "1/$((n + 1))"
-check "apply with a failing update-grub: its UNDO removes the cfg" "$(undo_of "$CFG")" "rm -f $CFG; update-grub"
+check "apply with a failing update-grub: its UNDO removes the cfg" "$(undo_of "$CFG")" "rm -f $CFG && update-grub"
 rm -f "$CFG"
 
 : >"$T/calls"
@@ -124,7 +124,7 @@ out=$(run "$TURBO" on 2>&1)
 check "turbo on with nothing recorded: refused, no_turbo unchanged" "$?/$(cat "$NT")" "1/0"
 out=$(run "$TURBO" off 2>&1)
 check "turbo off: no_turbo 1" "$?/$(cat "$NT")" "0/1"
-check "turbo off: manifest records the old value with its undo" "$(undo_of 'no_turbo 0 -> 1')" "echo 0 | tee $NT >/dev/null; rm -f $STATE"
+check "turbo off: manifest records the old value with its undo" "$(undo_of 'no_turbo 0 -> 1')" "echo 0 | tee $NT >/dev/null && rm -f $STATE"
 run "$TURBO" off >/dev/null 2>&1
 out=$(run "$TURBO" on 2>&1)
 check "turbo off/on round-trip restores prior value (off twice keeps the first)" "$?/$(cat "$NT")" "0/0"
@@ -139,6 +139,14 @@ run "$TURBO" off >/dev/null 2>&1
 check "turbo off after a teardown: a fresh UNDO in the manifest" "$(cat "$NT")/$(undos 'no_turbo 0 -> 1')" "1/$((n + 2))"
 bash -c "$(undo_of 'no_turbo 0 -> 1')"
 check "replaying that fresh UNDO restores turbo" "$(cat "$NT")/$([ -e "$STATE" ] && echo state)" "0/"
+mkdir -p "$T/failtee"
+printf '#!/usr/bin/env bash\ncat >/dev/null\nexit 1\n' >"$T/failtee/tee"
+chmod +x "$T/failtee/tee"
+run "$TURBO" off >/dev/null 2>&1
+env PATH="$T/failtee:$PATH" bash -c "$(undo_of 'no_turbo 0 -> 1')"
+check "an UNDO replay whose tee fails: non-zero, the state file kept" "$?/$([ -e "$STATE" ] && echo state)" "1/state"
+run "$TURBO" on >/dev/null 2>&1
+check "after the failed replay, turbo.sh on still restores" "$?/$(cat "$NT")/$([ -e "$STATE" ] && echo state)" "0/0/"
 echo 1 >"$NT"
 run "$TURBO" off >/dev/null 2>&1
 run "$TURBO" on >/dev/null 2>&1
@@ -156,11 +164,11 @@ chmod a-w "$NT" "$T/etc/default/grub.d"
 : >"$T/calls"
 run "$TURBO" off >/dev/null 2>&1
 check "turbo off on a read-only no_turbo: sudo -n tee" "$(calls)" "sudo -n tee $NT;"
-check "turbo off on a read-only no_turbo: the undo uses sudo -n" "$(undo_of 'no_turbo 0 -> 1')" "echo 0 | sudo -n tee $NT >/dev/null; rm -f $STATE"
+check "turbo off on a read-only no_turbo: the undo uses sudo -n" "$(undo_of 'no_turbo 0 -> 1')" "echo 0 | sudo -n tee $NT >/dev/null && rm -f $STATE"
 : >"$T/calls"
 run "$CAP" apply >/dev/null 2>&1
 check "apply into a read-only grub.d: sudo -n tee and update-grub" "$(calls)" "sudo -n tee $CFG;sudo -n update-grub;"
-check "apply into a read-only grub.d: the undo uses sudo -n" "$(undo_of "$CFG")" "sudo -n rm -f $CFG; sudo -n update-grub"
+check "apply into a read-only grub.d: the undo uses sudo -n" "$(undo_of "$CFG")" "sudo -n rm -f $CFG && sudo -n update-grub"
 chmod u+w "$NT" "$T/etc/default/grub.d"
 
 if [ "$fails" = 0 ]; then

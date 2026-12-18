@@ -57,7 +57,7 @@ apply)
   check
   before=$(memtotal_line)
   # Recorded before the change (lib.sh's rule): a failed tee or update-grub still leaves the UNDO, which is idempotent.
-  m_line "e24 cap.sh: write $CFG (mem=192G, SPEC §6; $before before) and run update-grub | UNDO: ${S}rm -f $CFG; ${S}update-grub"
+  m_line "e24 cap.sh: write $CFG (mem=192G, SPEC §6; $before before) and run update-grub | UNDO: ${S}rm -f $CFG && ${S}update-grub"
   # shellcheck disable=SC2016  # the cfg holds the literal $GRUB_CMDLINE_LINUX_DEFAULT, expanded by grub-mkconfig
   printf '%s\n' 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT mem=192G"' | as_root tee "$CFG" >/dev/null
   as_root update-grub
