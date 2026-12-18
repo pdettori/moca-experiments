@@ -34,10 +34,11 @@ def local_dir(runs, rig_dir):
 
 
 def _maybe(fn, d, *a):
-    """fn(d, *a), None when an input is missing; any other failure is reported with the rung dir, then None."""
+    """fn(d, *a), None when an input is missing (E16's vm_age raises SystemExit for one); any other failure is reported
+    with the rung dir, then None."""
     try:
         return fn(d, *a)
-    except (judge.RigError, OSError):
+    except (judge.RigError, OSError, SystemExit):
         return None
     except Exception as e:  # noqa: BLE001 -- one bad rung must not lose the report, but it must not pass silently
         print("results.py: %s on %s failed: %r" % (fn.__name__, d, e), file=sys.stderr)
@@ -65,17 +66,34 @@ def first_use(d):
     return out
 
 
+NO_SAMPLES = "no samples"
+
+
 def identity(d):
     """E17's VM identity replay of rung d, vm_age_lease.mapping(): E16's restore/destroy replay with lease cgroups
     retired, same-second restores reordered when the samples need it (E17B-R53), and its validity reasons. Adds
     "obs_all", the samples of every VM (mapping keeps the lease VMs' only), and "born" {vm id: epoch s}.
-    {"error": ...} when worker.log has no restore lines."""
-    m = vm_age_lease.mapping(d)
+    {"error": ...} when worker.log has no restore lines, {"error": "no samples (...)", "no_samples": True} when the rung
+    has a worker.log but no samples.jsonl (E16's vm_age raises SystemExit there: caught here, per rung). The result
+    holds every sample: keep only what slim() keeps beyond the rung being read."""
+    try:
+        m = vm_age_lease.mapping(d)
+    except SystemExit as e:
+        return {"error": "%s (%s)" % (NO_SAMPLES, e), "no_samples": True, "same_second_reorders": [], "reasons": []}
     if m.get("error"):
         return m
     m["obs_all"] = vm_age_lease.attribute(d, m["vms"], m["times"], {v["id"] for v in m["vms"]}, m["samples"])[0]
     m["born"] = {v["id"]: m["times"][v["born_i"]] for v in m["vms"]}
     return m
+
+
+def slim(m):
+    """What a row keeps of identity(d): the validity reasons, the same-second reorders and the error, which
+    mapping_note prints. The rest (samples, events, per-VM series) is GBs on a real cell C rung and is dropped."""
+    if m is None:
+        return None
+    return {"error": m.get("error"), "no_samples": bool(m.get("no_samples")), "reasons": list(m.get("reasons") or []),
+            "same_second_reorders": list(m.get("same_second_reorders") or [])}
 
 
 def mapping_note(m):
@@ -95,15 +113,17 @@ def memory_per_session(d, n, params=None, m=None):
     """SPEC §11: the window median of the summed memory of the session VMs ÷ N, and of the standby VMs (not ÷ N).
     VM identity from identity(d); a VM is a session VM from its first use (first_use). With no valid mapping, or no
     lease start / exec line naming any VM (every VM would read as a standby), the MiB values are None (never
-    guessed) and "reasons" says why. "mapping" is the identity() result."""
+    guessed) and "reasons" says why. "mapping" is slim(identity(d)): no samples are kept."""
     params = params or judge._read_json(os.path.join(d, "params.json"))
     m = m or identity(d)
-    out = {"session_mib_per_session": None, "standby_mib": None, "mapping": m}
+    out = {"session_mib_per_session": None, "standby_mib": None, "mapping": None}
     if m.get("error"):
+        out["mapping"] = slim(m)
         return out
     use = first_use(d)
     if not use and any(m["obs_all"].values()):
         m["reasons"] = m["reasons"] + ["no lease start or exec line names a VM: every VM would read as a standby"]
+    out["mapping"] = slim(m)
     win = _window_ts(m["samples"], params)
     if m["reasons"] or not win:
         return out
@@ -158,8 +178,11 @@ def slowdown_pairs(resident_rows, sbx_rows):
 def vm_age_rung(d, runs):
     """VM memory against VM age for one rung, E16's method (vm_age.per_bin's 5-minute bins per VM; per bin the median
     and p95 over the VMs seen in it; vm_age.growth from 20 to 60 min) on identity(d)'s VMs. Ages count from each VM's
-    restore line. None without restore lines; with an invalid mapping the bins are empty and the reasons listed."""
+    restore line. None without restore lines; {"rung", "no_samples": True, "error"} when the rung has no samples.jsonl;
+    with an invalid mapping the bins are empty and the reasons listed. identity(d)'s samples are dropped on return."""
     m = identity(d)
+    if m.get("no_samples"):
+        return {"rung": os.path.relpath(d, runs), "no_samples": True, "error": m["error"]}
     if m.get("error"):
         return None
     out = {"rung": os.path.relpath(d, runs), "mapping_valid": not m["reasons"], "mapping_reasons": m["reasons"],

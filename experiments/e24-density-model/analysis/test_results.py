@@ -109,7 +109,7 @@ def test_same_second_restores_logged_swapped_are_reordered():
     m = T.memory_per_session(d, 1)
     mp = m["mapping"]
     assert mp["reasons"] == [] and len(mp["same_second_reorders"]) == 1
-    assert {v["id"]: v["name"] for v in mp["vms"]}["vm-2"] == "pool-0"
+    assert {v["id"]: v["name"] for v in T.identity(d)["vms"]}["vm-2"] == "pool-0"
     assert m["session_mib_per_session"] == pytest.approx(100.0)  # vm-3, the one Exec's VM, on pool-1
     assert m["standby_mib"] == pytest.approx(50.0)
     assert T.mapping_note(mp) == "ok, 1 same-second reorder(s)"
@@ -137,6 +137,52 @@ def test_no_use_lines_is_not_read_as_all_standby(tmp_path):
     m = T.memory_per_session(str(d), 1)
     assert m["session_mib_per_session"] is None
     assert any("every VM would read as a standby" in r for r in m["mapping"]["reasons"])
+
+
+def _keys(x):
+    """Every dict key anywhere in x."""
+    if isinstance(x, dict):
+        return set(x) | {k for v in x.values() for k in _keys(v)}
+    if isinstance(x, list):
+        return {k for v in x for k in _keys(v)}
+    return set()
+
+
+def test_rung_row_keeps_no_samples():
+    """A row keeps the mapping's reasons and reorders only, never identity()'s samples or per-VM series (GBs on a
+    real cell C rung)."""
+    seed = {"seed": 1, "holds": True, "label": None, "dir": "/srv/e15/runs/lowduty/e24-sbx/N1-swap"}
+    r = T.rung_row(RUNS, 1, seed)
+    mp = r["mem"]["mapping"]
+    assert set(mp) == {"error", "no_samples", "reasons", "same_second_reorders"}
+    assert len(mp["same_second_reorders"]) == 1 and T.mapping_note(mp) == "ok, 1 same-second reorder(s)"
+    assert not _keys(r) & {"samples", "obs", "obs_all", "events", "times", "sample_ts", "wl_events", "seen", "born"}
+    assert r["mem"]["session_mib_per_session"] == pytest.approx(100.0)
+
+
+def test_rung_without_samples_does_not_abort_the_report(tmp_path):
+    """A rung with worker.log but no samples.jsonl: E16's vm_age raises SystemExit. The report is still written, the
+    rung reported as "no samples"."""
+    import shutil
+    runs = tmp_path / "runs"
+    shutil.copytree(RUNS, runs)
+    shutil.copytree(os.path.join(MINI, "chain"), tmp_path / "chain")
+    gone = runs / "lowduty" / "e24-resident" / "N768"
+    os.remove(gone / "samples.jsonl")
+    assert (gone / "worker.log").exists()
+    v = T.vm_age_rung(str(gone), str(runs))
+    assert v["no_samples"] is True and "no samples" in v["error"]
+    m = T.identity(str(gone))
+    assert m["no_samples"] is True and T.mapping_note(T.slim(m)).startswith("no mapping: no samples")
+    out = tmp_path / "out"
+    assert R.main([str(runs), str(out), "--predictions", os.path.join(MINI, "predictions.json")]) == 0
+    md = open(out / "RESULTS.md").read()
+    s = section(md, "Cell C: VM memory against age")
+    assert row(s, "vm-age-C-e24-resident-N768-s1")[4] == "no samples"
+    assert row(s, "vm-age-C-e24-resident-N512-s1")[4] == "ok"  # the other rungs still reported
+    assert not os.path.exists(out / "vm-age" / "vm-age-C-e24-resident-N768-s1.json")
+    rungs = section(md, "Rungs")
+    assert row(rungs, "C", "e24-resident", "768", "1")  # the rung's row is still in the table
 
 
 def test_two_prediction_sets_scored_separately(report):

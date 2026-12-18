@@ -238,6 +238,9 @@ def vm_age_section(cells, runs, out):
             if v is None:
                 lines.append("| %s | - | - | - | no restore lines in worker.log | - |" % name)
                 continue
+            if v.get("no_samples"):
+                lines.append("| %s | - | - | - | %s | - |" % (name, T.NO_SAMPLES))
+                continue
             with open(os.path.join(out, "vm-age", name + ".json"), "w") as fh:
                 json.dump(v, fh, indent=2)
                 fh.write("\n")
