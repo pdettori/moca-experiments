@@ -1,6 +1,6 @@
 """Checks E24's predictions.json (SPEC §10) before the seal. Replaces v0.1's make_predictions.py. Stdlib only.
 
-    python3 check_predictions.py [PREDICTIONS_JSON]     (default ../predictions.json; exit 0 valid, 1 not)
+    python3 check_predictions.py [--capped] [PREDICTIONS_JSON]     (default ../predictions.json; exit 0 valid, 1 not)
 
 The file (controller ruling R1; rig/chainlib.py reads cells[CELL][ARM].range[0], "sealed" and "capped_sealed"):
 
@@ -15,6 +15,11 @@ A range is two rungs of the cell's ladder, lo <= hi: every rung from lo to hi (c
 range is a rung and the next one (the top rung alone at the ladder's top), SPEC §10.2. Labels are §4.2's; memory_budget
 only for e24-lease; the model names cpu or memory_host only. crossover_duty is a fraction, 0 < d < 1. Other keys are
 allowed. A null anywhere required is an error, so the committed template (every range and label null) never passes.
+
+Two seals (SPEC §10: "cells B and C may be sealed after the capped calibration"). The first seal needs cell A in both
+sets, freq and claims. Cells B and C (the hand-written B and C, the model's C) and the model's crossover_duty, all of
+the capped host, are required only when capped_sealed is true or with --capped; before that a cell or arm left null
+(range and label both null, or absent) passes, and one filled in is checked as usual.
 """
 import json
 import os
@@ -30,6 +35,7 @@ LABELS = ("memory_host", "memory_budget", "cpu", "none")
 MODEL_LABELS = ("cpu", "memory_host")
 BUDGET_ARM = "e24-lease"
 CLAIMS = ("c_resident_memory", "c_others_plus2", "b_within_one_of_a", "a_all_cpu")
+CAPPED_CELLS = ("B", "C")  # the capped host's cells: sealed with capped_sealed (SPEC §10)
 FREQ = ("n160_max", "n256_max")
 DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "predictions.json")
 
@@ -57,13 +63,21 @@ def _range_errors(where, rng, ladder, model):
     return []
 
 
-def _cells_errors(where, cells, cell_names, ladders, model):
+def _unfilled(p):
+    """An arm left for a later seal: absent, null, or range and label both null."""
+    return p is None or (isinstance(p, dict) and p.get("range") is None and p.get("label") is None)
+
+
+def _cells_errors(where, cells, cell_names, ladders, model, deferred=()):
+    """deferred: cells that may stay unfilled (_unfilled) at this seal."""
     if not isinstance(cells, dict):
         return ["%s is missing or not an object" % where]
     errs = ["%s.%s is not a cell of this set (%s)" % (where, c, "/".join(cell_names))
             for c in sorted(set(cells) - set(cell_names))]
     for c in cell_names:
         arms = cells.get(c)
+        if c in deferred and arms is None:
+            continue
         if not isinstance(arms, dict):
             errs.append("%s.%s is missing" % (where, c))
             continue
@@ -72,6 +86,8 @@ def _cells_errors(where, cells, cell_names, ladders, model):
         for a in CELL_ARMS[c]:
             w = "%s.%s.%s" % (where, c, a)
             p = arms.get(a)
+            if c in deferred and _unfilled(p):
+                continue
             if not isinstance(p, dict):
                 errs.append("%s is missing" % w)
                 continue
@@ -87,12 +103,15 @@ def _cells_errors(where, cells, cell_names, ladders, model):
     return errs
 
 
-def check_predictions(pred, ladders=LADDERS):
-    """[error, ...] for pred (the parsed predictions.json); empty means valid."""
+def check_predictions(pred, ladders=LADDERS, capped=False):
+    """[error, ...] for pred (the parsed predictions.json); empty means valid. Cells B and C and the crossover are
+    required when capped is true or pred's capped_sealed is true (see the module docstring)."""
     if not isinstance(pred, dict):
         return ["predictions is not a JSON object"]
     errs = ["%s must be true or false" % k for k in ("sealed", "capped_sealed") if not isinstance(pred.get(k), bool)]
-    errs += _cells_errors("cells", pred.get("cells"), sorted(CELL_ARMS), ladders, False)
+    capped = capped or pred.get("capped_sealed") is True
+    deferred = () if capped else CAPPED_CELLS
+    errs += _cells_errors("cells", pred.get("cells"), sorted(CELL_ARMS), ladders, False, deferred)
     freq = pred.get("freq")
     if not isinstance(freq, dict):
         errs.append("freq (the SPEC §9 prediction) is missing")
@@ -107,18 +126,22 @@ def check_predictions(pred, ladders=LADDERS):
     if not isinstance(model, dict):
         errs.append("model (the SPEC §10.2 set) is missing")
     else:
-        errs += _cells_errors("model.cells", model.get("cells"), MODEL_CELLS, ladders, True)
+        errs += _cells_errors("model.cells", model.get("cells"), MODEL_CELLS, ladders, True, deferred)
         d = model.get("crossover_duty")
-        if not (_is_num(d) and 0 < d < 1):
+        if d is None and not capped:
+            pass  # the capped host's crossover, sealed with capped_sealed
+        elif not (_is_num(d) and 0 < d < 1):
             errs.append("model.crossover_duty %r must be a duty fraction, 0 < d < 1 (SPEC §10.2)" % (d,))
     return errs
 
 
 def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
+    argv = list(sys.argv[1:] if argv is None else argv)
+    capped = "--capped" in argv
+    argv = [a for a in argv if a != "--capped"]
     path = argv[0] if argv else DEFAULT
     with open(path) as f:
-        errs = check_predictions(json.load(f))
+        errs = check_predictions(json.load(f), capped=capped)
     for e in errs:
         print(e)
     print("%s: %s" % (path, "valid" if not errs else "%d error(s)" % len(errs)), file=sys.stderr)

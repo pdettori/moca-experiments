@@ -274,6 +274,27 @@ def test_no_chain_output_is_an_error(tmp_path):
         R.main([RUNS, str(tmp_path), "--chain", str(tmp_path / "missing")])
 
 
+def test_first_seal_predictions_score_cell_a_only(tmp_path):
+    """Before capped_sealed, cells B and C and the crossover may be null (check_predictions): the report scores what is
+    predicted and says the rest is not predicted yet."""
+    pred = json.load(open(os.path.join(MINI, "predictions.json")))
+    pred["capped_sealed"] = False
+    for c in ("B", "C"):
+        pred["cells"][c] = {a: {"range": None, "label": None} for a in pred["cells"][c]}
+    pred["model"]["cells"]["C"] = {a: {"range": None, "label": None} for a in pred["model"]["cells"]["C"]}
+    pred["model"]["crossover_duty"] = None
+    pf = tmp_path / "pred.json"
+    pf.write_text(json.dumps(pred))
+    assert R.main([RUNS, str(tmp_path / "out"), "--predictions", str(pf)]) == 0
+    md = open(tmp_path / "out" / "RESULTS.md").read()
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    model = section(md, "Predictions, resource model (SPEC §10.2)")
+    assert row(hand, "A", "e24-resident")[4] == "out, -1"
+    assert row(hand, "B", "e24-resident")[2] == "not predicted yet" and row(hand, "B", "e24-resident")[3] == "128"
+    assert row(model, "C", "e24-sbx")[2] == "not predicted yet"
+    assert row(model, "crossover duty")[1] == "not predicted yet"
+
+
 def test_invalid_predictions_are_not_scored(tmp_path):
     R.main([RUNS, str(tmp_path)])  # the committed template: every range null
     md = open(tmp_path / "RESULTS.md").read()

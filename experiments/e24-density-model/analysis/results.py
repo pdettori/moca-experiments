@@ -148,7 +148,11 @@ def score_table(cells_pred, meas, cell_names):
              "|---|---|---|---|---|---|---|---|"]
     for c in cell_names:
         for a in CELL_ARMS[c]:
-            p, m = cells_pred[c][a], meas.get(c, {}).get(a)
+            p, m = (cells_pred.get(c) or {}).get(a), meas.get(c, {}).get(a)
+            if not p or p.get("range") is None:  # a capped cell before capped_sealed (check_predictions)
+                lines.append("| %s | %s | not predicted yet | %s | - | - | - | %s |" % (
+                    c, a, "not run" if m is None else nmax_text(m), "-" if m is None else m["label"] or "-"))
+                continue
             rng = "%d-%d" % tuple(p["range"]) if p["range"][0] != p["range"][1] else str(p["range"][0])
             if m is None:
                 lines.append("| %s | %s | %s | not run | - | %s | - | - |" % (c, a, rng, p["label"]))
@@ -273,10 +277,11 @@ def model_section(pred, meas):
     m = pred["model"]
     lines = score_table(m["cells"], meas, MODEL_CELLS)
     lab = lambda c: (meas.get(c, {}).get("e24-resident") or {}).get("label")  # noqa: E731
+    lines += ["", "| check | prediction | score | against |", "|---|---|---|---|"]
+    if m.get("crossover_duty") is None:  # the capped host's, sealed with capped_sealed
+        return lines + ["| crossover duty | not predicted yet | - | - |"]
     v, why = score_crossover(m["crossover_duty"], lab("B"), lab("C"))
-    lines += ["", "| check | prediction | score | against |", "|---|---|---|---|",
-              "| crossover duty | %.4f | %s | %s |" % (m["crossover_duty"], v, why)]
-    return lines
+    return lines + ["| crossover duty | %.4f | %s | %s |" % (m["crossover_duty"], v, why)]
 
 
 def _pyplot():
