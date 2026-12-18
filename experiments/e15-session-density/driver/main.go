@@ -45,6 +45,7 @@ func realMain(args []string, getenv func(string) string, stderr io.Writer) int {
 		endSess   = fs.Bool("end-session-exec", false, "send '"+EndSessionCommand+"' on a session's workspace_key when it ends (resident arm)")
 		endDefer  = fs.Bool("end-session-defer", false, "E16 supplementary: end-session Execs of sessions the run's end stopped are sent after the grace deadline, ordered by slot, paced (--end-session-rate); natural ends unchanged; default off")
 		endRate   = fs.Int("end-session-rate", 50, "with --end-session-defer: deferred end-session Exec starts per second")
+		timeoutF  = fs.Float64("timeout-factor", 0, "E24: per-call timeout max(planned+120 s, F × planned); 0 = E15")
 		graceS    = fs.Int("grace-s", 300, "after the run's end, Execs still in flight are cancelled after this many seconds")
 		target    = fs.String("target", "127.0.0.1:9644", "SandboxExec host:port")
 		sandboxID = fs.String("sandbox-id", "e15", "sandbox_id on every ExecRequest")
@@ -166,7 +167,7 @@ func realMain(args []string, getenv func(string) string, stderr io.Writer) int {
 	r, err := NewReplayer(Config{
 		N: *n, Seed: *seed, UserCap: *userCap,
 		Warmup: time.Duration(*warmupS) * time.Second, Window: time.Duration(*windowS) * time.Second,
-		Spread: time.Duration(*spreadS) * time.Second, Grace: time.Duration(*graceS) * time.Second, EndSessionExec: *endSess, EndSessionDefer: *endDefer, EndSessionRate: *endRate, StartAtZero: *startZero, MaxSessions: *maxSess, Scan: scan, SandboxID: *sandboxID, RunID: *runID, Token: token, Lease: lease, RecordStdout: recordStdout,
+		Spread: time.Duration(*spreadS) * time.Second, Grace: time.Duration(*graceS) * time.Second, EndSessionExec: *endSess, EndSessionDefer: *endDefer, EndSessionRate: *endRate, StartAtZero: *startZero, MaxSessions: *maxSess, Scan: scan, SandboxID: *sandboxID, RunID: *runID, Token: token, Lease: lease, RecordStdout: recordStdout, TimeoutFactor: *timeoutF,
 	}, ss, lib, pb.NewSandboxExecClient(cc), rec)
 	if err != nil {
 		_ = closeAll()

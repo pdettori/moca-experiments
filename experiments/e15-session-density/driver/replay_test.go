@@ -33,6 +33,7 @@ const testToken = "tok"
 type fakeExec struct {
 	key, cmd   string
 	recv, done time.Time
+	timeoutS   uint32 // the Exec's timeout_s
 }
 
 // fake is an in-process SandboxExecServer. A call's Exec is a JoinPlan script; the fake walks its
@@ -78,7 +79,7 @@ func (f *fake) Exec(req *pb.ExecRequest, stream grpc.ServerStreamingServer[pb.Ex
 	}
 	defer func() {
 		f.mu.Lock()
-		f.execs = append(f.execs, fakeExec{e.GetWorkspaceKey(), e.GetCommand(), recv, time.Now()})
+		f.execs = append(f.execs, fakeExec{e.GetWorkspaceKey(), e.GetCommand(), recv, time.Now(), e.GetTimeoutS()})
 		f.mu.Unlock()
 	}()
 	end := func(code int32) error {

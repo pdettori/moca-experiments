@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"sort"
 	"strconv"
@@ -57,6 +58,23 @@ type Config struct {
 	// sends set_mode before its first Exec, authenticates with its own sandbox token (Token is
 	// unused), records LeaseEvents, sends no end-session Exec, and is swept at the end.
 	Lease *LeaseConfig
+	// TimeoutFactor (E24, --timeout-factor; 0 = off): a call's timeout_s is the larger of E15's
+	// planned + 120 s and ceil(TimeoutFactor × planned). 0 (or less): E15's timeout, unchanged.
+	TimeoutFactor float64
+}
+
+// callTimeoutS is the timeout_s of a call's Exec: its planned duration rounded up to whole seconds
+// plus 120 s (E15), or with factor > 0 the larger of that and ceil(factor × planned) (E24 §3), so a
+// long call is not cut by a fixed margin. factor <= 0 is E15's rule exactly.
+func callTimeoutS(durMs int64, factor float64) uint32 {
+	base := uint32((durMs+999)/1000) + 120
+	if factor <= 0 {
+		return base
+	}
+	if rel := math.Ceil(factor * float64(durMs) / 1000); rel > float64(base) {
+		return uint32(rel)
+	}
+	return base
 }
 
 // Replayer holds a population of N sessions, closed-loop inside each session (SPEC §3).
@@ -511,7 +529,7 @@ func (r *Replayer) runCall(ctx context.Context, key string, s Session, c Call, p
 
 // runCallIn is runCall for a session with lease state ls (nil: the E15 path, unchanged).
 func (r *Replayer) runCallIn(ctx context.Context, key string, s Session, c Call, plan []Planned, send time.Time, ls *leaseSession) (callRecord, time.Time) {
-	timeoutS := uint32((c.DurMs+999)/1000) + 120
+	timeoutS := callTimeoutS(c.DurMs, r.cfg.TimeoutFactor)
 	rec := callRecord{
 		Ts: send.UTC().Format(time.RFC3339Nano), TMs: ms(send.Sub(r.t0)),
 		Session: key, Trace: s.ID, Provider: s.Provider, Call: c.I, Class: c.Class,
