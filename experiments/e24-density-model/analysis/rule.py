@@ -4,14 +4,7 @@ Conditions 1-3 (no failures, no refusals, pace) are E15's, read from the rung's 
 slowdown limit for calls planned at >= 1 s, judged per class with enough calls and over the pooled rest; condition 5 is
 an added-latency limit for sub-second calls. E15's condition 4 is echoed for continuity, not judged.
 """
-import importlib.util
-import os
-
-_HOLDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "e15-session-density", "analysis",
-                      "holds.py")
-_spec = importlib.util.spec_from_file_location("e15_holds", _HOLDS)
-holds = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(holds)
+from _e15 import holds
 
 TAIL_MAX = 1.25  # condition 4: p95 slowdown of long calls, inclusive
 LONG_MS = 1000  # a call planned at >= this is long; below it, short

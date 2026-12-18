@@ -3,15 +3,9 @@
 The first failed rung of each cell gets one label, in order: memory_host, memory_budget, cpu, none. Only window
 samples (warmup_s <= t <= warmup_s + window_s) count. A missing sample value is skipped, never read as 0.
 """
-import importlib.util
 import math
-import os
 
-_HOLDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "e15-session-density", "analysis",
-                      "holds.py")
-_spec = importlib.util.spec_from_file_location("e15_holds", _HOLDS)
-holds = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(holds)
+from _e15 import holds
 
 DEFAULT_FLOOR_MB = 1536  # E15's host-floor default, used when params carry no floor_mb
 NEAR_FLOOR_MB = 2048  # memory (host): MemAvailable at or below floor + this at any window sample
