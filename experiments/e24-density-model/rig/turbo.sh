@@ -5,7 +5,7 @@
 #   status  the cpu0 scaling_driver, intel_pstate/no_turbo and MemTotal
 #   off     needs scaling_driver intel_pstate, else exit 5 ("pin the frequency with cpupower (SPEC §9)"). Records the
 #           old no_turbo in $E24_STATE_DIR/e24-no_turbo.prev (kept if already there, so a second off cannot lose it)
-#           and in the manifest with its UNDO, then writes 1
+#           and in the manifest with its UNDO (which also drops the state file), then writes 1
 #   on      writes back exactly the recorded value and drops the record; with none recorded, exit 1 and change nothing
 # The manifest is E15's (lib.sh: E15_MANIFEST, default ~/e15-manifest.md), in its line format; E24_MANIFEST overrides.
 # E24_STATE_DIR defaults to the manifest's directory. E24_SYS and E24_PROC replace /sys and /proc (tests). A write uses
@@ -44,15 +44,17 @@ off)
     echo "turbo.sh: no intel_pstate no_turbo switch: pin the frequency with cpupower (SPEC §9)" >&2
     exit 5
   fi
-  old=$(cat "$NT")
   if [ -f "$STATE" ]; then
-    echo "turbo.sh: already off, keeping the recorded no_turbo $(cat "$STATE") in $STATE"
+    old=$(cat "$STATE")
+    echo "turbo.sh: already off, keeping the recorded no_turbo $old in $STATE"
   else
+    old=$(cat "$NT")
     echo "$old" >"$STATE"
-    m_line "e24 turbo.sh off: no_turbo $old -> 1 (SPEC §9; old value also in $STATE) | UNDO: echo $old | ${S}tee $NT >/dev/null"
+    # The UNDO drops the state file too, so after a teardown the next off records (and undoes) afresh.
+    m_line "e24 turbo.sh off: no_turbo $old -> 1 (SPEC §9; old value also in $STATE) | UNDO: echo $old | ${S}tee $NT >/dev/null; rm -f $STATE"
   fi
   set_no_turbo 1
-  echo "turbo.sh: no_turbo 1 (was $old)"
+  echo "turbo.sh: no_turbo 1 (recorded prior value $old)"
   ;;
 on)
   if [ ! -f "$STATE" ]; then

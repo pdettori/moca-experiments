@@ -22,8 +22,13 @@ cat >"$T/path/stub" <<'S'
 #!/usr/bin/env bash
 echo "$(basename "$0") $*" >>"$STUB_CALLS"
 S
-chmod +x "$T/path/numactl" "$T/path/stub"
-for c in update-grub sudo reboot systemctl shutdown; do cp "$T/path/stub" "$T/path/$c"; done
+cat >"$T/path/update-grub" <<'S'
+#!/usr/bin/env bash
+echo "update-grub $*" >>"$STUB_CALLS"
+exit "${GRUB_RC:-0}"
+S
+chmod +x "$T/path/numactl" "$T/path/stub" "$T/path/update-grub"
+for c in sudo reboot systemctl shutdown; do cp "$T/path/stub" "$T/path/$c"; done
 CFG=$T/etc/default/grub.d/99-e24-mem-cap.cfg
 DRV=$T/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver
 NT=$T/sys/devices/system/cpu/intel_pstate/no_turbo
@@ -41,6 +46,9 @@ run() {
 calls() { tr '\n' ';' <"$T/calls"; }
 # undo_of TEXT: the UNDO command of the manifest's last line holding TEXT.
 undo_of() { grep -F -- "$1" "$M" | sed -n 's/^- .* | UNDO: //p' | tail -1; }
+# undos TEXT: how many manifest UNDO lines hold TEXT.
+undos() { grep -F -- "$1" "$M" | grep -c ' | UNDO: '; }
+STATE=$T/state/e24-no_turbo.prev
 
 out=$(NODES=2 run "$CAP" check 2>&1)
 check "check refuses two nodes" "$?/$(grep -c 'available: 2 nodes' <<<"$out")" "1/1"
@@ -71,6 +79,24 @@ check "verify records MemTotal in the manifest" "$(grep -c '^- .*verify.*MemTota
 echo "BOOT_IMAGE=/vmlinuz root=UUID=x ro quiet xmem=192G" >"$T/proc/cmdline"
 out=$(run "$CAP" verify 2>&1)
 check "verify refuses 188 GiB without the mem=192G token" "$?" "1"
+echo "BOOT_IMAGE=/vmlinuz root=UUID=x ro quiet mem=192G" >"$T/proc/cmdline"
+meminfo 178257920 # 170 GiB
+out=$(run "$CAP" verify 2>&1)
+check "verify refuses 170 GiB with mem=192G" "$?/$(grep -c '^MemTotal 170.0 GiB$' <<<"$out")" "1/1"
+meminfo 188743680 # 180 GiB
+run "$CAP" verify >/dev/null 2>&1
+check "verify accepts exactly 180 GiB" "$?" "0"
+meminfo 201326592 # 192 GiB
+run "$CAP" verify >/dev/null 2>&1
+check "verify accepts exactly 192 GiB" "$?" "0"
+printf 'MemFree:         1000 kB\n' >"$T/proc/meminfo"
+out=$(run "$CAP" verify 2>&1)
+check "verify fails with no MemTotal line" "$?/$(grep -c '^MemTotal unknown$' <<<"$out")" "1/1"
+printf 'MemTotal:       lots kB\n' >"$T/proc/meminfo"
+out=$(run "$CAP" verify 2>&1)
+check "verify fails with an unparseable MemTotal" "$?/$(grep -c '^MemTotal unknown$' <<<"$out")" "1/1"
+check "verify records the missing MemTotal as FAIL" "$(grep -c '^- .*verify: MemTotal unknown, FAIL' "$M")" "2"
+meminfo 197132288 # 188 GiB
 out=$(run "$CAP" status 2>&1)
 check "status: MemTotal and the cfg" "$(tr '\n' ';' <<<"$out")" "MemTotal 188.0 GiB;cfg $CFG present;"
 
@@ -84,6 +110,11 @@ env PATH="$T/path:$PATH" STUB_CALLS="$T/calls" bash -c "$(undo_of "$CFG")"
 check "the manifest's UNDO line, replayed as teardown.sh does, removes cfg" "$([ -e "$CFG" ] && echo cfg)" ""
 out=$(run "$CAP" bogus 2>&1)
 check "cap.sh: unknown verb is usage, exit 2" "$?/$(grep -c usage <<<"$out")" "2/1"
+n=$(undos "$CFG")
+out=$(GRUB_RC=1 run "$CAP" apply 2>&1)
+check "apply with a failing update-grub: exit non-zero, the UNDO already recorded" "$?/$(undos "$CFG")" "1/$((n + 1))"
+check "apply with a failing update-grub: its UNDO removes the cfg" "$(undo_of "$CFG")" "rm -f $CFG; update-grub"
+rm -f "$CFG"
 
 : >"$T/calls"
 out=$(run "$TURBO" status 2>&1)
@@ -93,13 +124,21 @@ out=$(run "$TURBO" on 2>&1)
 check "turbo on with nothing recorded: refused, no_turbo unchanged" "$?/$(cat "$NT")" "1/0"
 out=$(run "$TURBO" off 2>&1)
 check "turbo off: no_turbo 1" "$?/$(cat "$NT")" "0/1"
-check "turbo off: manifest records the old value with its undo" "$(undo_of 'no_turbo 0 -> 1')" "echo 0 | tee $NT >/dev/null"
+check "turbo off: manifest records the old value with its undo" "$(undo_of 'no_turbo 0 -> 1')" "echo 0 | tee $NT >/dev/null; rm -f $STATE"
 run "$TURBO" off >/dev/null 2>&1
 out=$(run "$TURBO" on 2>&1)
 check "turbo off/on round-trip restores prior value (off twice keeps the first)" "$?/$(cat "$NT")" "0/0"
 check "turbo: no sudo, reboot or systemctl" "$(calls)" ""
 out=$(run "$TURBO" on 2>&1)
 check "turbo on again: nothing recorded, refused" "$?/$(cat "$NT")" "1/0"
+n=$(undos 'no_turbo 0 -> 1')
+run "$TURBO" off >/dev/null 2>&1
+bash -c "$(undo_of 'no_turbo 0 -> 1')"
+check "turbo off, then teardown's replay: no_turbo 0, the state file gone" "$(cat "$NT")/$([ -e "$STATE" ] && echo state)" "0/"
+run "$TURBO" off >/dev/null 2>&1
+check "turbo off after a teardown: a fresh UNDO in the manifest" "$(cat "$NT")/$(undos 'no_turbo 0 -> 1')" "1/$((n + 2))"
+bash -c "$(undo_of 'no_turbo 0 -> 1')"
+check "replaying that fresh UNDO restores turbo" "$(cat "$NT")/$([ -e "$STATE" ] && echo state)" "0/"
 echo 1 >"$NT"
 run "$TURBO" off >/dev/null 2>&1
 run "$TURBO" on >/dev/null 2>&1
@@ -117,7 +156,7 @@ chmod a-w "$NT" "$T/etc/default/grub.d"
 : >"$T/calls"
 run "$TURBO" off >/dev/null 2>&1
 check "turbo off on a read-only no_turbo: sudo -n tee" "$(calls)" "sudo -n tee $NT;"
-check "turbo off on a read-only no_turbo: the undo uses sudo -n" "$(undo_of 'no_turbo 0 -> 1')" "echo 0 | sudo -n tee $NT >/dev/null"
+check "turbo off on a read-only no_turbo: the undo uses sudo -n" "$(undo_of 'no_turbo 0 -> 1')" "echo 0 | sudo -n tee $NT >/dev/null; rm -f $STATE"
 : >"$T/calls"
 run "$CAP" apply >/dev/null 2>&1
 check "apply into a read-only grub.d: sudo -n tee and update-grub" "$(calls)" "sudo -n tee $CFG;sudo -n update-grub;"
