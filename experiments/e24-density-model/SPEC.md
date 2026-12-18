@@ -1,259 +1,298 @@
-# E24 — a prospective test of the density model: does it predict N_max where it was never fitted?
+# E24 — how many coding-agent sessions does the host really hold, and what runs out first?
 
-Version: 0.1, 2026-12-16
-Status: **Design. Decisions D1–D5 taken by the user 2026-12-16 (§12): `long` only, warm-up 3600 s, all four arms,
-code option A, E16 deciding-rung seeds.**
-Parent: E15 (`experiments/e15-session-density/SPEC.md`; metal procedure in its §13; results in
-`experiments/e15-session-density/results/metal/RESULTS-METAL.md`). Lease arm: E17b (`experiments/e17-lease/`).
-Model: `analysis/density-model/` (README, `out/fit.json`, `out/REPORT-FIT.md`).
-E24 reuses E15's instrument, rig scripts and metal host unchanged, except where this document says so.
-"E15 §n" refers to E15's spec.
-Rig: the E15 metal host, an AWS m7i.metal-24xl (96 vCPU, 377 GiB, bare metal).
+Version: 0.2, 2026-12-17
+Status: **Design, for the user's review.** Replaces v0.1 (2026-12-16, `dd818a3`: a prospective test of the density
+model at the `long` point). v0.1's purpose, points and code choice are withdrawn (§14); its rig scripts are reused.
+`PLAN.md` is v0.1's and is rewritten after this spec is approved.
+Parents: E15 (`experiments/e15-session-density/`; metal procedure in its SPEC §13), E16 (`experiments/e16-low-duty/`),
+E17b (`experiments/e17-lease/`), E21 (lease free-page-reporting order). "E15 §n" refers to E15's spec.
+Rig: the E15 metal host, an AWS m7i.metal-24xl (96 vCPU = 48 cores × 2 threads, 377 GiB, bare metal, 1-vCPU guests).
 
 ---
 
 ## 1. The question
 
-**Does the density model, fitted to E15 metal and E17b, predict each arm's N_max, its binding resource, and the
-ratios between arms at a configuration it was never fitted on?**
+**On a 96-vCPU host, how many concurrent coding-agent sessions does each sandbox arm hold before a host resource,
+CPU or memory, runs out, and which one runs out first?** Asked on the host as it is (4 GiB per vCPU) and on the same
+host capped to 2 GiB per vCPU, at the corpus's own duty cycle and at a low one.
 
-Every density result so far was measured first and explained afterwards. E24 seals the model's output before any
-measured rung, then runs the rungs. A miss is reported as a miss. Nothing is tuned after the seal.
+### 1.1 Why: E15's 128 is not the host's capacity
 
-E24 also scores E15's sealed predictions 4 and 5, which were never run on metal (§10.2).
+E15 metal's sealed result, resident ∞ N_max = 128, is read as the host's capacity, and it is not one. At the first
+failed rung (N = 160) host CPU was 12% mean, CPU PSI ~0, MemAvailable ≥ 357 GiB, with 0 failed calls and 0
+refusals. The rung failed E15 §8 condition 4: p95 excess 453 ms against a limit of 379 ms, where the limit is 3× the
+N = 1 jitter (B = 126 ms). In elapsed time that is 10–60 s calls running a median 2.3% slow. The re-analysis
+(2026-12-17, E15 metal raw `data-v1`, resident ∞ N = 16 to 448) shows what the slowdown is, and what it is not:
+
+| reading | what it shows |
+|---|---|
+| sub-100 ms calls: p95 added latency 31–79 ms at every N from 16 to 448 | no queue or gate in the Exec path (driver, relay, worker, guest agent): those calls make the same trip and do not slow |
+| in-flight Execs at N = 160: mean 19, max 32 | far below `WORKER_MAX_CONCURRENT` = 256 and the 256 + 64 per relay connection |
+| `wait` calls (≥ 10 s sleeps, no CPU): ratio 0.998 at every N | the slowdown lives only in work that executes on a CPU |
+| CPU-executing classes (interpreter, build, test, opaque, vcs, write): 1.03–1.05 at N = 160, 1.10 at 256, 1.19–1.25 at 448, all together | a per-core speed loss, not disk (I/O-heavy classes slow no more; disk read ≤ 11 MB/s) |
+| turbo ratio (aperf/mperf) 1.58 idle → 1.42 at N = 256 → 1.34 at 448 | predicts 1.11× and 1.18×, against the 1.10× and 1.19× measured |
+| p95 slowdown of calls ≥ 1 s: 1.05 (N 160, CPU 12%) → 1.24 (448, 43%) → 1.75 (512, 54%) | a smooth rise from turbo loss, then a break near 50% host CPU, where 48 physical cores are busy and commands start sharing a core with a sibling thread |
+
+So E15's 128 answers "no slower than idle", and the host's CPU was nowhere near full. E16's 1024 at 1.49% duty was
+not a capacity either: its resident failure was the run-end burst (moca#705, fixed 2026-11-16), and with
+staggered end-sessions both arms held 1536, the ladder's top.
 
 ## 2. Goals, non-goals, anti-goals
 
 **Goals**
-- A sealed verdict on each model prediction (§10.1): N_max range per arm, binding resource per arm, ratios
-  between arms.
-- E15 predictions 4 and 5, scored as sealed in 2026-11 (§10.2).
-- Per-rung p95 against the model's predicted band, reported for the paper's model section.
+- Per arm and cell (§6): N_max under the rule of §4, and **the resource that ran out** at the first failed rung.
+- The curve behind each N_max: slowdown, host CPU, physical-core occupancy, memory, against N.
+- The memory case (§6, cell C): on a 2 GiB/vCPU host at low duty, resident ∞ runs out of memory while SBX and the
+  lease run further, and by how much.
+- A check of the frequency explanation of §1.1 (§9).
 
 **Non-goals**
-- No change to moca, and no change to the model after the seal. The model code and `fit.json` are committed at
-  or before the seal commit.
-- No new arm beyond E15's three and E17b's shipped lease.
+- No change to moca. Every arm runs current moca main (§5). The resident arm's patch lives in this repo.
+- No test of the density model. Its code stays in `analysis/density-model/` and may be run against E24's data
+  afterwards, as information.
+- No `long`, `no-infra` or mem512 point. E15 predictions 4 and 5 stay untested.
 
 **Anti-goals**
-- Re-fitting after seeing a rung.
-- A result that rests on a rig cap, such as workspaces, disk, the run cap or admission, rather than the host.
+- **A headline N_max with no resource behind it.** If a cell's first failure has neither a CPU nor a memory label
+  (§4.2), that is a finding like E15's 128: the cell's ladder stops, the cause is investigated and reported before
+  the next cell runs, and the headline says "no host resource ran out".
+- A result set by a rig cap (workspaces, disk, the run cap, admission, the driver's timeout) instead of the host.
+  The lease's admission budget is not a rig cap: it is how the lease ships (§5).
+- More than one N_max per cell. E15 reported four (sealed, abs, 1 s, CPU), and that is part of what confused readers.
 
-## 3. The model, as sealed
+## 3. Instrument
 
-`N_max = min(N_mem, N_cpu, N_tail)` at ladder resolution. The full definition is in
-`analysis/density-model/README.md`. In short:
-
-- **Load.** u = planned busy cores / 96: the driver's plan CPU of the running calls, plus 0.031 core-s per Exec
-  for per-command. On E15 metal it matches measured host CPU within ±6% up to N = 192.
-- **Tail.** Per call, excess = (run − dur) + ζ + σ·ξ·cpu − m_class, with
-  σ = u²(a + b·h + k_kind). `fit.json`: a = 1.5060, b = 0.3376, k_exec = 1.3662, k_lease = 0.1663.
-  ζ's per-Exec overhead and the limit max(3B, 50 ms) come from **E24's own N = 1 calibration** (§9).
-- **Populations.** A seeded rung's first N draws are the real run's exactly (`schedule/`). The later draws are
-  spread over a 12-member ensemble with ±2 s jitter on call ends, calibrated in `predict.py`. The output is
-  P(hold) per N and a distribution of N_max.
-- **N_cpu and N_mem.** The CPU binding (u = 0.9) and the 1536 MiB MemAvailable floor at the measured marginal
-  cost per session (`fit.json` `capacity`). At E15's default point N_cpu is 986–1,134 and N_mem is 4,445 or more,
-  so the model expects the tail to bind in every arm.
-
-**What is mechanistic and what is fitted.** The population, the plan, the load, the quantile, the limit and the
-ladder walk are mechanistic. σ's form and its four numbers, and the ξ and ζ pools, are fitted.
-
-**Known biases, stated before the seal** (`out/REPORT-FIT.md`, `out/predict-check/`):
-- **Conservative by about one ladder step at E15's default point.** Corpus-only predictions there:
-  - per-command: N_max 56 (P = 0.50) or 80 (P = 0.42); measured 80;
-  - resident ∞: 96 (P = 0.69) or 128 (P = 0.06); measured 128;
-  - resident 300 s: 96 (P = 0.76) or 128 (P = 0.15); measured 128.
-- **p95 too high at mid N**: by 2–13% at the median, up to 1.41 at p90 (resident 300 s), in sample.
-- **p95 about 25% too low at high call rates** (E16), because the growth of per-Exec overhead with call rate is
-  not modelled (§11).
-
-The user ruled on 2026-12-16 to seal the model as is, with no correction for the conservative bias.
-
-## 4. Points
-
-| point | H | corpus (data-v2, sha256 of `corpus.jsonl`) | sessions | duty | calls/s/session | held at T300 |
-|---|---|---|---|---|---|---|
-| default (E15 metal, measured) | 1800 s | `24050ae8…` | 4,147 | 9.54% | 0.01744 | 56.1% |
-| **long** | 7200 s | `a4d8b419…` | 4,147 | 6.31% | 0.0115 | 37.0% |
-| **no-infra** | 1800 s | `20dcb491…` | 3,254 | 8.31% | 0.02136 | 54.5% |
-
-The figures come from `analysis/tracelab/out/tables/sessions_summary.md`.
-
-### 4.1 `long` needs a longer warm-up
-
-The driver starts each session at a uniform call index (E15 §5.7). A gap capped at H outlasts a 35-minute rung
-both at H = 1800 s and at H = 7200 s, so with E15's 1200 s warm-up a `long` rung replays almost the default
-population (`analysis/density-model/out/planning/warmup.json`, N = 128, seeds 1–3):
-
-| point | warm-up | planned cores / session | held share at T = 300 s |
-|---|---|---|---|
-| default | 1200 s | 0.0807 | 0.593 |
-| long | 1200 s | 0.0799 | 0.583 |
-| long | 3600 s | 0.0574 | 0.438 |
-| long | 7200 s | 0.0575 | 0.384 |
-
-So `long` runs with a **3600 s warm-up**: the load has converged by then, and the held share is close to the
-corpus's 37%. A drift repeat runs at 7200 s with K doubled. This is a change to E15's procedure, so it is
-decision D1b. `no-infra` needs no change: at 1200 s its load per session is 0.0753, close to its 3600 s value of
-0.0751.
-
-**Decision D1 (user, 2026-12-16):** E24 runs `long` only. `no-infra` is deferred; E15 prediction 5 stays untested.
-
-## 5. Arms
-
-| arm | sandbox | code (D3, option A) |
-|---|---|---|
-| `sbx` | a fresh microVM per recorded call (E15) | E15 worker `904f7322…`, driver `4971f732…` |
-| `resident-inf` | one VM per session for its life (E15 resident patch) | E15 resident worker `47a3a7f0…`, driver `4971f732…` |
-| `resident-300` | the same, destroyed after 300 s idle (E15 §7.3) | as `resident-inf` |
-| `ship-300` | shipped lease mode, idle 300 s, standby depth 2 (E17B-R44) | E17b worker `83b00169…` (moca `c3adf490`), E17b driver `af058bb0…` |
-| control | no sandbox, once per point at its top rung (A2) | E15 driver |
-
-The binary hashes are from the rung records: E15 `default/sbx/N80`, `default/resident-inf/N128-repeat`, and
-E17b `default/ship-300/N128`. Guest RAM is 1024 MiB in every arm. Standby depth is 2 for `sbx` and `ship-300` and
-0 for resident (E15 §7.1).
-
-**Decision D2 (user, 2026-12-16):** all four arms.
-
-## 6. Code (decision D3)
-
-The model's per-command term (k_exec), the long-call spread in ζ, and σ were fitted on E15's code (moca
-`c13d5564` with the E15 resident patch). k_lease was fitted on E17b's code (moca `c3adf490`). Current moca main
-differs in its guest agent, free-page-reporting order, lease cache handling and level-2 path.
-
-| option | what runs | for | against |
-|---|---|---|---|
-| **A: the fit's code** (recommended) | each arm on the code its parameters were fitted on (§5) | a miss is the model's, not code drift; the binaries the E15 arms need are on the rig and hash-identical (read-only check 2026-12-16) | not what ships; the E17b lease worker on the rig was rebuilt on 2026-12-14 (hash `94fab348…`, not `83b00169…`), so it must be rebuilt from `c3adf490` and match the record hash, otherwise E24 stops (§11) |
-| B: current moca | `sbx` and `ship-300` on main; the resident arms need the E15 patch ported to main (new, unreviewed code) | the density of what ships | the parameters were fitted on other code; a miss cannot be told apart from drift; E24's calibration captures per-Exec overhead but not σ |
-| C: A, then a transfer run | A as sealed; afterwards `sbx` and `ship-300` on main at the same point, with their own calibration and a separate seal | both answers; the transfer is labelled as such | about +30–40% rig time |
-
-Mixing A and B within the sealed run invalidates the fit, so it is not offered.
-
-## 7. Configuration
-
-E15's metal procedure (E15 §13) is unchanged, except as follows:
+E15's instrument (driver, command library, corpus extraction, rig scripts) and metal procedure (E15 §13) apply,
+with v0.1's E24 rig scripts (sync, run chain, pull), except where this document says otherwise. Changes:
 
 | setting | E15 metal | E24 | why |
 |---|---|---|---|
-| warm-up at `long` | 1200 s | **3600 s**; drift repeat 7200 s, K × 2 | §4.1 (D1b) |
-| ladder start | each other point starts two steps below the arm's default N_max (E15 §10.3) | the same: `sbx` 56; `resident-inf`, `resident-300`, `ship-300` 80 | E15 rule; the lease starts as E17b did (R50) |
-| ladder | E15 metal ladder (§13) | the same, run to each arm's first failure | |
-| lease settings | — | E17b `ship-300` as run (idle 300 s, standby depth 2) | |
-| seeds | one run per cell (E15 §10.3) | D4 | |
+| holds rule | E15 §8, condition 4 in absolute ms | §4 | §1.1 |
+| per-call timeout | planned + 120 s | **max(planned + 120 s, 1.5 × planned)** | E15's CPU-only climbs stopped on one ~1,000 s call at +11% (resident ∞ N = 448), a driver limit |
+| end-session Execs | sent together at run end | staggered (`--end-session-defer`, E16) | the run-end burst is a driver artefact (E16 §5) |
+| `SH_MAX_RUNS` | 2048 | **4096** | resident holds one run per session; cell C reaches 3072 |
+| `SH_MAX_COMMITTED_MB` | 1 TiB | **4 TiB for `resident-inf` and `sbx`; the real budget for `lease`** (§5) | the budget charges a full 1 GiB per VM, so for resident and SBX it would bind before the host (E15 §7.2, E16); the shipped lease saves memory through it (§5) |
+| `WORKER_MAX_CONCURRENT` | 256 | **1024** | must never bind; checked at bring-up that resident sessions above it are not refused |
+| host-floor `SH_HOST_MEM_FLOOR_MB` | 1536 | 1536 | the memory limit for every arm (E15 §7.2) |
+| perf counters | climb rungs only | **every measured rung** (`perf stat -a`, 60 s every 300 s: IPC, LLC miss, aperf/mperf, DRAM read) | §9 and the CPU label |
+| physical-core occupancy | not measured | **every sample** (§4.2) | host CPU % counts threads, not cores |
+| CPU frequency | turbo on | turbo on, except §9 | turbo is how the host really runs |
 
-Every change to the host goes in the rig manifest with its undo, as in E15.
+## 4. The rule
 
-## 8. The verdict on a rung
+### 4.1 Holds
 
-E15 §8 applies unchanged: no failed call, no refusal, median class pace ≤ 10%, and p95 excess ≤ max(3B, 50 ms),
-with B and the class medians taken from the arm's own N = 1 calibration at that point. The absolute verdict
-(B + 250 ms) and E15 metal's supplementary readings (the 1 s limit, conditions 1–3 only) are reported beside it,
-not voted. The E15 metal repeat rules apply: drift on summed VM memory, and the re-run of grace-end artefacts
-with a 900 s grace.
+The host **holds** N sessions in an arm when, over the rung's window, all of these are true:
 
-**Decision D4, seeds.** E15 ran one rung per cell. The model's own uncertainty is mostly the population: which
-sessions replace the first N (§3). One seed per rung measures one draw.
-- **Option (a), E15 rule:** one seed per rung.
-- **Option (b), E16 §8 rule (taken by the user 2026-12-16):** each arm's two deciding rungs (the last hold and
-  the first failure) also run seed 2, a third seed runs on disagreement, and the majority decides.
+1. **No call fails** (E15 §8.1). A call cut by the per-call timeout of §3 is a failed call.
+2. **No call is refused** (E15 §8.2): no host-floor, budget, `busy`, `queue full` or `RESOURCE_EXHAUSTED` refusal,
+   no OOM kill.
+3. **Sessions keep their pace** (E15 §8.3 unchanged): median class pace ≤ 10%.
+4. **Long commands, at most 25% slow in the tail.** Per call planned at ≥ 1 s, slowdown = observed ÷ (planned +
+   m_class), where m_class is the class's median added latency in the arm's N = 1 probe (E15 §8.4). For each class
+   with at least 20 such calls in the window, the **p95 of slowdown is at most 1.25**. Classes with fewer than 20
+   are pooled into one group, judged the same way.
+5. **Short commands, at most 250 ms added in the tail.** Over all calls planned under 1 s, the p95 of (observed −
+   planned − m_class) is at most 250 ms.
 
-## 9. Calibration, then the seal
+Why these numbers (user decision 2026-12-17): at 9.5% duty about 90% of a session is the model thinking, so a 25%
+slower command costs the session about 2–3% of its time. And on E15's data the 1.25 tail falls where the curve breaks,
+at physical-core saturation (§1.1), so the limit lands on the host's CPU, not on noise. Sub-second commands are felt
+in milliseconds, so they keep an absolute limit.
 
-1. Bring-up, by option D3. For A: verify the E15 binaries' hashes; rebuild the E17b worker and driver from
-   `c3adf490` and check them against `83b00169…` and `af058bb0…`; run setup per E15 §13 with the E24 corpora.
-2. For each arm at each point: N = 1 baselines (seeds 1–5, warm-up 600 s, window 900 s, as E15 metal) and the
-   per-class probe. These give B, the limit, the class medians and ζ's per-Exec overhead pool.
-3. `predict.py` with `--zeta-from` pointing at each E24 calibration: seed 1, 12 members, jitter 2000 ms, the
-   point's warm-up, N on the ladder from the arm's start rung to 512.
-4. Write `predictions.json` from that output (§10). Commit it unsealed. **The user approves it, then it is sealed
-   at a commit**, with the model code and `fit.json` at or before that commit, and before any measured rung.
+N_max for a cell is the largest N on its ladder that holds with every smaller rung run holding too. Seeds:
+v0.1's D4 (b) stands (the last hold and the first failure each also run seed 2, a third seed on disagreement,
+majority decides). E15's footprint-drift repeat (sum of VM memory, > 10% over the window → repeat at the doubled
+warm-up with K doubled) and its grace-end re-run rule apply.
 
-## 10. Predictions (written after calibration, sealed before the first measured rung)
+E15's condition 4 is computed on every rung and shown in the per-rung table, for continuity. It is not a verdict
+and not a headline.
 
-### 10.1 The model's
+### 4.2 What ran out
 
-For each arm at each point that is run:
+The first failed rung of each cell gets exactly one label:
 
-- **N_max.** The sealed range is the smallest contiguous set of ladder rungs that holds at least 80% of the
-  model's N_max distribution, plus its mode.
-  - *Falsified by* a measured N_max outside the range.
-  - *Scored* as in range or out of range. If out, the signed number of ladder steps is reported.
-- **Binding resource.** Each arm's first failed rung fails condition 4, with no CPU, memory or disk binding,
-  because N_cpu and N_mem are an order of magnitude higher (§3).
-  - *Falsified by* any other binding or failing condition at the first failed rung.
-- **Ratios between arms.** N_max(sbx) / N_max(resident-inf), N_max(ship-300) / N_max(sbx), and
-  N_max(resident-300) / N_max(resident-inf). Each range is the central 80% of the ratio over independent draws
-  from the two arms' N_max distributions.
-  - *Falsified by* a measured ratio outside its range.
-- **Movement from the default point.** For each arm, the sign of N_max(point) − N_max(default measured). Default
-  measured is 80 for `sbx`, 128 for the resident arms (E15 metal) and 128 for `ship-300` (E17b).
-  - *Falsified by* the opposite sign.
-  - If the model gives both signs a probability of at least 20%, no claim is made.
-- **Per-rung p95** (reported, not voted): the share of measured rungs whose p95 falls inside the model's 5–95%
-  member band.
+- **memory (host)**: a host-floor refusal, an OOM kill, a `memory.events` max or oom on the worker slice, or
+  MemAvailable within 2 GiB of the floor at any sample in the window.
+- **memory (moca budget)**: not memory (host), and a `memory-budget` refusal. Only the `lease` arm can get it (§3).
+  It means moca's admission budget was full with nothing idle left to evict.
+- **CPU**: not memory, and over the window either the mean physical-core occupancy is ≥ 80% or the p95 of CPU PSI
+  `some avg10` is ≥ 1.0.
+- **none**: neither. See the anti-goal in §2.
 
-Planning figures (`out/planning/*.json`) use E15's calibrations as a stand-in, so they are **not** the
-predictions. They put `long` at 128 for `sbx` (P = 0.92) and at 128–160 for the other three arms, and `no-infra`
-at 96–128.
+**Physical-core occupancy** is the share of the 48 cores with at least one thread busy, from the per-CPU counters
+and `thread_siblings_list`. Sampled per-thread busy fractions bound it: the larger sibling's fraction is a lower
+bound, the sum capped at 1 an upper bound. Report both. The label uses the lower bound. (The exact method is left to
+the builder; the bounds are the minimum.)
 
-### 10.2 E15's, restated for scoring (verbatim from `experiments/e15-session-density/predictions-metal.json`)
+## 5. Arms, all on current moca main
 
-4. **"Longer gaps help SBX and resident 300 s, not resident ∞. At H = 7200 s, SBX's and resident 300 s's N_max
-   rise; resident ∞ stays within one ladder step of its default."**
-   - *Falsified by* "SBX or resident 300 s n_max at H = 7200 not above its default n_max, or resident ∞ moving
-     more than one ladder step".
-   - The defaults are E15 metal's measured 80, 128 and 128.
-   - *E24 note, recorded before measurement:* scored under the 3600 s warm-up of §4.1. At E15's 1200 s the `long`
-     point does not differ from `default` (§4.1).
-5. **"Removing host-infrastructure sessions and chains moves both arms the same way. Neither point reverses the
-   default result."**
-   - *Metric:* the sign of n_max(SBX) − n_max(resident ∞) at `no-infra` and `no-chains` against the default.
-     Default: 80 − 128 < 0.
-   - *E24 note:* not run. E24 runs `long` only (D1), so prediction 5 stays untested and is reported as such.
-
-The model's own reading of predictions 4 and 5 is part of §10.1, sealed with it.
-
-## 11. Risks and open items
-
-- **The lease code may not rebuild byte for byte.** The rig's moca rebuild reproduces the installed binary only
-  from a full tree of the commit. If the `c3adf490` worker does not hash to `83b00169…`, E24 stops for a user
-  ruling before any calibration of `ship-300`.
-- **The E15 resident patch is old code on a host that has since run E17–E23.** Before calibration, a smoke rung
-  at N = 8 per arm is compared with E15's N = 8 records: window calls and p95 within E15's rung-to-rung spread.
-- **Model biases** (§3) are stated, not corrected. A one-step-low miss is a likely outcome and is scored as a
-  miss.
-- *(Deferred point.)* **`no-infra` has 41% more calls per unit of duty than default** (0.02136 / 8.31 = 0.00257 against
-  0.01744 / 9.54 = 0.00183 calls/s per session per percentage point of duty, §4; `long`: 0.0115 / 6.31 = 0.00182). The unmodelled overhead growth with call rate (§3) leans its p95 low there.
-- **Memory at `long`.** A 3600 s warm-up means older resident VMs. E16 measured a plateau of about 148 MiB per VM
-  by 60–180 minutes, so N_mem stays above 2,400 at any N run.
-- **The run-end burst** (E16: 320 Execs per relay connection) cannot bind below N = 320, and the model expects
-  every first failure at or below 192.
-
-## 12. Decisions (taken by the user 2026-12-16)
-
-| # | decision | options | taken |
-|---|---|---|---|
-| D1 | points | `long`, `no-infra`, both | **`long`** (`no-infra` deferred) |
-| D1b | `long` warm-up | 1200 s (E15) / 3600 s / 7200 s | **3600 s**, drift repeat 7200 s (§4.1) |
-| D2 | arms | `sbx`, `resident-inf`, `resident-300`, `ship-300` | **all four** |
-| D3 | code | A / B / C (§6) | **A** (the fit's code) |
-| D4 | seeds | (a) one per rung / (b) E16's deciding-rung seeds | **(b)** |
-| D5 | rig budget | below | **≈ 69 h** (the `long` column) |
-
-**Rig time** (estimated). The rung durations are measured: E15 metal rung starts are 35–41 min apart at a 1200 s
-warm-up, and drift repeats at 2400 s are 57–60 min apart (E15 and E17b `record.json` `rung_start_ts`). A rung at
-3600 s is estimated at 79 min, a 7200 s repeat at 139 min, and one arm's N = 1 calibration at 3.5 h (five seeds of
-35 min plus probes of 34 min, E17b). The rung counts come from the planning figures (§10.1).
-
-| item | `long` (4 arms) | `no-infra` (4 arms) |
+| arm | what runs | settings |
 |---|---|---|
-| bring-up and smoke (A) | 3 h | (shared) |
-| N = 1 calibration, 4 × 3.5 h | 14 h | 14 h |
-| ladders | ~20 rungs × 79 min ≈ 26 h | ~16 rungs × 39 min ≈ 10.5 h |
-| drift repeats (E15 metal: 12 repeats over 26 resident first runs, none for `sbx`) | ~5 × 139 min ≈ 11.5 h | ~5 × 60 min ≈ 5 h |
-| seeds, D4 (b) | ~10 × 79 min ≈ 13 h | ~10 × 39 min ≈ 6.5 h |
-| control | 1.3 h | 0.7 h |
-| **total** | **≈ 69 h (56 h without D4 b)** | **≈ 37 h (30 h without D4 b), +3 h bring-up if run alone** |
+| `resident-inf` | one VM per session for its whole life | E15's resident patch (`experiments/e15-session-density/resident/`) **ported to moca main**; standby depth 0 |
+| `sbx` | a fresh microVM per recorded call | main as shipped; standby depth 2 |
+| `lease` | shipped lease mode, with E21's lower free-page-reporting order (#1322) | main's shipped lease defaults, the idle timeout as E17b `ship-300` (300 s); standby depth 2; **the real admission budget**, host RAM less the reserve, as E17b ran its lease arms (E17b SPEC §7) |
+| control | no sandbox, once per point at its top rung (A2) | driver only |
 
-Both points: ≈ 106 h. Option C adds about 25–35 h, for two arms' calibration and ladders on main.
+Guest RAM 1024 MiB, 1 vCPU, in every arm. One moca commit for all arms, fixed at bring-up and recorded with each
+binary's hash. zram (E19) is not on main and is not in the lease arm. `resident-300` and E17b's `ship-300` on its
+old code are not run.
+
+**Memory handling per arm** (user decision 2026-12-17).
+- **The guest.** Every arm boots main's golden snapshot, which carries the reporting-only balloon (`ab0c0358`,
+  balloon-fpr-v1). So every guest reports freed memory to the host at the kernel's order.
+- **`resident-inf`** gets that and nothing more: no page-cache drop and no lower reporting order. It is the plain
+  "VM kept for the session". E15 §7.2's "no guest-side reclaim" no longer holds on main, because of the balloon.
+- **`lease`** adds what ships with it: the 30 s page-cache drop, the lower reporting order (`e2e0088c`), and, through
+  the real budget, eviction of idle leases, idle-longest first, before any refusal (`remote-worker/internal/vmpool/
+  budget.go`, `admitOrEvictAtLocked`). An evicted lease restarts cold on its next call, and that cost shows in rule 4.
+- So the gap between `resident-inf` and `lease` is the lease's memory saving as shipped, and that gap is what cell C
+  measures.
+
+The resident port is new code: it has its own tests in this repo, and the bring-up smoke rung (§8) compares it with
+E15's N = 8 resident record on **latency** (window calls and p95 within E15's rung-to-rung spread). Memory per VM is
+expected to differ from E15's because of the balloon. It is reported, not judged.
+
+## 6. Hosts, points and cells
+
+**Hosts.**
+- **full**: the m7i.metal-24xl as it is, 377 GiB, 3.9 GiB per vCPU.
+- **capped**: the same host booted with `mem=192G` on the kernel command line, 2 GiB per vCPU. This is the shape of
+  AWS's compute-optimized `c7i.metal-24xl` (96 vCPU, 192 GiB, the same Sapphire Rapids generation). The cap is at
+  boot, so the kernel, the host's page cache and the stack live inside it as on a real c7i. A cgroup cap would leave
+  them outside.
+  - Before the cap, `numactl -H` must show one NUMA node. If there are two, `mem=` would leave one socket without
+    local memory, and the cap moves to a per-node method (left to the builder) or stops for a user ruling.
+  - The cap and its undo go in the rig manifest. After the reboot, MemTotal is recorded and the floor of §3
+    re-checked.
+
+**Points.**
+- **default**: E15's corpus, `24050ae8…`, 4,147 sessions, 9.54% duty.
+- **lowduty**: E16's band (1%, 2%], `0790d748…`, 456 sessions, 1.49% duty. At N above 456 sessions replay more than
+  once (E16 §3.1). Every rung reports its distinct-trace share and replayed duty.
+
+**Cells.**
+
+| cell | host | point | arms | expected to run out first |
+|---|---|---|---|---|
+| **A** | full | default | `resident-inf`, `sbx`, `lease` | CPU, every arm. Resident's N_max is the replacement for E15's 128 |
+| **B** | capped | default | `resident-inf` | CPU. Shows the cap does not matter at 9.5% duty |
+| **C** | capped | lowduty | `resident-inf`, `sbx`, `lease` | memory for `resident-inf` (~1,200 sessions at ~150 MiB/VM); CPU or ladder top for `sbx` and `lease` |
+
+Planning estimates, not predictions: on the capped host memory and CPU cross near 4% duty. Above it CPU runs out
+first, below it memory does.
+
+## 7. Ladders and warm-ups
+
+| cell | ladder | start | warm-up | why |
+|---|---|---|---|---|
+| A, B | 128, 192, 256, 320, 384, 448, 512, 576, 640, 768, 896, 1024 | two rungs below the sealed range's low end | 1200 s (E15 metal) | CPU decides; E15's warm-up keeps windows comparable |
+| C | 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072 | two rungs below the sealed range's low end | **3600 s**; drift repeat at 7200 s with K doubled | resident VMs grow for 1–3 h (E16 long rung: plateau ~150 MiB). A 1200 s warm-up sees VMs ≤ 55 min old, undercounts resident memory, and flatters resident ∞ |
+
+A cell's ladder runs to its first failure or its top. An N_max at the top is reported censored (≥).
+
+## 8. Procedure
+
+1. **Bring-up.** Fix the moca commit; build all arms from it; port and test the resident patch; apply §3's
+   settings; smoke each arm at N = 8 on the full host.
+2. **Calibration, full host.** N = 1 per arm at default (seeds 1–5 and the per-class probe, as E15 metal): the class
+   medians m_class.
+3. **Predictions** (§10), then the seal.
+4. **Cell A**, then the **frequency check** (§9).
+5. **Cap**: NUMA check, `mem=192G`, reboot, MemTotal and floor check.
+6. **Calibration, capped host**: N = 1 for `resident-inf` at default, and for all three arms at lowduty.
+7. **Cell B**, then **cell C**.
+8. **Uncap**: remove `mem=`, reboot, record the host as returned. The rig is left as the manifest says.
+
+## 9. Frequency check
+
+On the full host, `resident-inf` at default, with turbo off (`intel_pstate/no_turbo` = 1; the builder first checks
+that the driver is `intel_pstate`, and otherwise pins the frequency with `cpupower`). An N = 1 calibration with turbo
+off, then N = 160 and N = 256, seed 1 each. Prediction, sealed with §10: the median slowdown of CPU-executing calls
+of 10–60 s is ≤ 1.01 at 160 and ≤ 1.03 at 256 (turbo on, E15: 1.023 and 1.078). If it is not, the §1.1 explanation is
+wrong, and the report says so. Hyper-threading and cache sharing are then the named suspects, not tested here.
+This check is information: it changes no N_max.
+
+## 10. Predictions
+
+Written after the full-host calibration, from E15/E16 data and that calibration. Committed unsealed; **the user
+approves, then they are sealed at a commit before any measured rung** (cells B and C may be sealed after the capped
+calibration, still before their first measured rung). Per cell and arm: an N_max range of contiguous ladder rungs,
+and the label of §4.2. Plus the §9 prediction, and these three:
+- in cell C, `resident-inf` runs out of memory and `sbx` and `lease` each hold at least two ladder rungs more;
+- cell B's `resident-inf` N_max is within one rung of cell A's;
+- in cell A, every first failure is labelled CPU.
+
+## 11. Measurements and report
+
+Each rung keeps E15's record (calls, sessions, samples, worker log), plus §3's perf and occupancy samples, VM memory
+against age (E16 method), distinct-trace share and replayed duty.
+
+`RESULTS.md` leads with one table: per cell and arm, N_max and what ran out, with the host's CPU, physical-core
+occupancy and memory at that rung. One figure per cell: p95 slowdown (rule 4), host CPU, physical-core occupancy and
+MemAvailable against N, with the 1.25 line, so a reader can apply a stricter or looser limit. One paragraph explains
+E15's 128 (§1.1). When the results are in, `experiments/e15-session-density/results/metal/RESULTS-METAL.md` gets a
+short note at the top pointing to E24 for the host's capacity.
+
+## 12. Risks
+
+- **The resident port is new, unreviewed code on main.** The bring-up smoke compares it with E15 (§5). A mismatch
+  stops E24 for a ruling.
+- **The cell C ladder outruns the corpus.** At 1536 only ~30% of replayed sessions are distinct traces (E16), and
+  less above. `sbx` and `lease` may only be bounded by the ladder top (3072). Reported as censored, with the share.
+- **Low-duty resident memory may keep growing past 3 h.** E16 saw a plateau by 60–180 min on one rung. The drift
+  repeat guards a single rung, not the whole ladder. VM memory against age is reported for every cell C rung.
+- **The CPU label's 80% threshold is a judgement.** The occupancy bounds and PSI are reported, so a reader can
+  re-label.
+- **The memory crossover estimate rests on ~150 MiB per resident VM**, measured on E15's guest without the balloon
+  and at ages ≤ 55 min at default duty. Main's balloon may lower it, and busier sessions may raise it. If cell B runs
+  out of memory before CPU, that is a result, not a failure.
+- **The lease's budget eviction turns memory pressure into cold restarts.** In cell C the lease may then fail rule 4
+  on restart latency before any refusal. That is labelled CPU or none by §4.2, and is reported with the eviction count.
+- **Lease and SBX at high N have untested paths on main** (lease churn and per-Exec rates at thousands of sessions).
+  Any refusal is labelled by §4.1 condition 2 and investigated under the anti-goal.
+
+## 13. Rig time (estimated)
+
+Rung times are E15/v0.1's: 40 min at a 1200 s warm-up, 79 min at 3600 s, 139 min for a 7200 s drift repeat, 3.5 h
+per N = 1 calibration.
+
+| item | hours |
+|---|---|
+| bring-up, resident port check, smoke | 4 |
+| calibrations: 3 full + 1 capped default + 3 capped lowduty, × 3.5 h | 24.5 |
+| cell A: ~15 rungs, ~6 drift repeats at 60 min, ~6 seed rungs | 20 |
+| frequency check: calibration + 2 rungs | 5 |
+| cap and uncap, with checks | 1.5 |
+| cell B: ~4 rungs, ~2 repeats, ~2 seed rungs | 6 |
+| cell C: ~17 rungs × 79 min, ~8 repeats × 139 min, ~6 seed rungs × 79 min | 49 |
+| **total** | **≈ 110 h** (≈ 95 h without D4 b's seeds; ≈ 104 h without cell B) |
+
+## 14. Decisions
+
+**Taken by the user, 2026-12-17**
+- E24 changes purpose: from testing the density model to measuring the real limit (§1). v0.1's D1 (`long`) and D3
+  (the fit's code) are withdrawn.
+- Rule: a 25% tail slowdown for commands ≥ 1 s, 250 ms for sub-second ones (§4.1).
+- A second host shape by capping memory at boot, at 2 GiB per vCPU (§6).
+- Arms: SBX and the lease against resident ∞ (§5).
+- Code: current moca main for every arm (§5).
+- The lease runs on the real admission budget; resident and SBX on the never-binding one. A budget refusal is
+  labelled "memory (moca budget)" (§3, §4.2, §5).
+- Resident VMs get main's golden snapshot with its reporting-only balloon and none of the lease-only reclaim (§5).
+- v0.1's D4 (b) seeds stand. v0.1's D5 budget (69 h) is superseded by §13, pending approval.
+
+**Calls made in writing this spec (for the user to check)**
+- Cells A/B/C as in §6, with B run for `resident-inf` only.
+- The lowduty point is E16's (1%, 2%] band, for comparability with E16, not the larger ≤ 2% set (1,151 sessions).
+- The §4.1 details: slowdown against the N = 1 class median, per class with ≥ 20 calls, small classes pooled.
+- The §4.2 labels and their thresholds (2 GiB above the floor; 80% physical-core occupancy or CPU PSI 1.0).
+- The per-call timeout max(planned + 120 s, 1.5 × planned); staggered end-sessions; `SH_MAX_RUNS` 4096,
+  `WORKER_MAX_CONCURRENT` 1024.
+- Ladders and warm-ups of §7, including the 3072 top for cell C.
+- Lease arm on main's shipped defaults with a 300 s idle timeout.
+- Predictions written by hand from E15/E16 and calibration; the density model is not sealed.
+- The directory keeps its name `e24-density-model` until the plan, where a rename (e.g. `e24-host-limit`) is
+  proposed.
+- v0.1's `long` calibration and smoke rungs (`1a00d31`) and its unsealed `predictions.json` (`0c706e4`) are kept in
+  history and not used.
