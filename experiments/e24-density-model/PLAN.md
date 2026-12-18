@@ -481,9 +481,12 @@ numbers below are the spec's.
 - [ ] **Step 2:** `rig/sync.sh`, then on the rig `chain.sh bringup`. Expected: `binaries.sha256` written; the worker
   banner for `e24-resident` matches Task 7's expected string. If the worker refuses `SH_LEASE_RECLAIM_FREE_MB=1`,
   stop for a user ruling.
-- [ ] **Step 3:** `chain.sh smoke`. Expected: each arm completes N = 8. `e24-resident` window calls and p95 are within
-  E15's N = 8 spread (§5). The `e24-resident` judge guard is ok: leaseEnds only `reset`.
-- [ ] **Step 4:** `chain.sh cal-full`. Expected: three `baseline.json` files at default, no class undercovered.
+- [ ] **Step 3:** `chain.sh cal-full`. Expected: three `baseline.json` files at default, no class undercovered, and
+  every calibration rung's guard ok (`judge.py --guard-only`).
+- [ ] **Step 4:** `chain.sh smoke` (after the calibration: rung.sh needs a baseline, ruling R8). Expected: each arm
+  completes N = 8. `e24-resident` window calls and p95 are within E15's N = 8 spread (§5). The `e24-resident` judge
+  guard is ok: leaseEnds only `reset`. Check one real worker.log's `lease start`/exec lines against results.py's
+  VM-identity parser (ruling R14), and that the first `pull.sh` passes its leak scan.
 - [ ] **Step 5:** `rig/pull.sh`; commit the small files under `results/`:
   `data(e24): v0.2 bring-up, smoke and full-host calibration`.
 
@@ -492,8 +495,9 @@ numbers below are the spec's.
 - [ ] **Step 1:** Write `predictions.json` from the calibration, E15 and E16 (§10.1): cell A ranges and labels for 3
   arms, the §9 prediction, cell B within one rung of A, cell C (resident memory, sbx and lease ≥ 2 rungs more).
 - [ ] **Step 1b:** Fill `resource-params.json`'s `m_vm_mib` and `standby_mib` from the smoke and calibration rungs
-  and E16/E21 data, with each source named in the file. Run `resource.py` (Task 11a) for cells A and C, and merge its
-  output as the `"model"` block (§10.2), with the crossover duty. Commit the model code state and the parameters
+  and E16/E21 data, with each source named in the file. Run `resource.py` (Task 11a) for cell A, and merge its output as the
+  `"model"` block (§10.2). The model's cell C and crossover duty follow in Task 15 step 2 from the measured capped
+  MemTotal (rulings R24, R25). Commit the model code state and the parameters
   in the same commit as, or before, the unsealed predictions. Run `check_predictions.py`. Expected: no errors.
 - [ ] **Step 2:** Commit unsealed: `docs(e24): v0.2 predictions, UNSEALED draft for the user's approval`.
 - [ ] **Step 3:** After the user approves, set `"sealed": true` (both sets seal together), commit
