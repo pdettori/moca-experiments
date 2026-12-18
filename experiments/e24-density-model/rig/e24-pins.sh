@@ -8,4 +8,4 @@
 # E24_MOCA_PIN is a full 40-hex sha of moca main. The all-zero value below is a PLACEHOLDER: the controller must
 # replace it with the main sha fixed at bring-up before any rig run (and record it in that commit's message). lib.sh
 # e24_require_pin refuses to start setup.sh or rung.sh while it is the placeholder or is not a full sha.
-E24_MOCA_PIN=0000000000000000000000000000000000000000
+E24_MOCA_PIN=55236bf142387dcb6990775ef3f20f26f990cf10
