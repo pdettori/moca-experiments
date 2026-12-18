@@ -8,6 +8,8 @@
 #          | ship-1800     (E22: E22=1 on E20's profile, fresh-metal; the shipped lease at the 1800 s idle ceiling)
 #          | ship-300-l2   (E17d: E17D=1, fresh-metal; ship-300 at lease+processes, the level-2 restart rule, library-l2.json)
 #          (E20: E20=1, fresh-metal; E17c's arms on the E20_ROOTFS arm's leaf -- blk, pmem-nodax, pmem-dax, pmem-dax-pin)
+#          | e24-resident | e24-sbx | e24-lease   (E24: E24=1, fresh-metal; main's lease mode as a resident VM, SBX, the
+#            shipped lease; experiments/e24-density-model/SPEC.md §5)
 #   N      session population (>= 1)
 #   POINT  default | short | long | no-infra | no-chains | smoke | mem512 | lowduty   (points.sh: corpus
 #          /srv/e15/corpora/<its corpus>, library, workspace template, image size)
@@ -15,6 +17,7 @@
 #          | squeeze | squeeze-256   (E17b: E17B=1, fresh-metal; arms ship-300 and sbx; 1024 and 256 MiB guests)
 #          | pycache-l2 | squeeze-l2   (E17d: E17D=1, fresh-metal; sbx ship-300 ship-300-l2, and ship-300 ship-300-l2)
 #          | pycache-baked   (E20: E20=1, fresh-metal; pycache on the baked fixture's template and leaves)
+#          (E24: E24=1, fresh-metal; default and lowduty run e24-resident e24-sbx e24-lease control)
 #
 # Environment (defaults are SPEC §10.2's):
 #   E15_WARMUP_S 600 (fresh-metal resident arms 1200; lib.sh e15_default_warmup)   E15_WINDOW_S 900   E15_SPREAD_S 60   E15_GRACE_S 300   E15_SEED 1
@@ -38,6 +41,11 @@
 #                      starts with the driver, START_DELAY_S the warm-up, WINDOW_S the window, into perf.jsonl, and is
 #                      stopped at the rung's end as E16's rung-perf.sh stopped it. The sampler inherits E24 too
 #                      (sample.sh: core_occ_lo, core_occ_hi).
+#                      E24=1 is also a profile (lib.sh; E17B=1's lease plumbing at E24_MOCA_PIN, the -e24 binaries). Its
+#                      arms run e15-driver-e24 with --timeout-factor 1.5 --end-session-defer (SPEC §3); e24-resident and
+#                      e24-lease in lease mode (idle 86400 s and 300 s), e24-resident with --lease-end-reset (SPEC §5).
+#                      The worker's start banner must carry the arm's lease settings (e24-resident: SPEC §5's; e24-lease:
+#                      main's defaults, lease_fpr_order=4 and the 30 s cache drop), or the driver is not started.
 # The N=1 baseline is the pooled N1/baseline.json that baseline.sh writes (see "the N=1 baseline").
 #
 # Steps:
@@ -70,6 +78,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib.sh"
 # shellcheck source=points.sh
 . "$HERE/points.sh"
+# E24 profile (E24=1, which implies E17B=1; never with E17C, E17D or E20): refuse a missing or placeholder E24_MOCA_PIN,
+# first, before any host change.
+[ "${E24:-}" != 1 ] || e24_require_pin
 # E20 profile (E20=1, which implies E17C=1 and E17B=1; never with E17D): the same for E20_MOCA_PIN, first.
 [ "${E20:-}" != 1 ] || e20_require_pin
 # E17d profile (E17D=1, which implies E17C=1 and E17B=1): the same for E17D_MOCA_PIN, first.
@@ -181,7 +192,12 @@ if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E15_END_SESSION_DEFER:-0}" = 1 
 fi
 # E17b (E17B=1, ruling E17B-R4): every arm runs the -e17b driver binaries (setup.sh builds them); the sealed
 # e15-driver and e15-driver-defer are never run, so their sha256 in the sealed records stay valid.
-if [ "${E17B:-}" = 1 ]; then
+# E24 (E24=1, ruling R5): every arm runs e15-driver-e24 (setup.sh builds it from this repo's driver; it has --timeout-factor
+# and --lease-end-reset), and its N=1 baseline is matched on it; no sealed or -e17b driver runs.
+if [ "${E24:-}" = 1 ]; then
+  DRIVER=$E15_BIN/e15-driver-e24
+  BASE_DRIVER=$DRIVER
+elif [ "${E17B:-}" = 1 ]; then
   DRIVER=${DRIVER}-e17b
   BASE_DRIVER=${BASE_DRIVER}-e17b
 fi
@@ -505,6 +521,32 @@ else
       lease_cache_drop_rec=1
       log "worker banner: lease_cache_drop=$lease_cache_drop ($ARM)"
     fi
+    # E24 (E24=1; SPEC §5): a lease-mode arm's banner must carry its lease settings, else the driver is not started.
+    # e24-resident is main's lease mode with every lease-only memory step off (worker_env); e24-lease the shipped lease
+    # at main's defaults, with #1322's lower page reporting order and the 30 s cache drop. lease_cache_drop is judged on
+    # the drop (before the slash: the ceiling is not a setting here); the other fields whole.
+    if [ "${E24:-}" = 1 ] && e17b_lease_arm "$ARM"; then
+      case "$ARM" in
+      e24-resident) want24="lease_idle=24h0m0s/24h0m0s lease_reclaim_free=1MiB lease_cache_drop=off lease_fpr_order=kernel" ;;
+      e24-lease) want24="lease_cache_drop=30s lease_fpr_order=4" ;;
+      esac
+      for kv in $want24; do
+        k24=${kv%%=*}
+        got24=""
+        case " $banner " in *" $k24="*)
+          got24=${banner#* "$k24"=}
+          got24=${got24%% *}
+          ;;
+        esac
+        [ -n "$got24" ] ||
+          die "the worker's banner has no $k24= field (a worker older than the E24 pin? lease_fpr_order is moca #1314's): $banner; E24 arm $ARM cannot be confirmed. The driver was not started"
+        cmp24=$got24
+        [ "$k24" != lease_cache_drop ] || cmp24=${got24%%/*}
+        [ "$k24=$cmp24" = "$kv" ] ||
+          die "the worker's banner says $k24=$got24 but $ARM needs $kv (SPEC §5; $DIR/worker.env). The driver was not started. Banner: $banner"
+      done
+      log "worker banner: $ARM lease settings as SPEC §5 ($want24)"
+    fi
   fi
   # Attach check: the worker's own "attached" line is not enough (a refused duplicate Hello still
   # logs it). One probe Exec through the relay must reach this worker within E15_ATTACH_TIMEOUT_S
@@ -543,10 +585,19 @@ if e17b_lease_arm "$ARM"; then
     lease_flag=("${mode_flags[@]}" "${lease_flag[@]:1}")
   fi
 fi
+# E24 (E24=1; SPEC §3, §5): every e24 arm's per-call timeout is max(planned + 120 s, 1.5 x planned), and its run-end
+# session ends are staggered (E16's --end-session-defer); e24-resident ends each session's VM by a LeaseControl reset
+# (--lease-end-reset), so its run-end resets are staggered too. control (the null responder, A2) keeps E15's flags.
+e24_flag=()
+if [ "${E24:-}" = 1 ]; then
+  case "$ARM" in e24-resident | e24-sbx | e24-lease) e24_flag=(--timeout-factor 1.5 --end-session-defer) ;; esac
+  [ "$ARM" != e24-resident ] || lease_flag+=(--lease-end-reset)
+fi
 # E17b (E17B-R22): every E17b rung (ship-* and sbx) records py_shmem's stdout, the guest's Shmem in kB, for
-# freed_from_shmem.py; a point whose library has no py_shmem simply records nothing. The sealed driver never gets it.
+# freed_from_shmem.py; a point whose library has no py_shmem simply records nothing. The sealed driver never gets it,
+# nor does E24's (its library has no py_shmem).
 stdout_flag=()
-if [ "${E17B:-}" = 1 ]; then
+if [ "${E17B:-}" = 1 ] && [ "${E24:-}" != 1 ]; then
   stdout_flag=(--record-stdout py_shmem)
   # gate-256 (E17c Task 10): py_analyze's stdout carries the gate library's peak_rss_kb line
   [ -z "${E17C_GATE_LIBRARY:-}" ] || stdout_flag=(--record-stdout "py_shmem,py_analyze")
@@ -567,7 +618,7 @@ fi
 MOCA_RELAY_EXEC_TOKEN=$(cat "$E15_SECRETS/exec.token") "$DRIVER" \
   --corpus "$CORPUS" --library "$LIBRARY" --seed "$SEED" --n "$N" \
   --warmup-s "$WARMUP" --window-s "$WINDOW" --spread-s "$SPREAD" --grace-s "$GRACE" \
-  --target "$TARGET" --sandbox-id e15 --run-id "$RUN_ID" --out "$DIR" "${end_flag[@]}" "${start_flag[@]}" "${scan_flag[@]}" "${lease_flag[@]}" "${stdout_flag[@]}" \
+  --target "$TARGET" --sandbox-id e15 --run-id "$RUN_ID" --out "$DIR" "${end_flag[@]}" "${start_flag[@]}" "${scan_flag[@]}" "${lease_flag[@]}" "${stdout_flag[@]}" "${e24_flag[@]}" \
   >"$DIR/driver.log" 2>&1 &
 driver_pid=$!
 # Memory watchdog (Task 8 mem512 OOM incident): host MemAvailable below E15_MEMAVAIL_FLOOR_MIB
@@ -690,6 +741,8 @@ ship_wbin=""
 [ "${E17C:-}" != 1 ] || ship_wbin+=" \"ship-300-nd\": \"$(worker_bin ship-300-nd)\","
 # E17d: ship-300-l2's entry, resolved only under E17D=1.
 [ "${E17D:-}" != 1 ] || ship_wbin+=" \"ship-300-l2\": \"$(worker_bin ship-300-l2)\","
+# E24: the e24 arms' entries, resolved only under E24=1.
+[ "${E24:-}" != 1 ] || ship_wbin+=" \"e24-resident\": \"$(worker_bin e24-resident)\", \"e24-sbx\": \"$(worker_bin e24-sbx)\", \"e24-lease\": \"$(worker_bin e24-lease)\","
 # E17d (E17D=1): the rung's lease mode and restart rule, and whether its snapshot advertises lease-processes-v1.
 e17d_rec=0 e17d_mode="" e17d_lp=0
 if [ "${E17D:-}" = 1 ]; then
@@ -802,7 +855,10 @@ p = {
     **({"idle_timeout_s": int("${IDLE_S:-0}"), "lease_banner": os.environ.get("E15_LEASE_BANNER") or None,
         "set_mode_failed_calls": int("$set_mode_failed"), "rung_failed": json.loads('$rung_failed'),
         "token_issuer": "$(e17b_lease_arm "$ARM" && e17b_token_iss)"}
-       if arm.startswith("ship-") else {}),
+       if arm.startswith(("ship-", "e24-resident", "e24-lease")) else {}),
+    # E24 (E24=1; SPEC §3, §5): the e24 arms' driver settings (e24_flag above)
+    **({"timeout_factor": 1.5, "end_session_defer": True, "lease_end_reset": arm == "e24-resident"}
+       if "${E24:-}" == "1" and arm.startswith("e24-") else {}),
     # E17c (E17C=1, ship-* arms; ruling R-a): the banner's lease_cache_drop= value as printed (the rung checked it).
     **({"lease_cache_drop": os.environ.get("E15_LEASE_CACHE_DROP")} if "$lease_cache_drop_rec" == "1" else {}),
     **({"snapshot_image": "$(worker_snapimg)", "guest_ram_mb": int("$(worker_guest_ram_mb)")} if "${E17B:-}" == "1" else {}),

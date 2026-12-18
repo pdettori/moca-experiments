@@ -54,6 +54,12 @@
 #        files in workspaces/, summed (state/disk_read_max_mbs) and the single stream
 #        (state/disk_read_single_mbs); measured again when that device changes
 #   9.   Redis by digest, in podman storage under /srv/e15/containers
+#
+# E24 profile (E24=1, lib.sh; experiments/e24-density-model/SPEC.md §5, §8): E17B=1's steps at E24_MOCA_PIN in its own
+# checkout ($E15_ROOT/moca-e24, node stamp node-e24: the relay runs from it), with its own binaries: microvm-worker-e24 and
+# null-responder-e24 (stamp go-stock-e24), and e15-driver-e24 (stamp go-driver-e24) from this repo's driver; the
+# end-to-end check's stamp is e2e-e24. No sealed or -e17b binary is written. No snapshot is built here: the leaf is
+# experiments/e17-lease/rig/snapshot-e17b.sh's (E24=1 E17B=1).
 set -euo pipefail
 E15_PROG=setup.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -61,6 +67,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib.sh"
 # shellcheck source=points.sh
 . "$HERE/points.sh"
+# E24 profile (E24=1, which implies E17B=1; never with E17C, E17D or E20): refuse a missing or placeholder
+# E24_MOCA_PIN, first, before any host change.
+[ "${E24:-}" != 1 ] || e24_require_pin
 # E20 profile (E20=1, which implies E17C=1 and E17B=1; never with E17D): the same for E20_MOCA_PIN, first. Its
 # checkout ($E15_ROOT/moca-e20), node and stock-build stamps follow E15_MOCA_PIN (lib.sh) like E17d's; no snapshot
 # is built here (E20's leaves are experiments/e20-pmem-dax-rootfs/rig/snapshot-e20.sh's).
@@ -232,6 +241,7 @@ fi
 mapfile -t GOENV_USER < <(e15_goenv user)
 NODE_STAMP=node
 [ "${E17B:-}" = 1 ] && NODE_STAMP=node-e17b # its own stamp: the sealed checkout's "node" stamp is never overwritten
+[ "${E24:-}" != 1 ] || NODE_STAMP=node-e24 # E24: moca-e24's (its relay's) deps, never E17b's stamp
 if ! stamp_ok "$NODE_STAMP" "$E15_MOCA_PIN"; then
   log "moca: pi-fork submodule + npm ci + build, pnpm install --frozen-lockfile (logs in $E15_LOGS)"
   git -C "$E15_MOCA" submodule update --init --quiet pi-fork
@@ -263,7 +273,16 @@ k=$(src_key driver)
 # PR #34 (ruling E17B-R37): with E17B unset, an EXISTING e15-driver or e15-driver-defer whose stamp records another
 # source key is not rebuilt (refuse_driver_rebuild dies naming both keys) unless E15_ACK_DRIVER_REBUILD=1; a fresh rig
 # has no stamp and builds as before.
-if [ "${E17B:-}" = 1 ]; then
+if [ "${E24:-}" = 1 ]; then
+  # E24 (ruling R5): its own driver binary and stamp, from this repo's driver as staged (src/COMMIT; Tasks 1-2's
+  # --timeout-factor and --lease-end-reset). No sealed or -e17b driver, nor their stamps, is written.
+  if ! stamp_ok go-driver-e24 "$k"; then
+    (cd "$E15_SRC/driver" && env "${GOENV_USER[@]}" go build -o "$E15_BIN/e15-driver-e24" .) >"$E15_LOGS/go-driver-e24.log" 2>&1 ||
+      die "driver (e24) build failed; see $E15_LOGS/go-driver-e24.log"
+    stamp_set go-driver-e24 "$k"
+    m_note "built $E15_BIN/e15-driver-e24 (src $k, sha256 $(sha256_of "$E15_BIN/e15-driver-e24"); E24). PURGE: rm -f $E15_BIN/e15-driver-e24"
+  fi
+elif [ "${E17B:-}" = 1 ]; then
   # E17b (ruling E17B-R4): the driver and its defer variant go to their own -e17b binaries and stamp; the sealed
   # e15-driver, e15-driver-defer and their stamps are never written, whatever their state.
   if ! stamp_ok go-driver-e17b "$k"; then
@@ -552,7 +571,11 @@ e2e_leaf=$E15_SNAPIMG e2e_stamp=e2e e2e_pending=0
 if [ "${E17B:-}" = 1 ]; then
   e2e_leaf=$(worker_snapimg) || exit 1
   e2e_stamp=e2e-e17b
-  if [ ! -f "$E15_SNAPDIR/$e2e_leaf/manifest.json" ]; then
+  [ "${E24:-}" != 1 ] || e2e_stamp=e2e-e24 # E24: its own stamp
+  if [ ! -f "$E15_SNAPDIR/$e2e_leaf/manifest.json" ] && [ "${E24:-}" = 1 ]; then
+    log "E24=1: no E17b snapshot $E15_SNAPDIR/$e2e_leaf: the end-to-end check is skipped. Build the leaf with E24=1 E17B=1 experiments/e17-lease/rig/snapshot-e17b.sh --ram-mb 1024 --leaf $e2e_leaf, then re-run E24=1 setup.sh for the check"
+    e2e_pending=1
+  elif [ ! -f "$E15_SNAPDIR/$e2e_leaf/manifest.json" ]; then
     log "E17B=1: no E17b snapshot $E15_SNAPDIR/$e2e_leaf: the end-to-end check is skipped. Build the leaves with experiments/e17-lease/rig/snapshot-e17b.sh --ram-mb 1024 (and --ram-mb 256), then re-run E17B=1 setup.sh for the check"
     e2e_pending=1
   fi

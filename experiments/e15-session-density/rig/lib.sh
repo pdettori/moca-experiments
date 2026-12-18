@@ -77,6 +77,25 @@ E15_SHARED=/opt/serverless-harness
 E15_MOCA_PIN=c13d55649777e69ec7649d6fa8c08f4acb1f4e2e
 E15_MOCA_URL=${E15_MOCA_URL:-https://github.com/rossoctl/moca.git}
 
+# E24 profile (experiments/e24-density-model/SPEC.md §5, §8; ruling R5): E24=1 is E17B=1 (the lease plumbing the
+# lease-mode arms need: sandbox tokens, the relay's token keys, LeaseControl, the banner capture; exported to child
+# scripts) except that the pin is E24_MOCA_PIN (experiments/e24-density-model/rig/e24-pins.sh), the checkout
+# $E15_ROOT/moca-e24, and the stock worker, null-responder, driver and their stamps are E24's own (-e24; stock_worker_bin,
+# null_bin, stock_stamp; setup.sh), so no -e17b binary is overwritten. Its arms are e24-resident, e24-sbx and e24-lease
+# (worker_env), and the fresh-metal ladder runs on to 3072 (E15_LADDER_EXTRA, cell C). E24 is exclusive with E17C, E17D,
+# E20 and E21_CONFIRM (each runs its own pin). With E24 unset (or anything but 1) nothing here runs.
+if [ "${E24:-}" = 1 ]; then
+  for _e24_v in E17C E17D E20 E21_CONFIRM; do
+    if [ "${!_e24_v:-}" = 1 ]; then
+      printf 'lib.sh: E24=1 and %s=1 are exclusive profiles (each runs its own moca pin)\n' "$_e24_v" >&2
+      exit 3
+    fi
+  done
+  unset _e24_v
+  export E17B=1
+  E15_LADDER_EXTRA="1280 1536 1792 2048 2560 3072"
+fi
+
 # E17b profile (experiments/e17-lease/PLAN-E17B.md): with E17B=1 every arm runs from E17B_MOCA_PIN
 # (experiments/e17-lease/rig/e17b-pins.sh) in its own checkout, $E15_ROOT/moca-e17b (set below), so
 # setup.sh's clone, build stamps, snapshot key, relay, microvm-worker and guest agent all follow it.
@@ -197,6 +216,17 @@ if [ "${E17B:-}" = 1 ]; then
     # shellcheck disable=SC1090
     . "$_e21_f"
   fi
+  if [ "${E24:-}" = 1 ]; then
+    for _e24_f in "$_e17b_here/../../e24-density-model/rig/e24-pins.sh" "$_e17b_here/../../e24/rig/e24-pins.sh"; do
+      [ -f "$_e24_f" ] && break
+    done
+    [ -f "$_e24_f" ] || {
+      printf 'lib.sh: E24=1 but no e24-pins.sh at %s or %s\n' "$_e17b_here/../../e24-density-model/rig/e24-pins.sh" "$_e17b_here/../../e24/rig/e24-pins.sh" >&2
+      exit 3
+    }
+    # shellcheck disable=SC1090
+    . "$_e24_f"
+  fi
   case "$E15_ROOT" in
   */e15-rig-test.*)
     # shellcheck disable=SC1090
@@ -217,6 +247,8 @@ if [ "${E17B:-}" = 1 ]; then
     # shellcheck disable=SC2153 # assigned by the pin file sourced above
     E15_MOCA_URL=$E21_CONFIRM_URL
   fi
+  # shellcheck disable=SC2153 # assigned by the pin file sourced above (empty when it is missing: e24_require_pin)
+  [ "${E24:-}" != 1 ] || E15_MOCA_PIN=${E24_MOCA_PIN:-}
 fi
 # e17b_require_pin: refuse an E17B_MOCA_PIN that is not a full 40-hex sha or is the all-zero placeholder.
 # setup.sh and rung.sh call it when E17B=1; teardown.sh does not (it must always be able to undo).
@@ -269,6 +301,18 @@ e20_require_pin() {
   esac
   printf '%s' "${E20_MOCA_PIN:-}" | grep -qE '^[0-9a-f]{40}$' ||
     die "E20_MOCA_PIN '${E20_MOCA_PIN:-}' is not a full 40-hex sha (e20-pins.sh)"
+}
+
+# e24_require_pin: the same for E24_MOCA_PIN (e24-pins.sh; a missing one is refused too). setup.sh and rung.sh call it
+# when E24=1, before every other pin check; teardown.sh does not.
+e24_require_pin() {
+  case "${E24_MOCA_PIN:-}" in
+  0000000000000000000000000000000000000000)
+    die "E24_MOCA_PIN is still the placeholder (all zeros) in e24-pins.sh; replace it with the moca main sha fixed at bring-up (SPEC §8) before any rig run"
+    ;;
+  esac
+  printf '%s' "${E24_MOCA_PIN:-}" | grep -qE '^[0-9a-f]{40}$' ||
+    die "E24_MOCA_PIN '${E24_MOCA_PIN:-}' is not a full 40-hex sha (e24-pins.sh)"
 }
 
 # Ports (SPEC §4): relay attach, relay exec, null-responder (control arm), worker /stats, Redis.
@@ -326,6 +370,10 @@ if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E22:-}" = 1 ] && [ "${E20:-}" =
 # E17d (E17D=1, fresh-metal only; spec §14.2): ship-300-l2 is ship-300 (the same worker env) whose driver mints the mode
 # lease+processes and runs the level-2 restart rule on library-l2.json (e17d_lease_flags, e17d_arm_library).
 if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17D:-}" = 1 ]; then E15_ARMS+=(ship-300-l2); fi
+# E24 (E24=1, fresh-metal only; experiments/e24-density-model/SPEC.md §5): e24-resident (main's lease mode with every
+# lease-only memory step off and a 24 h idle timeout, reset at the session's end), e24-sbx (main's SBX) and e24-lease (the
+# shipped lease, idle 300 s, the real admission budget), all on the -e24 stock worker (worker_env, worker_bin).
+if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E24:-}" = 1 ]; then E15_ARMS+=(e24-resident e24-sbx e24-lease); fi
 E15_LADDER=(1 8 16 24 32 40 48 56 64 80 96 128)
 # fresh-metal (SPEC §13, user decision 2026-11-04): the ladder extends past 128 until one arm fails,
 # resident arms warm up 1200 s (their VMs are still growing at 600 s), and footprint drift is judged
@@ -348,6 +396,7 @@ e15_default_warmup() {
   fresh-metal:ship-300-nd) echo 1200 ;;                                              # E17c: as ship-300
   fresh-metal:ship-1800) echo 1200 ;;                                                # E22: as ship-300
   fresh-metal:ship-300-l2) echo 1200 ;;                                              # E17d: as ship-300
+  fresh-metal:e24-resident | fresh-metal:e24-sbx | fresh-metal:e24-lease) echo 1200 ;; # E24 cells A, B (SPEC §7)
   *) echo 600 ;;
   esac
 }
@@ -897,6 +946,7 @@ E15_MOCA=$E15_ROOT/moca
 [ "${E17D:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e17d # E17d profile (above): its own checkout
 [ "${E20:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e20   # E20 profile (above): its own checkout
 [ "${E21_CONFIRM:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e21c # E21 confirmation (above): its own checkout
+[ "${E24:-}" != 1 ] || E15_MOCA=$E15_ROOT/moca-e24   # E24 profile (above): its own checkout
 E15_SNAPDIR=$E15_ROOT/snapshots
 E15_SNAPIMG=e15
 E15_TEMPLATE=$E15_ROOT/template/workspace.img
@@ -1093,10 +1143,20 @@ stop_rung_units() {
   kill_vm_cgroups
 }
 
+# e15_lease_budget_mb: the shipped lease's admission budget, host RAM (MemTotal in $E15_MEMINFO) less 8192 MiB (E17b
+# spec §6; E24's e24-lease). Dies when MemTotal is unreadable or leaves nothing.
+e15_lease_budget_mb() {
+  local mem_kb
+  mem_kb=$(awk '/^MemTotal:/{print $2}' "$E15_MEMINFO" 2>/dev/null)
+  [[ "$mem_kb" =~ ^[1-9][0-9]*$ ]] || die "worker_env: no MemTotal in $E15_MEMINFO: the lease admission budget (host RAM - 8192 MiB) cannot be derived"
+  [ $((mem_kb / 1024 - 8192)) -gt 0 ] || die "worker_env: host RAM $((mem_kb / 1024)) MiB leaves no admission budget above 8192 MiB"
+  echo $((mem_kb / 1024 - 8192))
+}
+
 # worker_env ARM OUT [IMAGE_MB]: write the worker's non-secret environment for ARM (SPEC §7.1-§7.2).
 # IMAGE_MB is the point's workspace image size (points.sh E15_P_IMAGE_MB; default 256).
 worker_env() {
-  local arm=$1 out=$2 image_mb=${3:-256} depth committed=$E15_MAX_COMMITTED_MB slots=256 snap ram
+  local arm=$1 out=$2 image_mb=${3:-256} depth committed=$E15_MAX_COMMITTED_MB slots=256 runs=$E15_MAX_RUNS snap ram
   snap=$(worker_snapimg) || exit 1
   ram=$(worker_guest_ram_mb) || exit 1
   case "$arm" in
@@ -1117,13 +1177,18 @@ worker_env() {
     # ("must be a positive integer"; vmpool treats <= 0 as the default) and a shipped lease is promoted from a standby,
     # so depth 0 (the E15 resident patch's setting, E17a) is not a configuration the shipped worker has.
     depth=2
-    local mem_kb top=0 n
-    mem_kb=$(awk '/^MemTotal:/{print $2}' "$E15_MEMINFO" 2>/dev/null)
-    [[ "$mem_kb" =~ ^[1-9][0-9]*$ ]] || die "worker_env: no MemTotal in $E15_MEMINFO: the lease admission budget (host RAM - 8192 MiB) cannot be derived"
-    committed=$((mem_kb / 1024 - 8192))
-    [ "$committed" -gt 0 ] || die "worker_env: host RAM $((mem_kb / 1024)) MiB leaves no admission budget above 8192 MiB"
+    local top=0 n
+    committed=$(e15_lease_budget_mb) || exit 1
     for n in "${E15_LADDER[@]}"; do [ "$n" -le "$top" ] || top=$n; done
     slots=$((top + 256))
+    ;;
+  e24-resident | e24-sbx | e24-lease)
+    # E24 (E24=1; SPEC §3, §5): standby depth 2 in every arm (the stock worker refuses 0), 1024 slots and 4096 runs (never
+    # binding: cell C reaches 3072 resident sessions), and a 4 TiB budget that never binds except for e24-lease, whose
+    # real budget (host RAM - 8192 MiB, as E17b's lease arms) is how the lease ships. e24-resident's lease knobs below.
+    [ "${E24:-}" = 1 ] || die "worker_env: arm $arm exists only under E24=1"
+    depth=2 slots=1024 runs=4096 committed=4194304
+    if [ "$arm" = e24-lease ]; then committed=$(e15_lease_budget_mb) || exit 1; fi
     ;;
   *) die "worker_env: no worker for arm $arm" ;;
   esac
@@ -1151,7 +1216,7 @@ worker_env() {
     echo "SH_GUEST_RAM_MB=$ram"
     echo "SH_STANDBY_DEPTH=$depth"
     echo "WORKER_MAX_CONCURRENT=$slots"
-    echo "SH_MAX_RUNS=$E15_MAX_RUNS"
+    echo "SH_MAX_RUNS=$runs"
     echo "SH_MAX_COMMITTED_MB=$committed"
     echo "SH_HOST_MEM_FLOOR_MB=$E15_FLOOR_MB"
     echo "SH_WORKSPACE_IMAGE_MB=$image_mb"
@@ -1165,6 +1230,10 @@ worker_env() {
     lease-30) printf 'E15_RESIDENT=1\nE15_RESIDENT_IDLE_S=30\n' ;;
     lease-120) printf 'E15_RESIDENT=1\nE15_RESIDENT_IDLE_S=120\n' ;;
     ship-300-nd) echo "SH_LEASE_CACHE_DROP_S=0" ;; # E17c: the idle page-cache drop off (moca #974; unset = 30 s)
+    # E24 (SPEC §5): the resident arm is main's lease mode with every lease-only memory step off: a 24 h idle timeout,
+    # no page-cache drop, the kernel's page reporting order, and a reclaim target of 1 MiB so the host floor refuses
+    # before lease reclaim evicts. e24-lease and e24-sbx set no SH_LEASE_*: the worker's defaults stand (the banner).
+    e24-resident) printf 'SH_LEASE_IDLE_DEFAULT_S=86400\nSH_LEASE_IDLE_CEILING_S=86400\nSH_LEASE_CACHE_DROP_S=0\nSH_LEASE_FPR_ORDER=kernel\nSH_LEASE_RECLAIM_FREE_MB=1\n' ;;
     esac
     # E21 confirmation (E21_CONFIRM=1): the worker's lease free-page reporting order (moca #1314); unset = its default
     [ "${E21_CONFIRM:-}" != 1 ] || [ -z "${E21_WORKER_FPR_ORDER:-}" ] || echo "SH_LEASE_FPR_ORDER=$E21_WORKER_FPR_ORDER"
@@ -1173,13 +1242,21 @@ worker_env() {
 
 # E17b (E17B=1, ruling E17B-R3): the stock worker and null-responder are built to their own binaries
 # and stamp, so the sealed E15/E16/E17a binaries are never overwritten. Unchanged with E17B unset.
-stock_worker_bin() { if [ "${E17B:-}" = 1 ]; then echo "$E15_BIN/microvm-worker-e17b"; else echo "$E15_BIN/microvm-worker"; fi; }
-null_bin() { if [ "${E17B:-}" = 1 ]; then echo "$E15_BIN/null-responder-e17b"; else echo "$E15_BIN/null-responder"; fi; }
-stock_stamp() { if [ "${E17B:-}" = 1 ]; then echo go-stock-e17b; else echo go-stock; fi; }
-# e17b_require_build: under E17B=1 the stock binaries must have been built at E15_MOCA_PIN (rung.sh).
+# E24 (E24=1, ruling R5): its own -e24 binaries and go-stock-e24 stamp win over E17b's, so no -e17b binary is overwritten.
+stock_worker_bin() {
+  if [ "${E24:-}" = 1 ]; then echo "$E15_BIN/microvm-worker-e24"; elif [ "${E17B:-}" = 1 ]; then echo "$E15_BIN/microvm-worker-e17b"; else echo "$E15_BIN/microvm-worker"; fi
+}
+null_bin() {
+  if [ "${E24:-}" = 1 ]; then echo "$E15_BIN/null-responder-e24"; elif [ "${E17B:-}" = 1 ]; then echo "$E15_BIN/null-responder-e17b"; else echo "$E15_BIN/null-responder"; fi
+}
+stock_stamp() { if [ "${E24:-}" = 1 ]; then echo go-stock-e24; elif [ "${E17B:-}" = 1 ]; then echo go-stock-e17b; else echo go-stock; fi; }
+# e17b_require_build: under E17B=1 the stock binaries must have been built at E15_MOCA_PIN (rung.sh); under E24=1 the
+# -e24 ones (stock_stamp).
 e17b_require_build() {
-  stamp_ok go-stock-e17b "$E15_MOCA_PIN" ||
-    die "E17B=1 but the go-stock-e17b build stamp in $E15_STATE is not for $E15_MOCA_PIN; run setup.sh with E17B=1"
+  local prof=E17B=1
+  [ "${E24:-}" != 1 ] || prof=E24=1
+  stamp_ok "$(stock_stamp)" "$E15_MOCA_PIN" ||
+    die "$prof but the $(stock_stamp) build stamp in $E15_STATE is not for $E15_MOCA_PIN; run setup.sh with $prof"
 }
 # e17b_lease_arm ARM: true for an E17b shipped-lease arm (ship-*) under E17B=1, for E17c's ship-300-nd under E17C=1 and
 # for E17d's ship-300-l2 under E17D=1.
@@ -1189,13 +1266,24 @@ e17b_lease_arm() {
   ship-300-nd) [ "${E17C:-}" = 1 ] ;;
   ship-300-l2) [ "${E17D:-}" = 1 ] ;;
   ship-1800) [ "${E22:-}" = 1 ] ;;
+  e24-resident | e24-lease) [ "${E24:-}" = 1 ] ;; # E24's lease-mode arms (e24-sbx is not one)
   *) false ;;
   esac
 }
 # e17b_idle_timeout_s ARM: the lease idle timeout of a ship arm (the token's idle_timeout_s claim); ship-300-nd's and
-# ship-300-l2's are 300.
+# ship-300-l2's are 300. E24 (SPEC §5): e24-resident's is 86400 (24 h), e24-lease's 300 (E17b's ship-300).
 e17b_idle_timeout_s() {
   e17b_lease_arm "$1" || die "e17b_idle_timeout_s: $1 is not a ship arm (E17B=1)"
+  case "$1" in
+  e24-resident)
+    echo 86400
+    return
+    ;;
+  e24-lease)
+    echo 300
+    return
+    ;;
+  esac
   local s=${1#ship-}
   s=${s%-nd}
   echo "${s%-l2}"
@@ -1244,12 +1332,22 @@ worker_snapimg() {
       echo "e20-${E15_MOCA_PIN:0:8}-$(e20_fixture)-$(e20_rootfs_dev)${E20_FPR_ORDER:+-o$E20_FPR_ORDER}"
     elif [ "${E17D:-}" = 1 ]; then
       echo "e17d-${E15_MOCA_PIN:0:8}-$ram"
+    elif [ "${E24:-}" = 1 ]; then
+      # E24 (E24=1; SPEC §5): snapshot-e17b.sh's leaf at the E24 pin and checkout, e17b-<E24 pin8>-1024: 1024 MiB guests
+      # in every arm
+      [ "$ram" = 1024 ] || die "E24=1 runs 1024 MiB guests only (E17B_GUEST_RAM_MB=$ram; SPEC §5)"
+      echo "e17b-${E15_MOCA_PIN:0:8}-$ram"
     elif [ "${E17C:-}" = 1 ]; then echo "e17c-${E15_MOCA_PIN:0:8}-$ram"; else echo "e17b-${E15_MOCA_PIN:0:8}-$ram"; fi
   else
     echo "$E15_SNAPIMG"
   fi
 }
 worker_guest_ram_mb() { if [ "${E17B:-}" = 1 ]; then e17b_guest_ram_mb; else echo 1024; fi; }
+# e17b_snapshot_profile: the profile snapshot-e17b.sh builds this profile's leaf under (its own check wants E17B, E17C or
+# E17D set; E24's leaf is E17b's builder at the E24 pin, so E24=1 E17B=1).
+e17b_snapshot_profile() {
+  if [ "${E17D:-}" = 1 ]; then echo E17D=1; elif [ "${E17C:-}" = 1 ]; then echo E17C=1; elif [ "${E24:-}" = 1 ]; then echo "E24=1 E17B=1"; else echo E17B=1; fi
+}
 # e17b_require_snapshot: under E17B=1, the selected leaf must hold a manifest.json (rung.sh before any host change,
 # start_worker before the worker starts); a no-op with E17B unset.
 e17b_require_snapshot() {
@@ -1263,7 +1361,7 @@ e17b_require_snapshot() {
     return 0
   fi
   [ -f "$E15_SNAPDIR/$leaf/manifest.json" ] ||
-    die "no E17b snapshot $E15_SNAPDIR/$leaf (manifest.json): build it with $(if [ "${E17D:-}" = 1 ]; then echo E17D=1; elif [ "${E17C:-}" = 1 ]; then echo E17C=1; else echo E17B=1; fi) experiments/e17-lease/rig/snapshot-e17b.sh --ram-mb $ram --leaf $leaf"
+    die "no E17b snapshot $E15_SNAPDIR/$leaf (manifest.json): build it with $(e17b_snapshot_profile) experiments/e17-lease/rig/snapshot-e17b.sh --ram-mb $ram --leaf $leaf"
   # E17d (E17D=1): every arm runs on one leaf, and ship-300-l2 needs the process kinds, so the leaf must advertise
   # lease-processes-v1 (the worker refuses a process kind on a snapshot without it).
   if [ "${E17D:-}" = 1 ]; then
@@ -1348,6 +1446,11 @@ worker_bin() {
   ship-300-l2)
     # E17d only (E17D=1): the same stock worker as ship-300
     [ "${E17D:-}" = 1 ] || die "worker_bin: no worker for arm $1"
+    stock_worker_bin
+    ;;
+  e24-resident | e24-sbx | e24-lease)
+    # E24 only (E24=1): the -e24 stock worker (stock_worker_bin)
+    [ "${E24:-}" = 1 ] || die "worker_bin: no worker for arm $1"
     stock_worker_bin
     ;;
   resident-inf | resident-300) echo "$E15_BIN/microvm-worker-resident" ;;
