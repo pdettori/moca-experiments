@@ -45,11 +45,13 @@ staggered end-sessions both arms held 1536, the ladder's top.
 - The memory case (§6, cell C): on a 2 GiB/vCPU host at low duty, resident ∞ runs out of memory while SBX and the
   lease run further, and by how much.
 - A check of the frequency explanation of §1.1 (§9).
+- A sealed test of a resource-level density model (§10.2) beside the hand-written predictions (§10.1), each scored
+  on its own.
 
 **Non-goals**
 - No change to moca. Every arm runs current moca main (§5), configured by worker and driver settings only.
-- No test of the density model. Its code stays in `analysis/density-model/` and may be run against E24's data
-  afterwards, as information.
+- No test of v0.1's tail model (`N_tail`, fitted to E15's absolute-ms rule). Its code stays in
+  `analysis/density-model/` and may be run against E24's data afterwards, as information.
 - No `long`, `no-infra` or mem512 point. E15 predictions 4 and 5 stay untested.
 
 **Anti-goals**
@@ -224,13 +226,44 @@ This check is information: it changes no N_max.
 
 ## 10. Predictions
 
-Written after the full-host calibration, from E15/E16 data and that calibration. Committed unsealed; **the user
-approves, then they are sealed at a commit before any measured rung** (cells B and C may be sealed after the capped
-calibration, still before their first measured rung). Per cell and arm: an N_max range of contiguous ladder rungs,
-and the label of §4.2. Plus the §9 prediction, and these three:
+Two sets, sealed together in one commit before any measured rung, and scored separately in `RESULTS.md`. Both are
+committed unsealed first; **the user approves, then they are sealed** (cells B and C may be sealed after the capped
+calibration, still before their first measured rung).
+
+### 10.1 Hand-written
+
+Written after the full-host calibration, from E15/E16 data and that calibration. Per cell and arm: an N_max range of
+contiguous ladder rungs, and the label of §4.2. Plus the §9 prediction, and these three:
 - in cell C, `resident-inf` runs out of memory and `sbx` and `lease` each hold at least two ladder rungs more;
 - cell B's `resident-inf` N_max is within one rung of cell A's;
 - in cell A, every first failure is labelled CPU.
+
+### 10.2 The resource model (user decision 2026-12-17)
+
+A resource-level density model in `analysis/density-model/`, committed before the seal, generates cells A and C's
+predictions. Per cell and arm, `N_model = min(N_cpu, N_mem)`, and the smaller term names the predicted label:
+
+- **N_cpu = C_cpu ÷ c_session.**
+  - c_session is a session's CPU demand in cores: its replayed work share (the driver plan's busy cores per session
+    at the point, after the warm-up, as v0.1's load term computes) plus lifecycle CPU per call × calls per second.
+    Lifecycle CPU is the restore and teardown cost of a per-command VM (`sbx`), and of a lease's cold restarts
+    (`lease`); for `resident-inf` it is zero after the first call.
+  - **C_cpu is a sealed parameter: 48 cores**, the host's physical cores. §1.1 shows the 25% rule breaking where the
+    physical cores are full (about 50% host CPU), so the 96 hyper-threads are not the capacity. v0.1 used 0.9 × 96,
+    which would put cell A near 1,000 sessions. A miss on N_cpu therefore shows whether this assumption was wrong.
+- **N_mem = (MemTotal − reserve − floor − standby memory) ÷ (m_vm × h_arm).**
+  - m_vm is a VM's steady footprint per arm, taken from the calibration and E16/E21 data and sealed as an input.
+  - h_arm is the held fraction, the share of a session's time its VM is alive under the arm's lifetime policy,
+    computed from the replayed schedule:
+    - `resident-inf`: 1;
+    - `lease`: inside a call or within 300 s after one ends;
+    - `sbx`: inside a call.
+  - Standby memory is the standby depth × the standby footprint, per host, not per session.
+- **The prediction** is the largest ladder rung at or below N_model, with a range of that rung and the next. The label
+  is `memory_host` when N_mem < N_cpu, else `cpu`.
+- **The crossover.** For `resident-inf` on the capped host, the model also gives the duty at which N_cpu = N_mem.
+  This is computed by scaling the point's work share, and sealed as a number. It is scored against cells B and C's
+  measured labels: a crossover above 1.49% and below 9.54% is consistent with B labelled CPU and C labelled memory.
 
 ## 11. Measurements and report
 
@@ -240,7 +273,14 @@ against age (E16 method), distinct-trace share and replayed duty.
 `RESULTS.md` leads with one table: per cell and arm, N_max and what ran out, with the host's CPU, physical-core
 occupancy and memory at that rung. One figure per cell: p95 slowdown (rule 4), host CPU, physical-core occupancy and
 MemAvailable against N, with the 1.25 line, so a reader can apply a stricter or looser limit. One paragraph explains
-E15's 128 (§1.1). When the results are in, `experiments/e15-session-density/results/metal/RESULTS-METAL.md` gets a
+E15's 128 (§1.1).
+
+Also in `RESULTS.md` (user decision 2026-12-17):
+- **Memory per session**, per arm at every rung: summed VM memory ÷ N, with standby VMs reported separately (told
+  apart through the worker log's restore events, as E16's VM-age analysis does).
+- **Cell A, long calls:** the slowdown of calls ≥ 30 s for `sbx` (per-command) against `resident-inf` at equal host
+  CPU, as E15 metal's `compare_slowdown.py` tabulates.
+- **Prediction scores:** §10.1 and §10.2 scored separately, in or out of range, with signed ladder steps when out. When the results are in, `experiments/e15-session-density/results/metal/RESULTS-METAL.md` gets a
 short note at the top pointing to E24 for the host's capacity.
 
 ## 12. Risks
@@ -302,7 +342,14 @@ per N = 1 calibration.
   `WORKER_MAX_CONCURRENT` 1024.
 - Ladders and warm-ups of §7, including the 3072 top for cell C.
 - Lease arm on main's shipped defaults with a 300 s idle timeout.
-- Predictions written by hand from E15/E16 and calibration; the density model is not sealed.
+- Hand-written predictions from E15/E16 and calibration (§10.1).
+- The resource model's C_cpu = 48 physical cores, sealed as an explicit parameter (§10.2).
+
+**Taken by the user, 2026-12-17 (paper side)**
+- A resource-level density model generates cells A and C's predictions, sealed with the hand-written ones and scored
+  separately (§10.2).
+- `RESULTS.md` reports memory per session per arm at every rung, with standbys separate, and cell A's ≥ 30 s
+  per-command vs resident slowdown at equal host CPU (§11).
 - The directory keeps its name `e24-density-model` until the plan, where a rename (e.g. `e24-host-limit`) is
   proposed.
 - v0.1's `long` calibration and smoke rungs (`1a00d31`) and its unsealed `predictions.json` (`0c706e4`) are kept in

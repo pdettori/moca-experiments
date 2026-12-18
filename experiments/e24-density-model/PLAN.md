@@ -396,8 +396,9 @@ numbers below are the spec's.
 **Interfaces:**
 - Produces:
   - `check_predictions(pred: dict, ladders: dict) -> list[str]` (empty means valid). Each cell × arm needs a range
-    of contiguous ladder rungs and a label from §4.2's set. It also requires the §9 prediction and §10's three
-    claims.
+    of contiguous ladder rungs and a label from §4.2's set. It also requires the §9 prediction and §10.1's three
+    claims. The file has two sets with the same `cells` shape: the hand-written one at the top level and the
+    resource model's under `"model"` (cells A and C, plus `"crossover_duty"`), SPEC §10.2. Both are validated.
   - `results.py RUNS_DIR OUT_DIR` writes:
     - `RESULTS.md`, opening with the headline table: cell, arm, N_max (≥ when censored), what ran out, host CPU,
       `core_occ_lo`/`hi`, MemAvailable at the first failure;
@@ -405,18 +406,73 @@ numbers below are the spec's.
       - the E15 condition-4 column;
       - distinct-trace share and replayed duty (median), computed as E16's `analysis/results.py` does;
       - the guard block's `lease_ends` and `budget_evictions_delta` for every arm (§12: lease evictions);
+      - **memory per session**: summed live-VM memory ÷ N, and standby VM memory as a separate column. Standby and
+        session VMs are told apart by cgroup through the worker log's restore events, as E16's `vm_age.py` does
+        (SPEC §11);
+    - for cell A, the slowdown of calls ≥ 30 s, `e24-sbx` against `e24-resident` at equal host CPU, as E15 metal's
+      `results/metal/compare_slowdown.py` tabulates (SPEC §11);
     - VM memory against age for every cell C rung, through E16's `analysis/vm_age.py`;
     - one figure per cell, `fig-cell-{A,B,C}.png`: p95 tail slowdown with the 1.25 line, host CPU, occupancy and
       MemAvailable against N.
-  - It scores each prediction as in or out, giving the signed ladder steps when out.
+  - It scores each prediction as in or out, giving the signed ladder steps when out, **for each set separately**
+    (hand-written, then model), in two tables. The model's crossover duty is scored against the B and C labels
+    (SPEC §10.2).
 
 - [ ] **Step 1: Write the failing tests**: `test_range_must_be_contiguous`; `test_label_must_be_known`;
   `test_requires_section10_claims`; `test_headline_marks_censored` (a top-of-ladder cell renders `≥ 1024`);
-  `test_score_out_of_range_steps`; `test_rung_table_has_guard_and_duty_columns`.
+  `test_score_out_of_range_steps`; `test_rung_table_has_guard_and_duty_columns`;
+  `test_memory_per_session_separates_standbys` (two session VMs of 100 MiB and one standby of 50 MiB at N = 2 →
+  100 MiB per session, 50 MiB standby); `test_two_prediction_sets_scored_separately`;
+  `test_model_set_validated` (a model range that is not contiguous is an error).
 - [ ] **Step 2: Run** `python3 -m pytest experiments/e24-density-model/analysis -q`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Before writing the figure code, load the `dataviz` skill.
 - [ ] **Step 4: Run** the tests. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(e24): predictions check and results report (SPEC §10, §11)`.
+
+### Task 11a: The resource-level density model
+
+**Files:**
+- Create: `analysis/density-model/resource.py`, `analysis/density-model/test_resource.py`,
+  `analysis/density-model/resource-params.json`
+- Modify: `analysis/density-model/README.md` (a section on the resource model; v0.1's tail model is unchanged)
+
+**Interfaces:**
+- Consumes: `population.run_schedule(corpus_path, n, seed, warmup_s, window_s)` and
+  `population.evaluate(sends, index, cpu_ms, warmup_s, window_s, life_core_s=…, idle_t_s=…)` (its `busy_cores`,
+  `held_vms` and `running`), and `inputs.load_corpus`, `inputs.index_corpus`, `inputs.class_ratios`, `inputs.cpu_fn`.
+- Produces:
+  - `demand(corpus_path, arm, warmup_s, window_s, n_probe=256, seed=1, params=…) -> {"cores_per_session",
+    "held_per_session", "calls_per_s_per_session"}`, from one probe schedule at N = `n_probe`.
+    - `e24-resident`: `idle_t_s` = ∞, `life_core_s` 0.
+    - `e24-lease`: `idle_t_s` 300 and lifecycle CPU on cold restarts.
+    - `e24-sbx`: held = `running` ÷ N, `life_core_s` = `params["life_core_s"]["e24-sbx"]`.
+  - `n_cpu(cores_per_session, c_cpu) -> float`, which is c_cpu ÷ cores_per_session.
+  - `n_mem(mem_total_mib, reserve_mib, floor_mib, standby_mib, m_vm_mib, held_per_session) -> float`.
+  - `predict(cell, arm, demand_, params, mem_total_mib, ladder) -> {"n_cpu", "n_mem", "range": [lo, hi],
+    "label": "cpu"|"memory_host"}`. lo is the largest ladder rung ≤ min(n_cpu, n_mem); hi is the next rung.
+  - `crossover_duty(demand_resident, point_duty, params, mem_total_mib) -> float`: the duty d* at which
+    n_cpu = n_mem for `e24-resident`, with the work share scaled by d / point_duty.
+  - CLI: `resource.py --params resource-params.json --corpus-default C1 --corpus-lowduty C2 --mem-full MIB
+    --mem-capped MIB --out model.json` writes the `"model"` block of `predictions.json` (Task 11's schema).
+  - `resource-params.json` holds the sealed parameters:
+    - `"c_cpu": 48`, `"floor_mib": 1536`, `"reserve_mib": 8192`, `"standby_depth": 2`;
+    - `"life_core_s": {"e24-sbx": 0.031, "e24-lease": 0.031, "e24-resident": 0}`;
+    - `"m_vm_mib"` per arm and `"standby_mib"`, as `null` until Task 13 fills them from the calibration.
+    The CLI refuses any `null`.
+
+- [ ] **Step 1: Write the failing tests**:
+  - `test_n_cpu`: (0.1 cores, 48) → 480.
+  - `test_n_mem`: (192 × 1024, 8192, 1536, 2 × 150, 150, 1.0) → (196608 − 8192 − 1536 − 300) ÷ 150 = 1242.4.
+  - `test_predict_label_and_range`: n_cpu 480, n_mem 1242 on the A/B ladder → range [448, 512], label cpu. n_cpu
+    3000, n_mem 1242 on the C ladder → [1024, 1280], label memory_host.
+  - `test_crossover_duty`: cores 0.1 at duty 9.54% and n_mem 1242 → d* = 9.54 × 480 ÷ 1242 ≈ 3.69%.
+  - `test_held_fraction_by_arm`, on a synthetic two-call session (call 10 s, gap 600 s, call 10 s, through a fake
+    `run_schedule`): resident held = 1 per session, lease < 1 and > sbx, sbx ≈ running share.
+  - `test_cli_refuses_null_params`.
+- [ ] **Step 2: Run** `python3 -m pytest analysis/density-model/test_resource.py -q`. Expected: FAIL.
+- [ ] **Step 3: Implement** `resource.py`. The existing `model.py`, `fit.json` and v0.1 tests stay unchanged.
+- [ ] **Step 4: Run** `python3 -m pytest analysis/density-model -q`. Expected: PASS, v0.1's tests included.
+- [ ] **Step 5: Commit** `feat(e24): resource-level density model, N = min(N_cpu, N_mem) (SPEC §10.2)`.
 
 ### Task 12: Bring-up, smoke and full-host calibration (rig; needs the user's OK)
 
@@ -433,12 +489,15 @@ numbers below are the spec's.
 
 ### Task 13: Predictions and the seal (user approval)
 
-- [ ] **Step 1:** Write `predictions.json` from the calibration, E15 and E16 (§10): cell A ranges and labels for 3
-  arms, the §9 prediction, cell B within one rung of A, cell C (resident memory, sbx and lease ≥ 2 rungs more). Run
-  `check_predictions.py`. Expected: no errors.
+- [ ] **Step 1:** Write `predictions.json` from the calibration, E15 and E16 (§10.1): cell A ranges and labels for 3
+  arms, the §9 prediction, cell B within one rung of A, cell C (resident memory, sbx and lease ≥ 2 rungs more).
+- [ ] **Step 1b:** Fill `resource-params.json`'s `m_vm_mib` and `standby_mib` from the smoke and calibration rungs
+  and E16/E21 data, with each source named in the file. Run `resource.py` (Task 11a) for cells A and C, and merge its
+  output as the `"model"` block (§10.2), with the crossover duty. Commit the model code state and the parameters
+  in the same commit as, or before, the unsealed predictions. Run `check_predictions.py`. Expected: no errors.
 - [ ] **Step 2:** Commit unsealed: `docs(e24): v0.2 predictions, UNSEALED draft for the user's approval`.
-- [ ] **Step 3:** After the user approves, set `"sealed": true`, commit `docs(e24): seal v0.2 predictions`, and stage
-  it to the rig.
+- [ ] **Step 3:** After the user approves, set `"sealed": true` (both sets seal together), commit
+  `docs(e24): seal v0.2 predictions`, and stage it to the rig.
 
 ### Task 14: Cell A and the frequency check (rig; needs the user's OK)
 
