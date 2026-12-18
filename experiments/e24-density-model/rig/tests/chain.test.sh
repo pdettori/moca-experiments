@@ -58,11 +58,12 @@ echo "{\"from\": \"$1 $2 no_turbo=$(cat "$NT_FILE")\"}" >"$E24_RUNS/$1/$2/N1/bas
 S
 # The ladder stub: one ladder.sh call (E15_LADDER_RUNGS is one rung). Its verdict is the last line of $SCEN matching
 # "ARM N SEED VERDICT", else "ARM * * upto:M" (holds up to M, cpu above), else hold. VERDICT: hold | fail:LABEL | none
-# (exit 4) | rigerr (exit 1, no ladder.json) | stale (exit 1 after writing a ladder.json that says the rung held).
+# (exit 4) | none-nojson (exit 4, no ladder.json) | rigerr (exit 1, no ladder.json) | stale (exit 1 after writing a
+# ladder.json that says the rung held).
 cat >"$T/ladder" <<'S'
 #!/usr/bin/env bash
 point=$1 arm=$2 n=$E15_LADDER_RUNGS seed=${E15_SEED:-1} tag=${E15_LADDER_TAG:-}
-echo "ladder $point $arm $n s$seed tag=$tag wu=${E15_WARMUP_S:-} rung=$(basename "${E15_RUNG:-}") E24=${E24:-}" >>"$STUB_CALLS"
+echo "ladder $point $arm $n s$seed tag=$tag wu=${E15_WARMUP_S:-} rung=$(basename "${E15_RUNG:-}") E24=${E24:-} km=${E15_K_MULT:-}" >>"$STUB_CALLS"
 v=$(awk -v a="$arm" -v n="$n" -v s="$seed" '$1 == a && $2 == n && $3 == s { v = $4 } END { print v }' "$SCEN")
 if [ -z "$v" ]; then
   m=$(awk -v a="$arm" '$1 == a && $2 == "*" { sub("upto:", "", $4); v = $4 } END { print v }' "$SCEN")
@@ -75,6 +76,7 @@ hold | stale) holds=true by=top_of_ladder ;;
 fail:*) lab="\"${v#fail:}\"" ;;
 none) lab='"none"' by=none rc=4 ;;
 rigerr) exit 1 ;;
+none-nojson) exit 4 ;;
 esac
 dir=$E24_RUNS/$point/$arm/N$n${tag:+-$tag}
 mkdir -p "$dir"
@@ -201,6 +203,7 @@ check "start two rungs below the sealed range (448-512 -> 320)" "$(grep -m1 'lad
 check "start clamped to the ladder's first rung (sbx 128-192 -> 128)" "$(grep -m1 'ladder default e24-sbx' "$T/calls" | cut -d' ' -f4)" "128"
 check "A ladders: E24=1, rung-grace.sh as the rung, warm-up 1200" \
   "$(grep '^ladder' "$T/calls" | grep -vc 'wu=1200 rung=rung-grace.sh E24=1')" "0"
+check "A ladders: no E15_K_MULT (K x1, ruling R10 is C's)" "$(grep '^ladder' "$T/calls" | grep -vc ' km=$')" "0"
 check "resident: one rung per call, seed 1 up to the failure, then seed 2 at the last hold and the first failure" \
   "$(grep 'ladder default e24-resident' "$T/calls" | cut -d' ' -f4,5,6 | tr '\n' ';')" \
   "320 s1 tag=;384 s1 tag=;448 s1 tag=;512 s1 tag=;448 s2 tag=s2;512 s2 tag=s2;"
@@ -236,7 +239,14 @@ check "freq rerun: turbo off, baseline skipped, rungs 160 and 256 (tag noturbo, 
 check "freq: no_turbo restored and matches the manifest" "$(cat "$NT")/$(grep -c 'TURBO .*no_turbo 0.*matches the manifest' <<<"$out")" "0/1"
 reset
 out=$(run freq 2>&1)
-check "freq again: all done, turbo untouched" "$?/$(calls)" "0/"
+check "freq again: all done, turbo not switched, its status checked against the manifest (R12)" "$?/$(calls)" "0/turbo status;"
+echo 1 >"$NT"
+reset
+out=$(run freq 2>&1)
+check "freq rerun, all done, no_turbo not as the manifest recorded: exit 1, MISMATCH" \
+  "$?/$(grep -c 'TURBO MISMATCH no_turbo 1, the manifest recorded 0' <<<"$out")/$(calls)" "1/1/turbo status;"
+echo 0 >"$NT"
+reset
 
 echo "capped host"
 pred true true
@@ -266,9 +276,14 @@ out=$(run C 2>&1)
 check "host shape: C on 377 GiB refused" "$?/$(calls)" "2/cap verify;"
 host capped
 reset
+printf 'e24-resident * * upto:256\n' >"$T/scen"
 out=$(run B 2>&1)
-check "B: exit 0, e24-resident only, tag b, b-s2 for seed 2" "$?/$(grep 'ladder default' "$T/calls" | cut -d' ' -f3-6 | tr '\n' ';')" \
-  "0/e24-resident 320 s1 tag=b;e24-resident 384 s1 tag=b;e24-resident 448 s1 tag=b;e24-resident 512 s1 tag=b;e24-resident 448 s2 tag=b-s2;e24-resident 512 s2 tag=b-s2;"
+check "B: exit 0, e24-resident only, tag b (b-s2 for seed 2); the start rung 320 fails, step down to 256 (R9)" \
+  "$?/$(grep 'ladder default' "$T/calls" | cut -d' ' -f3-6 | tr '\n' ';')" \
+  "0/e24-resident 320 s1 tag=b;e24-resident 256 s1 tag=b;e24-resident 256 s2 tag=b-s2;e24-resident 320 s2 tag=b-s2;"
+check "step-down: n_max is the rung that held, stopped at the start rung" \
+  "$(jget "$T/out/B-e24-resident-seeds.json" '(d["n_max"], d["stopped_at"], d["stepped_down"], d["start_n"], d["sealed_start_n"], d["below_ladder"])')" \
+  "(256, 320, True, 256, 320, False)"
 check "B: no control rung" "$(ncalls 'rung control')" "0"
 
 echo "cell C: rig error, rerun, halt"
@@ -276,22 +291,35 @@ printf 'e24-sbx 1024 1 stale\n' >"$T/scen"
 reset
 out=$(run C e24-sbx 2>&1)
 check "a ladder rig error stops the stage, exit 1" "$?/$(grep -c 'RIG_ERROR' <<<"$out")" "1/1"
-check "C ladders: lowduty, warm-up 3600, from two below 1280" "$(grep '^ladder' "$T/calls" | cut -d' ' -f2,4,7 | tr '\n' ';')" \
-  "lowduty 768 wu=3600;lowduty 1024 wu=3600;"
+check "C ladders: lowduty, warm-up 3600, E15_K_MULT=2 (R10), from two below 1280" \
+  "$(grep '^ladder' "$T/calls" | cut -d' ' -f2,4,7,10 | tr '\n' ';')" "lowduty 768 wu=3600 km=2;lowduty 1024 wu=3600 km=2;"
 check "a stale ladder.json after a rig error is never read (no row)" "$([ -e "$T/out/C-e24-sbx/N1024-s1.json" ] && echo row)" ""
 : >"$T/scen"
 reset
 out=$(run C e24-sbx 2>&1)
 check "rerun skips done rungs: resumes at 1024" "$?/$(grep '^ladder' "$T/calls" | head -1 | cut -d' ' -f4,5)" "0/1024 s1"
 check "no control while the cell's arms are not done" "$(ncalls 'rung control')/$(grep -c 'control WAIT' <<<"$out")" "0/1"
-cat >>"$T/scen" <<'X'
-e24-resident 768 1 none
-X
+printf 'e24-lease * * upto:256\n' >"$T/scen"
+reset
+out=$(run C e24-lease 2>&1)
+check "step-down to the ladder's first rung, which fails: seeds there, then done" \
+  "$?/$(grep '^ladder' "$T/calls" | cut -d' ' -f4,5 | tr '\n' ';')" "0/768 s1;512 s1;512 s2;"
+check "the ladder's first rung fails: n_max null, below_ladder" \
+  "$(jget "$T/out/C-e24-lease-seeds.json" '(d["n_max"], d["stopped_at"], d["below_ladder"])')" "(None, 512, True)"
+printf 'e24-resident 512 1 none-nojson\n' >"$T/scen"
+reset
+out=$(run C 2>&1)
+check "exit 4 whose ladder.json cannot be moved: still halts (HALT written first, R12)" \
+  "$?/$([ -s "$T/out/HALT" ] && echo halt)/$(grep -c 'RIG_ERROR' <<<"$out")/$(grep -c 'HALT none' <<<"$out")" "4/halt/1/1"
+out=$(run smoke 2>&1)
+check "... and the next stage is refused" "$?/$(grep -c 'REFUSED.*HALT' <<<"$out")" "2/1"
+rm -f "$T/out/HALT"
+printf 'e24-resident 768 1 none\n' >"$T/scen"
 reset
 out=$(run C 2>&1)
 check "none halts chain: exit 4 and a HALT line" "$?/$(grep -c '^E24 C e24-resident HALT none' <<<"$out")" "4/1"
 check "none halts chain: nothing after the none rung" "$(tail -1 "$T/calls")/$(ncalls 'e24-lease')/$(ncalls 'rung control')" \
-  "ladder lowduty e24-resident 768 s1 tag= wu=3600 rung=rung-grace.sh E24=1/0/0"
+  "ladder lowduty e24-resident 768 s1 tag= wu=3600 rung=rung-grace.sh E24=1 km=2/0/0"
 reset
 out=$(run C 2>&1)
 check "after a halt every stage is refused until HALT is cleared" "$?/$(grep -c 'REFUSED.*HALT' <<<"$out")/$(calls)" "2/1/"
@@ -350,6 +378,42 @@ reset
 grun e24-sbx 384 default
 check "a second artefact at the same tag moves the older first record aside" \
   "$(readlink "$T/runs/default/e24-sbx/N384")/$(find "$T/runs/default/e24-sbx" -maxdepth 1 -name 'N384-g300.prev-*' | wc -l | tr -d ' ')" "N384-g900/1"
+
+echo "pull.sh"
+# A local stand-in for the rig (E24_PULL_ROOT): its hostname, E24's manifest, a rung directory and the chain's files,
+# each naming the host as ip-10-1-2-3 or 10.1.2.3.
+P=$T/pull
+R=$P/root
+mkdir -p "$R/etc" "$R/home" "$R/srv/e15/runs/default/e24-resident/N320-g900" "$R/srv/e15/e24/A-e24-resident" "$P/res"
+echo ip-10-1-2-3.ec2.internal >"$R/etc/hostname"
+printf '# E15 rig manifest (ip-10-1-2-3)\n\n- 2026-12-18T00:00:00Z e24 cap.sh verify on ip-10-1-2-3 (10.1.2.3): MemTotal 188.0 GiB, PASS\n' \
+  >"$R/home/e24-manifest.md"
+RD=$R/srv/e15/runs/default/e24-resident
+echo '{"host": "ip-10-1-2-3.ec2.internal", "holds": true}' >"$RD/N320-g900/record.json"
+echo 'worker on 10.1.2.3' >"$RD/N320-g900/worker.log"
+ln -s N320-g900 "$RD/N320"
+echo '{"n_max": 448}' >"$R/srv/e15/e24/A-e24-resident-seeds.json"
+echo 'ladder.sh on ip-10-1-2-3: N=320 holds' >"$R/srv/e15/e24/A-e24-resident/N320-s1.ladder.log"
+echo 'relay peer ip-10-9-8-7 attached' >"$R/srv/e15/e24/A-e24-resident/N320-s2.ladder.log"
+echo 2026-12-18T00:00:00Z >"$R/srv/e15/e24/A-e24-resident.done"
+prun() { env RIG_IP=10.1.2.3 E24_PULL_ROOT="$R" E24_RESULTS="$1" bash "$RIG/pull.sh" "$2"; }
+out=$(prun "$P/res" "$P/raw" 2>&1)
+check "pull: exit 0" "$?" "0"
+check "pull: the ip-10-1-2-3 hostname, any other ip-N-N-N-N name and 10.1.2.3 never land in results/" \
+  "$(grep -rlE 'ip-10-1-2-3|ip-10-9-8-7|10\.1\.2\.3' "$P/res" | wc -l | tr -d ' ')/$(cat "$P/res/chain/A-e24-resident/N320-s2.ladder.log")" \
+  "0/relay peer <RIG_HOST> attached"
+check "pull: E24's manifest, scrubbed" "$(grep -c '<RIG_HOST> (<RIG_IP>)' "$P/res/e24-manifest.md")" "1"
+check "pull: the chain's json, .done and logs, scrubbed" \
+  "$(jget "$P/res/chain/A-e24-resident-seeds.json" 'd["n_max"]')/$([ -f "$P/res/chain/A-e24-resident.done" ] && echo "done")/$(cat "$P/res/chain/A-e24-resident/N320-s1.ladder.log")" \
+  "448/done/ladder.sh on <RIG_HOST>: N=320 holds"
+check "pull: small rung files and the re-run symlink only (no worker.log)" \
+  "$(jget "$P/res/runs/default/e24-resident/N320/record.json" 'd["host"]')/$(readlink "$P/res/runs/default/e24-resident/N320")/$(find "$P/res" -name worker.log | wc -l | tr -d ' ')" \
+  "<RIG_HOST>/N320-g900/0"
+check "pull: the raw copy keeps everything as on the rig" "$(cat "$P/raw/runs/default/e24-resident/N320-g900/worker.log")" "worker on 10.1.2.3"
+echo 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123' >>"$R/srv/e15/e24/A-e24-resident/N320-s1.ladder.log"
+mkdir -p "$P/res2"
+out=$(prun "$P/res2" "$P/raw2" 2>&1)
+check "pull: a token anywhere: exit 1, nothing in results/" "$?/$(find "$P/res2" -mindepth 1 | wc -l | tr -d ' ')" "1/0"
 
 if [ "$fails" = 0 ]; then
   echo "chain.test.sh: all checks passed"

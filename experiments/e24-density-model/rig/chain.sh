@@ -31,15 +31,19 @@
 #
 # Cells (SPEC §7): ladder A/B 128 192 256 320 384 448 512 576 640 768 896 1024, warm-up 1200 s; C 512 768 1024 1280 1536
 # 1792 2048 2560 3072, warm-up 3600 s. Start: two rungs below predictions.json cells[CELL][ARM].range[0], clamped to the
-# first rung. Each ladder rung is one ladder.sh call (E15_LADDER_RUNGS=<n>, E15_RUNG=rung-grace.sh: the grace-end
-# re-run), so a rerun after a rig error resumes at the rung that failed; chainlib.py plan decides the next call: seed 1
-# up to the first failure, then seed 2 (E15_LADDER_TAG s2) at the last hold and the first failure, seed 3 (s3) where
-# they disagree, majority decides (v0.1 D4 (b)); a failure the seeds overturn climbs on. Each call's ladder.json moves
+# first rung; a start rung that fails steps down one rung at a time until a rung holds (E16's rule, ruling R9; N_max
+# null, below_ladder, when the ladder's first rung fails). C's rungs run with E15_K_MULT=2 from the start (ruling R10,
+# as E16 at low duty: its drift repeat then runs at K x4). Each ladder rung is one ladder.sh call (E15_LADDER_RUNGS=<n>,
+# E15_RUNG=rung-grace.sh: the grace-end re-run), so a rerun after a rig error resumes at the rung that failed.
+# chainlib.py plan decides the next call: seed 1 up to the first failure, then seed 2 (E15_LADDER_TAG s2) at the last
+# hold and the first failure, seed 3 (s3) where they disagree, majority decides (v0.1 D4 (b)); a failure the seeds
+# overturn climbs on. Each call's ladder.json moves
 # to $OUT/STAGE-ARM/ladder-N<n>-s<seed>.json and its row to N<n>-s<seed>.json; the result is $OUT/STAGE-ARM-seeds.json.
 # A ladder exit other than 0 or 4 is a rig error (its ladder.json is never read: it may be stale). Exit 4 (label none,
-# SPEC §2) writes $OUT/HALT, prints "E24 STAGE ARM HALT none" and runs nothing after it (rm HALT after the
-# investigation). Control (A2): A and C end, once every arm of the cell is done, with rung.sh control TOP POINT (tag
-# a2, the cell's warm-up), TOP the highest rung any arm ran.
+# SPEC §2), on any call, a seed run's too, writes $OUT/HALT first (before ladder.json is read; ruling R12), prints
+# "E24 STAGE ARM HALT none" and runs nothing after it (rm HALT after the investigation). A freq rerun with every step
+# done still checks turbo.sh status against the manifest (R12). Control (A2): A and C end, once every arm of the cell
+# is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up), TOP the highest rung any arm ran.
 #
 # Output: "E24 <stage> <arm> ..." lines (arm "-" for the stage); a .done file per (stage, step) in $OUT, so a rerun skips
 # finished steps. Exit 0 done, 1 a failed step or rig error, 2 refused or usage, 4 halted (none).
@@ -121,7 +125,6 @@ total=$(mem_kb MemTotal)
 if [ "$HOST" = full ]; then
   [ "$total" -gt $((300 * 1048576)) ] || refuse - "the full host (SPEC §6) needs MemTotal > 300 GiB, this one has $(gib "$total") GiB"
 else
-  # shellcheck disable=SC2086 # CAP is a command line
   capout=$($CAP verify 2>&1) || refuse - "cap.sh verify failed: the capped host (SPEC §6) is not booted: $(echo "$capout" | tr '\n' ' ')"
   avail=$(mem_kb MemAvailable)
   need=$((FLOOR_MB + 2048))
@@ -191,53 +194,57 @@ banner() {
   echo "banner: $b"
 }
 
-# ladder_call POINT ARM N SEED WARMUP TAGP DIR: one ladder.sh call; its row into DIR. 0, 1 rig error, 4 halted.
+# ladder_call POINT ARM N SEED WARMUP TAGP KMULT DIR: one ladder.sh call (E15_K_MULT=KMULT unless empty); its row into
+# DIR. 0, 1 rig error, 4 halted.
 ladder_call() {
-  local point=$1 arm=$2 n=$3 seed=$4 wu=$5 tag=$6 rd=$7 lrc=0 res
+  local point=$1 arm=$2 n=$3 seed=$4 wu=$5 tag=$6 km=$7 rd=$8 lrc=0 res
   [ "$seed" = 1 ] || tag=${tag:+$tag-}s$seed
   local log=$rd/N$n-s$seed.ladder.log inv=$rd/ladder-N$n-s$seed.json
   local envs=(E15_LADDER_RUNGS="$n" E15_SEED="$seed" E15_WARMUP_S="$wu" E15_RUNG="$HERE/rung-grace.sh")
   [ -z "$tag" ] || envs+=(E15_LADDER_TAG="$tag")
+  [ -z "$km" ] || envs+=(E15_K_MULT="$km")
   say "$arm N=$n seed=$seed START $(utc)${tag:+ tag $tag} log $log"
   env "${envs[@]}" $LADDER "$point" "$arm" >"$log" 2>&1 || lrc=$?
   if [ "$lrc" != 0 ] && [ "$lrc" != 4 ]; then
     say "$arm N=$n seed=$seed RIG_ERROR ladder.sh exit $lrc ($(tail -1 "$log")); its ladder.json is not read"
     return 1
   fi
+  # A none label halts first (ruling R12): HALT is written before ladder.json is moved or read, so the chain halts even
+  # when they fail.
+  [ "$lrc" != 4 ] || echo "$STAGE $arm N=$n seed=$seed $(utc)" >"$OUT/HALT"
   if ! mv "$RUNS/$point/$arm/ladder.json" "$inv" 2>/dev/null || ! res=$($CL row "$inv" "$rd/N$n-s$seed.json" "$n" "$seed"); then
     say "$arm N=$n seed=$seed RIG_ERROR no e24 row for N=$n in $RUNS/$point/$arm/ladder.json"
-    return 1
+    res=""
+    [ "$lrc" = 4 ] || return 1
   fi
-  say "$arm N=$n seed=$seed holds=${res% *} label=${res#* }"
+  [ -z "$res" ] || say "$arm N=$n seed=$seed holds=${res% *} label=${res#* }"
   if [ "$lrc" = 4 ]; then
-    echo "$STAGE $arm N=$n seed=$seed $(utc)" >"$OUT/HALT"
     say "$arm HALT none (N=$n seed=$seed: no host resource ran out, SPEC §2; investigate and report before the next cell, then rm $OUT/HALT)"
     return 4
   fi
 }
 
-# cell_arm CELL POINT ARM WARMUP TAGP LIVE RUNG...: one cell x arm, seeds and all, into $OUT/STAGE-ARM-seeds.json.
+# cell_arm CELL POINT ARM WARMUP TAGP LIVE KMULT RUNG...: one cell x arm, seeds and all, into $OUT/STAGE-ARM-seeds.json.
 cell_arm() {
-  local cell=$1 point=$2 arm=$3 wu=$4 tagp=$5 live=$6 start nx rc sum
-  shift 6
-  local lad=("$@") rd=$OUT/$STAGE-$arm climb=()
+  local cell=$1 point=$2 arm=$3 wu=$4 tagp=$5 live=$6 km=$7 start nx rc sum
+  shift 7
+  local lad=("$@") rd=$OUT/$STAGE-$arm
   if is_done "$arm"; then
     skip_line "$arm" "$arm"
     return 0
   fi
   need_live "$point" "$arm" "$live"
   start=$($CL start "$PRED" "$cell" "$arm" "${lad[@]}") || refuse "$arm" "no start rung from $PRED (cells.$cell.$arm.range)"
-  for n in "${lad[@]}"; do [ "$n" -lt "$start" ] || climb+=("$n"); done
   mkdir -p "$rd"
   say "$arm START $(utc) cell $cell point $point start N=$start warm-up ${wu}s"
   while :; do
-    nx=$($CL next "$rd" "${climb[@]}") || return 1
+    nx=$($CL next "$rd" "$start" "${lad[@]}") || return 1
     [ "$nx" != "done" ] || break
     rc=0
-    ladder_call "$point" "$arm" "${nx% *}" "${nx#* }" "$wu" "$tagp" "$rd" || rc=$?
+    ladder_call "$point" "$arm" "${nx% *}" "${nx#* }" "$wu" "$tagp" "$km" "$rd" || rc=$?
     [ "$rc" = 0 ] || return "$rc"
   done
-  sum=$($CL assemble "$rd" "$OUT/$STAGE-$arm-seeds.json" "$STAGE" "$point" "$arm" "${climb[@]}") || return 1
+  sum=$($CL assemble "$rd" "$OUT/$STAGE-$arm-seeds.json" "$STAGE" "$point" "$arm" "$start" "${lad[@]}") || return 1
   utc >"$OUT/$STAGE-$arm.done"
   say "$arm DONE $(utc) $sum ($OUT/$STAGE-$arm-seeds.json)"
 }
@@ -267,18 +274,22 @@ TURBO_OFF=0
 turbo_back() {
   [ "$TURBO_OFF" = 1 ] || return 0
   TURBO_OFF=0
-  local got want
   $TURBO on >>"$OUT/freq-turbo.log" 2>&1 || {
     say "e24-resident TURBO turbo.sh on FAILED ($OUT/freq-turbo.log): restore by hand"
     return 1
   }
+  turbo_check on
+}
+# turbo_check WHAT: turbo.sh status's no_turbo must be the one the manifest's last turbo.sh off line recorded.
+turbo_check() {
+  local got want
   got=$($TURBO status 2>>"$OUT/freq-turbo.log" | awk '$1 == "no_turbo" { print $2 }')
   want=$(sed -n 's/.* e24 turbo.sh off: no_turbo \([^ ]*\) -> 1 .*/\1/p' "$MANIFEST" 2>/dev/null | tail -1)
   if [ -z "$want" ] || [ "$got" != "$want" ]; then
     say "e24-resident TURBO MISMATCH no_turbo ${got:-unknown}, the manifest recorded ${want:-nothing}"
     return 1
   fi
-  say "e24-resident TURBO on: no_turbo $got, matches the manifest"
+  say "e24-resident TURBO $1: no_turbo $got, matches the manifest"
 }
 # shellcheck disable=SC2329
 on_exit() {
@@ -313,18 +324,20 @@ smoke)
   done
   ;;
 A | C)
-  if [ "$STAGE" = A ]; then set -- A default 1200 full "${LADDER_AB[@]}"; else set -- C lowduty 3600 capped "${LADDER_C[@]}"; fi
+  # C: K x2 from the start (ruling R10, E16's low-duty ruling), so ladder.sh's drift repeat runs at K x4
+  if [ "$STAGE" = A ]; then set -- A default 1200 full "" "${LADDER_AB[@]}"; else set -- C lowduty 3600 capped 2 "${LADDER_C[@]}"; fi
   for arm in "${ARMS[@]}"; do
-    cell_arm "$1" "$2" "$arm" "$3" "" "$4" "${@:5}" || exit $?
+    cell_arm "$1" "$2" "$arm" "$3" "" "$4" "$5" "${@:6}" || exit $?
   done
   control "$2" "$3" || rc=1
   ;;
 B)
-  cell_arm B default e24-resident 1200 b capped "${LADDER_AB[@]}" || exit $?
+  cell_arm B default e24-resident 1200 b capped "" "${LADDER_AB[@]}" || exit $?
   ;;
 freq)
   if is_done baseline && is_done N160 && is_done N256; then
     for k in baseline N160 N256; do skip_line "e24-resident $k" "$k"; done
+    turbo_check "rerun check" || exit 1 # ruling R12: a restore that failed its check never reruns as a success
     exit 0
   fi
   $TURBO off >>"$OUT/freq-turbo.log" 2>&1 || {

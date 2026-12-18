@@ -8,9 +8,10 @@
   python3 chainlib.py row LADDER_JSON ROW N SEED
       -> one ladder.sh call's e24 row for N (the counted record's verdict) into ROW; prints "holds label".
          A rung re-run by rung-grace.sh carries its grace-rerun.json (grace_rerun, first_dir). Exit 1 without a row.
-  python3 chainlib.py next DIR RUNG...
-      -> the next ladder call for this cell x arm as "N SEED", or "done" (see plan())
-  python3 chainlib.py assemble DIR OUT STAGE POINT ARM RUNG...
+  python3 chainlib.py next DIR START RUNG...
+      -> the next ladder call for this cell x arm as "N SEED", or "done" (see plan()); RUNG... is the cell's whole
+         ladder, START the start rung
+  python3 chainlib.py assemble DIR OUT STAGE POINT ARM START RUNG...
       -> writes OUT (the cell x arm's seeds.json) from DIR's rows; prints its summary
   python3 chainlib.py top DIR...
       -> the highest N with a row in any DIR (the control rung's N, A2)
@@ -18,7 +19,10 @@
       -> "sha256  path" lines; sha-check prints each mismatch and exits 1 on any
 
 DIR holds one row per ladder call, N<n>-s<seed>.json. Seeds (v0.1's D4 (b), SPEC §4.1): the last hold and the first
-failure each also run seed 2, a third seed runs where the two disagree, and the majority decides.
+failure each also run seed 2, a third seed runs where the two disagree, and the majority decides. A start rung that
+fails steps down the ladder one rung at a time, seed 1, until a rung holds (E16's step-down rule; ruling R9): that rung
+is the last hold, the seeds rule applies as usual, and when even the ladder's first rung fails N_max is null
+(below_ladder).
 """
 import collections
 import glob
@@ -60,14 +64,22 @@ def verdict(rs):
     return sum(hs) * 2 > len(hs)
 
 
-def plan(rs, ladder):
+def lowest(rs, ladder, start):
+    """The index in ladder of the lowest rung run (the start rung, or below it after a step-down)."""
+    return min([ladder.index(n) for n in rs if n in ladder] + [ladder.index(start)])
+
+
+def plan(rs, ladder, start):
     """(N, SEED) of the next ladder call, or None when the cell x arm is decided.
 
-    Walk the run rungs up from the start: a rung whose seeds disagree gets its third seed; at the first failure (by
-    majority) the last hold, then that failure, get seed 2; with no failure yet the climb goes on with seed 1, and at
-    the top the last hold gets seed 2. A failure that the seeds overturn lets the climb go on above it."""
+    Walk the run rungs up from the lowest one run: a rung whose seeds disagree gets its third seed; at the first
+    failure (by majority) with no hold below it, the ladder steps down one rung (seed 1), unless that failure is on the
+    ladder's first rung; otherwise the last hold, then that failure, get seed 2. With no failure yet the climb goes on
+    with seed 1, and at the top the last hold gets seed 2. A failure that the seeds overturn lets the climb go on above
+    it."""
+    lo = lowest(rs, ladder, start)
     last = None
-    for n in ladder:
+    for n in ladder[lo:]:
         got = rs.get(n)
         if not got:
             return n, 1
@@ -75,6 +87,8 @@ def plan(rs, ladder):
         if v is None:
             return n, len(got) + 1
         if v is False:
+            if last is None and lo > 0:
+                return ladder[lo - 1], 1
             if last is not None and len(rs[last]) == 1:
                 return last, 2
             if len(got) == 1:
@@ -121,8 +135,8 @@ def cmd_row(inv, out, n, seed):
     print(json.dumps(r["holds"]), (None if r["holds"] else r.get("label")) or "-")
 
 
-def cmd_next(d, *ladder):
-    nx = plan(rows(d), [int(x) for x in ladder])
+def cmd_next(d, start, *ladder):
+    nx = plan(rows(d), [int(x) for x in ladder], int(start))
     print("done" if nx is None else "%d %d" % nx)
 
 
@@ -135,11 +149,12 @@ def fail_label(rs):
     return max(labs, key=lambda x: (c[x], -labs.index(x)))
 
 
-def cmd_assemble(d, out, stage, point, arm, *ladder):
-    lad = [int(x) for x in ladder]
+def cmd_assemble(d, out, stage, point, arm, start, *ladder):
+    lad, start = [int(x) for x in ladder], int(start)
     rs = rows(d)
+    lo = lowest(rs, lad, start)
     rungs, n_max, stop = [], None, None
-    for n in lad:
+    for n in lad[lo:]:
         if n not in rs:
             break
         v = verdict(rs[n])
@@ -151,12 +166,14 @@ def cmd_assemble(d, out, stage, point, arm, *ladder):
         elif stop is None:
             n_max = n
     lab = fail_label(rs[stop]) if stop is not None else None
-    res = {"stage": stage, "point": point, "arm": arm, "ladder": lad, "start_n": lad[0],
+    res = {"stage": stage, "point": point, "arm": arm, "ladder": lad, "start_n": lad[lo], "sealed_start_n": start,
+           "stepped_down": lad[lo] < start,
            "rule": "SPEC §4.1, v0.1 D4 (b): the last hold and the first failure each also run seed 2, a third seed "
                    "where they disagree, the majority decides; N_max is the largest rung holding with every rung "
-                   "run below it holding",
+                   "run below it holding; a start rung that fails steps down one rung at a time until a rung holds "
+                   "(E16's step-down, ruling R9)",
            "n_max": n_max, "stopped_at": stop, "stopped_by": "fail" if stop is not None else "top_of_ladder",
-           "censored": stop is None, "below_start": n_max is None, "label": lab, "rungs": rungs}
+           "censored": stop is None, "below_ladder": n_max is None, "label": lab, "rungs": rungs}
     dump(res, out)
     print("n_max=%s stopped_at=%s stopped_by=%s label=%s%s" % (n_max, stop, res["stopped_by"], lab,
                                                                 " (censored)" if stop is None else ""))
