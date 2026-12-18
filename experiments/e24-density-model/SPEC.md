@@ -47,7 +47,7 @@ staggered end-sessions both arms held 1536, the ladder's top.
 - A check of the frequency explanation of §1.1 (§9).
 
 **Non-goals**
-- No change to moca. Every arm runs current moca main (§5). The resident arm's patch lives in this repo.
+- No change to moca. Every arm runs current moca main (§5), configured by worker and driver settings only.
 - No test of the density model. Its code stays in `analysis/density-model/` and may be run against E24's data
   afterwards, as information.
 - No `long`, `no-infra` or mem512 point. E15 predictions 4 and 5 stay untested.
@@ -129,7 +129,7 @@ the builder; the bounds are the minimum.)
 
 | arm | what runs | settings |
 |---|---|---|
-| `resident-inf` | one VM per session for its whole life | E15's resident patch (`experiments/e15-session-density/resident/`) **ported to moca main**; standby depth 0 |
+| `resident-inf` | one VM per session for its whole life | **main's lease mode with every lease-only memory step off** (user decision 2026-12-17, replacing a port of E15's 753-line resident patch): idle timeout 24 h (`SH_LEASE_IDLE_CEILING_S` = `SH_LEASE_IDLE_DEFAULT_S` = 86400, driver `--idle-timeout-s 86400`), `SH_LEASE_CACHE_DROP_S=0`, `SH_LEASE_FPR_ORDER=kernel`, `SH_LEASE_RECLAIM_FREE_MB=1` (so the host floor refuses before lease reclaim evicts), never-binding budget; standby depth 2 (the stock worker refuses 0) |
 | `sbx` | a fresh microVM per recorded call | main as shipped; standby depth 2 |
 | `lease` | shipped lease mode, with E21's lower free-page-reporting order (#1322) | main's shipped lease defaults, the idle timeout as E17b `ship-300` (300 s); standby depth 2; **the real admission budget**, host RAM less the reserve, as E17b ran its lease arms (E17b SPEC §7) |
 | control | no sandbox, once per point at its top rung (A2) | driver only |
@@ -149,9 +149,13 @@ old code are not run.
 - So the gap between `resident-inf` and `lease` is the lease's memory saving as shipped, and that gap is what cell C
   measures.
 
-The resident port is new code: it has its own tests in this repo, and the bring-up smoke rung (§8) compares it with
-E15's N = 8 resident record on **latency** (window calls and p95 within E15's rung-to-rung spread). Memory per VM is
-expected to differ from E15's because of the balloon. It is reported, not judged.
+**Resident as a lease, guarded.** Every `resident-inf` rung checks the worker's start banner for the settings above
+and refuses to start the driver on any mismatch. After the rung, any lease eviction, reclaim, idle expiry or cache
+drop in the worker's counters makes the rung a rig error, not a verdict. What still differs from E15's resident
+arm: two warm standbys instead of none, and the per-session token handshake that `lease` pays too. The bring-up
+smoke rung (§8) compares `resident-inf` with E15's N = 8 resident record on **latency** (window calls and p95 within
+E15's rung-to-rung spread). Memory per VM is expected to differ from E15's because of the balloon. It is reported,
+not judged.
 
 ## 6. Hosts, points and cells
 
@@ -193,8 +197,8 @@ A cell's ladder runs to its first failure or its top. An N_max at the top is rep
 
 ## 8. Procedure
 
-1. **Bring-up.** Fix the moca commit; build all arms from it; port and test the resident patch; apply §3's
-   settings; smoke each arm at N = 8 on the full host.
+1. **Bring-up.** Fix the moca commit; build all arms from it; apply §3's and §5's settings, with the banner checks;
+   smoke each arm at N = 8 on the full host.
 2. **Calibration, full host.** N = 1 per arm at default (seeds 1–5 and the per-class probe, as E15 metal): the class
    medians m_class.
 3. **Predictions** (§10), then the seal.
@@ -236,8 +240,9 @@ short note at the top pointing to E24 for the host's capacity.
 
 ## 12. Risks
 
-- **The resident port is new, unreviewed code on main.** The bring-up smoke compares it with E15 (§5). A mismatch
-  stops E24 for a ruling.
+- **Resident runs on the lease path.** A lease knob that does not do what §5 assumes would make `resident-inf` a
+  partial lease. The banner check and the zero-counter check (§5) catch it; the bring-up smoke compares latency
+  with E15. A mismatch stops E24 for a ruling.
 - **The cell C ladder outruns the corpus.** At 1536 only ~30% of replayed sessions are distinct traces (E16), and
   less above. `sbx` and `lease` may only be bounded by the ladder top (3072). Reported as censored, with the share.
 - **Low-duty resident memory may keep growing past 3 h.** E16 saw a plateau by 60–180 min on one rung. The drift
@@ -259,7 +264,7 @@ per N = 1 calibration.
 
 | item | hours |
 |---|---|
-| bring-up, resident port check, smoke | 4 |
+| bring-up, banner and counter checks, smoke | 4 |
 | calibrations: 3 full + 1 capped default + 3 capped lowduty, × 3.5 h | 24.5 |
 | cell A: ~15 rungs, ~6 drift repeats at 60 min, ~6 seed rungs | 20 |
 | frequency check: calibration + 2 rungs | 5 |
@@ -280,6 +285,7 @@ per N = 1 calibration.
 - The lease runs on the real admission budget; resident and SBX on the never-binding one. A budget refusal is
   labelled "memory (moca budget)" (§3, §4.2, §5).
 - Resident VMs get main's golden snapshot with its reporting-only balloon and none of the lease-only reclaim (§5).
+- Resident runs as main's lease mode with every lease-only memory step off, not as a port of E15's patch (§5).
 - v0.1's D4 (b) seeds stand. v0.1's D5 budget (69 h) is superseded by §13, pending approval.
 
 **Calls made in writing this spec (for the user to check)**
