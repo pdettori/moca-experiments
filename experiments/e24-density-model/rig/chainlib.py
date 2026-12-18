@@ -5,9 +5,10 @@
          PRED's cells[CELL][ARM].range, clamped to the first rung. Exit 2 when the range is missing or off the ladder.
   python3 chainlib.py sealed PRED KEY
       -> exit 0 when PRED's KEY ("sealed" or "capped_sealed", ruling R1) is true, else 1
-  python3 chainlib.py row LADDER_JSON ROW N SEED
+  python3 chainlib.py row LADDER_JSON ROW N SEED [WS_DELTA_MB]
       -> one ladder.sh call's e24 row for N (the counted record's verdict) into ROW; prints "holds label".
-         A rung re-run by rung-grace.sh carries its grace-rerun.json (grace_rerun, first_dir). Exit 1 without a row.
+         A rung re-run by rung-grace.sh carries its grace-rerun.json (grace_rerun, first_dir); WS_DELTA_MB, the
+         E15_WS_DELTA_MB the call ran with (finding F1), is ws_delta_mb (null without it). Exit 1 without a row.
   python3 chainlib.py next DIR START RUNG...
       -> the next ladder call for this cell x arm as "N SEED", or "done" (see plan()); RUNG... is the cell's whole
          ladder, START the start rung
@@ -124,7 +125,7 @@ def cmd_sealed(pred, key):
     sys.exit(0 if ok else 1)
 
 
-def cmd_row(inv, out, n, seed):
+def cmd_row(inv, out, n, seed, ws_delta_mb=None):
     n, seed = int(n), int(seed)
     got = [r for r in (load(inv).get("e24") or {}).get("rungs") or [] if r.get("n") == n]
     if not got or not isinstance(got[-1].get("holds"), bool):
@@ -135,7 +136,7 @@ def cmd_row(inv, out, n, seed):
     dump({"n": n, "seed": seed, "holds": r["holds"], "label": None if r["holds"] else r.get("label"),
           "worst_tail_p95": r.get("worst_tail_p95"), "dir": r.get("dir"),
           "grace_rerun": grace is not None, "first_dir": grace["first_dir"] if grace else None,
-          "ladder_json": inv}, out)
+          "ws_delta_mb": int(ws_delta_mb) if ws_delta_mb else None, "ladder_json": inv}, out)
     print(json.dumps(r["holds"]), (None if r["holds"] else r.get("label")) or "-")
 
 
@@ -163,7 +164,8 @@ def cmd_assemble(d, out, stage, point, arm, start, *ladder):
             break
         v = verdict(rs[n])
         rungs.append({"n": n, "holds": v, "label": None if v else fail_label(rs[n]),
-                      "seeds": [{k: r.get(k) for k in ("seed", "holds", "label", "dir", "grace_rerun", "first_dir")}
+                      "seeds": [{k: r.get(k) for k in ("seed", "holds", "label", "dir", "grace_rerun", "first_dir",
+                                                    "ws_delta_mb")}
                                 for r in rs[n]]})
         if v is False and stop is None:
             stop = n

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2086 # RUNG, LADDER, BASELINE, SETUP, SNAPSHOT, CAP, TURBO and CL are command lines, split on purpose
+# shellcheck disable=SC2086 # RUNG, LADDER, BASELINE, SETUP, SNAPSHOT, CAP, TURBO, MDELTA and CL are command lines, split on purpose
 # experiments/e24-density-model/rig/chain.sh STAGE [ARM...] -- E24's run chain on the E15 metal host (SPEC §8; PLAN Task 10).
 #
 # Run by the controller only, detached, from the staged copy:
@@ -53,10 +53,20 @@
 # at N = 1 means nothing). Any non-zero judge exit fails the step as a rig error (RIG_ERROR line); a calibration whose
 # guard trips is not marked live. Control (A2) is not an e24 arm: no judge.
 #
+# Workspace delta (finding F1; E16's chain, ruling 2026-11-06): rung.sh refuses a rung when N x K workspace deltas
+# + 10% exceed the free disk, and its default delta (the template's allocated 22 MiB per image) overstates a reflinked
+# image's use ~10x. Every e24 rung but the N = 1 ones (the calibrations, the banner) gets E15_WS_DELTA_MB (lib.sh
+# workspace_delta_kb), next to its K multiplier: the (stage, arm)'s $OUT/delta-STAGE-ARM, else E24_WS_DELTA0_MB (4).
+# After every counted rung (a ladder call's counted record, a smoke or freq rung) measured_delta.py (E16's, staged at
+# $SRC/e16/rig/) writes the rung's measured delta there; when it fails the previous value stays ("E24 STAGE ARM delta
+# keep"), never failing the step. Control gets the delta of the cell's last arm (e24-lease). rung-grace.sh's re-run
+# inherits it. The delta is on each rung's START line (delta=NMiB) and in the ladder rows (ws_delta_mb). The < 10 GiB
+# free sentinel stays the real guard.
+#
 # Output: "E24 <stage> <arm> ..." lines (arm "-" for the stage); a .done file per (stage, step) in $OUT, so a rerun skips
 # finished steps. Exit 0 done, 1 a failed step or rig error, 2 refused or usage, 4 halted (none).
-# Test hooks: E24_RUNG E24_LADDER E24_BASELINE E24_SETUP E24_SNAPSHOT E24_CAP E24_TURBO E24_JUDGE replace the commands
-# (command lines); E24_OUT E24_BIN E24_RUNS E24_PROC E24_SNAPDIR E24_PINS E24_PREDICTIONS E24_MANIFEST E24_PERFSAMPLE the
+# Test hooks: E24_RUNG E24_LADDER E24_BASELINE E24_SETUP E24_SNAPSHOT E24_CAP E24_TURBO E24_JUDGE E24_MEASURED_DELTA
+# replace the commands (command lines); E24_OUT E24_BIN E24_RUNS E24_PROC E24_SNAPDIR E24_PINS E24_PREDICTIONS E24_MANIFEST E24_PERFSAMPLE the
 # paths.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -80,6 +90,7 @@ CAP=${E24_CAP:-bash $HERE/cap.sh}
 TURBO=${E24_TURBO:-bash $HERE/turbo.sh}
 JUDGE=${E24_JUDGE:-python3 $SRC/e24/analysis/judge.py}
 PERFSAMPLE=${E24_PERFSAMPLE:-$SRC/e16/rig/perfsample.sh}
+MDELTA=${E24_MEASURED_DELTA:-python3 $SRC/e16/rig/measured_delta.py}
 CL="python3 $HERE/chainlib.py"
 LADDER_AB=(128 192 256 320 384 448 512 576 640 768 896 1024)
 LADDER_C=(512 768 1024 1280 1536 1792 2048 2560 3072)
@@ -88,7 +99,7 @@ FLOOR_MB=1536 # lib.sh E15_FLOOR_MB, the worker's SH_HOST_MEM_FLOOR_MB
 BINS=("$BIN/microvm-worker-e24" "$BIN/null-responder-e24" "$BIN/e15-driver-e24")
 export E24=1 E15_HOST_PROFILE=fresh-metal
 unset E15_TAG E15_SEED E15_WARMUP_S E15_WINDOW_S E15_SPREAD_S E15_GRACE_S E15_K_MULT E15_LADDER_RUNGS E15_LADDER_TAG \
-  E15_RUNG E15_MAX_SESSIONS E15_START_ZERO
+  E15_RUNG E15_MAX_SESSIONS E15_START_ZERO E15_WS_DELTA_MB
 
 utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 say() { echo "E24 $STAGE $*"; }
@@ -166,7 +177,8 @@ fi
 # --- steps -----------------------------------------------------------------------------------------------------------
 is_done() { [ -f "$OUT/$STAGE-$1.done" ]; }
 skip_line() { say "$1 SKIP (done $(cat "$OUT/$STAGE-$2.done"))"; }
-# step LABEL KEY CMD...: CMD once, its output in $OUT/STAGE-KEY.log; skipped when STAGE-KEY.done exists.
+# step LABEL KEY CMD...: CMD once, its output in $OUT/STAGE-KEY.log; skipped when STAGE-KEY.done exists. STEP_NOTE, when
+# set, goes on the START line.
 step() {
   local label=$1 key=$2 st=0 log=$OUT/$STAGE-$2.log
   shift 2
@@ -174,7 +186,7 @@ step() {
     skip_line "$label" "$key"
     return 0
   fi
-  say "$label START $(utc) log $log"
+  say "$label START $(utc)${STEP_NOTE:+ $STEP_NOTE} log $log"
   "$@" >"$log" 2>&1 || st=$?
   if [ "$st" = 0 ]; then
     utc >"$OUT/$STAGE-$key.done"
@@ -202,6 +214,34 @@ judged() {
   shift 2
   "$@" || return
   judge_dir "$dir" "$arm"
+}
+# delta STAGE ARM: the per-image workspace delta (MiB) for the arm's next rung: measured on its last counted rung, else
+# E24_WS_DELTA0_MB (4).
+delta() {
+  local f=$OUT/delta-$1-$2
+  if [ -s "$f" ]; then cat "$f"; else echo "${E24_WS_DELTA0_MB:-4}"; fi
+}
+# note_delta STAGE ARM DIR: measured_delta.py DIR into the arm's delta file; on its failure the delta stays (one keep
+# line). Always 0: a measurement never fails the step.
+note_delta() {
+  local d
+  if d=$($MDELTA "$3" 2>/dev/null) && [[ "$d" =~ ^[0-9]+$ ]] && [ "$d" -gt 0 ]; then
+    echo "$d" >"$OUT/delta-$1-$2"
+    echo "E24 $1 $2 delta ${d}MiB (measured on $3)"
+  else
+    echo "E24 $1 $2 delta keep $(delta "$1" "$2")MiB (measured_delta.py found no disk samples in $3)"
+  fi
+  return 0
+}
+# rung_step LABEL KEY ARM DIR CMD...: a judged e24 rung step (CMD writes DIR) with the arm's delta; DIR measured when
+# the step ran now (a done step is not re-measured).
+rung_step() {
+  local label=$1 key=$2 arm=$3 dir=$4 ran=1 dl
+  shift 4
+  ! is_done "$key" || ran=0
+  dl=$(delta "$STAGE" "$arm")
+  STEP_NOTE="delta=${dl}MiB" step "$label" "$key" judged "$arm" "$dir" env E15_WS_DELTA_MB="$dl" "$@" || return
+  [ "$ran" = 0 ] || note_delta "$STAGE" "$arm" "$dir"
 }
 # need_live POINT ARM WANT: the N = 1 baseline live for POINT/ARM must be WANT, else refuse.
 need_live() {
@@ -238,13 +278,14 @@ banner() {
 # ladder_call POINT ARM N SEED WARMUP TAGP KMULT DIR: one ladder.sh call (E15_K_MULT=KMULT unless empty); its row into
 # DIR. 0, 1 rig error, 4 halted.
 ladder_call() {
-  local point=$1 arm=$2 n=$3 seed=$4 wu=$5 tag=$6 km=$7 rd=$8 lrc=0 res
+  local point=$1 arm=$2 n=$3 seed=$4 wu=$5 tag=$6 km=$7 rd=$8 lrc=0 res dl cdir
   [ "$seed" = 1 ] || tag=${tag:+$tag-}s$seed
   local log=$rd/N$n-s$seed.ladder.log inv=$rd/ladder-N$n-s$seed.json
-  local envs=(E15_LADDER_RUNGS="$n" E15_SEED="$seed" E15_WARMUP_S="$wu" E15_RUNG="$HERE/rung-grace.sh")
+  dl=$(delta "$STAGE" "$arm")
+  local envs=(E15_LADDER_RUNGS="$n" E15_SEED="$seed" E15_WARMUP_S="$wu" E15_WS_DELTA_MB="$dl" E15_RUNG="$HERE/rung-grace.sh")
   [ -z "$tag" ] || envs+=(E15_LADDER_TAG="$tag")
   [ -z "$km" ] || envs+=(E15_K_MULT="$km")
-  say "$arm N=$n seed=$seed START $(utc)${tag:+ tag $tag} log $log"
+  say "$arm N=$n seed=$seed START $(utc)${tag:+ tag $tag} delta=${dl}MiB log $log"
   env "${envs[@]}" $LADDER "$point" "$arm" >"$log" 2>&1 || lrc=$?
   if [ "$lrc" != 0 ] && [ "$lrc" != 4 ]; then
     say "$arm N=$n seed=$seed RIG_ERROR ladder.sh exit $lrc ($(tail -1 "$log")); its ladder.json is not read"
@@ -253,7 +294,7 @@ ladder_call() {
   # A none label halts first (ruling R12): HALT is written before ladder.json is moved or read, so the chain halts even
   # when they fail.
   [ "$lrc" != 4 ] || echo "$STAGE $arm N=$n seed=$seed $(utc)" >"$OUT/HALT"
-  if ! mv "$RUNS/$point/$arm/ladder.json" "$inv" 2>/dev/null || ! res=$($CL row "$inv" "$rd/N$n-s$seed.json" "$n" "$seed"); then
+  if ! mv "$RUNS/$point/$arm/ladder.json" "$inv" 2>/dev/null || ! res=$($CL row "$inv" "$rd/N$n-s$seed.json" "$n" "$seed" "$dl"); then
     say "$arm N=$n seed=$seed RIG_ERROR no e24 row for N=$n in $RUNS/$point/$arm/ladder.json"
     res=""
     [ "$lrc" = 4 ] || return 1
@@ -263,6 +304,9 @@ ladder_call() {
     say "$arm HALT none (N=$n seed=$seed: no host resource ran out, SPEC §2; investigate and report before the next cell, then rm $OUT/HALT)"
     return 4
   fi
+  # the counted record's directory (the repeat's, the re-run's): the arm's next delta
+  cdir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dir"] or "")' "$rd/N$n-s$seed.json" 2>/dev/null)
+  note_delta "$STAGE" "$arm" "${cdir:-$RUNS/$point/$arm/N$n${tag:+-$tag}}"
 }
 
 # cell_arm CELL POINT ARM WARMUP TAGP LIVE KMULT RUNG...: one cell x arm, seeds and all, into $OUT/STAGE-ARM-seeds.json.
@@ -291,9 +335,10 @@ cell_arm() {
 }
 
 # control POINT WARMUP [KMULT]: rung.sh control TOP POINT once every arm of the cell is done (A2); E15_K_MULT=KMULT
-# unless empty, as the cell's arms (C: x2, ruling R10).
+# unless empty, as the cell's arms (C: x2, ruling R10); E15_WS_DELTA_MB the delta of the cell's last arm (not measured:
+# no rung follows it).
 control() {
-  local a top dirs=() missing=() km=()
+  local a top dl dirs=() missing=() km=()
   [ -z "${3:-}" ] || km=(E15_K_MULT="$3")
   for a in "${ARMS3[@]}"; do
     is_done "$a" || missing+=("$a")
@@ -308,7 +353,9 @@ control() {
     return 0
   fi
   top=$($CL top "${dirs[@]}") || return 1
-  step "control N=$top" control env E15_TAG=a2 E15_WARMUP_S="$2" "${km[@]}" $RUNG control "$top" "$1"
+  dl=$(delta "$STAGE" "${ARMS3[${#ARMS3[@]} - 1]}")
+  STEP_NOTE="delta=${dl}MiB" step "control N=$top" control \
+    env E15_TAG=a2 E15_WARMUP_S="$2" "${km[@]}" E15_WS_DELTA_MB="$dl" $RUNG control "$top" "$1"
 }
 
 # freq: turbo back on and checked against the manifest's recorded no_turbo (also from the EXIT trap).
@@ -363,7 +410,7 @@ cal-full)
 smoke)
   for arm in "${ARMS[@]}"; do
     is_done "$arm" || need_live default "$arm" full
-    step "$arm N=8" "$arm" judged "$arm" "$RUNS/default/$arm/N8-e24smoke" env E15_TAG=e24smoke $RUNG "$arm" 8 default || exit 1
+    rung_step "$arm N=8" "$arm" "$arm" "$RUNS/default/$arm/N8-e24smoke" env E15_TAG=e24smoke $RUNG "$arm" 8 default || exit 1
   done
   ;;
 A | C)
@@ -392,7 +439,7 @@ freq)
   step "e24-resident baseline (turbo off)" baseline baseline default e24-resident noturbo || exit 1
   for n in 160 256; do
     is_done "N$n" || need_live default e24-resident noturbo
-    step "e24-resident N=$n (turbo off)" "N$n" judged e24-resident "$RUNS/default/e24-resident/N$n-noturbo" \
+    rung_step "e24-resident N=$n (turbo off)" "N$n" e24-resident "$RUNS/default/e24-resident/N$n-noturbo" \
       env E15_TAG=noturbo E15_SEED=1 E15_WARMUP_S=1200 $RUNG e24-resident "$n" default || exit 1
   done
   ;;

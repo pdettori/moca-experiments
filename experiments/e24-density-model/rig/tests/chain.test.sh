@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # experiments/e24-density-model/rig/tests/chain.test.sh: chain.sh's stages, guards, seeds, halts and idempotence, and
 # rung-grace.sh's grace-end re-run, with stub commands (E24_RUNG, E24_LADDER, E24_BASELINE, E24_SETUP, E24_SNAPSHOT,
-# E24_JUDGE: its calls in $T/jcalls, so the other calls read as before),
+# E24_JUDGE: its calls in $T/jcalls, so the other calls read as before; E24_MEASURED_DELTA: its calls in $T/mcalls, and
+# each rung's and ladder's E15_WS_DELTA_MB and E15_K_MULT in $T/dcalls),
 # cap.sh and turbo.sh on fake /proc and /sys roots, a fake predictions.json and a sudo stub. Nothing waits on a clock.
 # Run: bash experiments/e24-density-model/rig/tests/chain.test.sh
 set -uo pipefail
@@ -49,11 +50,13 @@ echo "rung $1 $2 $3 tag=${E15_TAG:-} seed=${E15_SEED:-} wu=${E15_WARMUP_S:-} gra
 d=$E24_RUNS/$3/$1/N$2${E15_TAG:+-$E15_TAG}
 mkdir -p "$d"
 echo "2026-12-18T00:00:00Z microvm-worker: relay=127.0.0.1:9643 lease=on lease_fpr_order=kernel" >"$d/worker.log"
+echo "rung $1 $2 $3 tag=${E15_TAG:-} delta=${E15_WS_DELTA_MB:-} km=${E15_K_MULT:-}" >>"$DCALLS"
 [ "$1 $2 $3" != "${RUNG_FAIL:-}" ] || exit 1
 S
 cat >"$T/baseline" <<'S'
 #!/usr/bin/env bash
 echo "baseline $1 $2 E24=${E24:-}" >>"$STUB_CALLS"
+echo "baseline $1 $2 delta=${E15_WS_DELTA_MB:-}" >>"$DCALLS"
 mkdir -p "$E24_RUNS/$1/$2/N1"
 # as baseline.py lists its runs: two evaluable seeds (rig paths), seed 2 skipped by tag, one class probe
 r=/srv/e15/runs/$1/$2
@@ -76,6 +79,7 @@ cat >"$T/ladder" <<'S'
 #!/usr/bin/env bash
 point=$1 arm=$2 n=$E15_LADDER_RUNGS seed=${E15_SEED:-1} tag=${E15_LADDER_TAG:-}
 echo "ladder $point $arm $n s$seed tag=$tag wu=${E15_WARMUP_S:-} rung=$(basename "${E15_RUNG:-}") E24=${E24:-} km=${E15_K_MULT:-}" >>"$STUB_CALLS"
+echo "ladder $arm $n s$seed delta=${E15_WS_DELTA_MB:-} km=${E15_K_MULT:-}" >>"$DCALLS"
 v=$(awk -v a="$arm" -v n="$n" -v s="$seed" '$1 == a && $2 == n && $3 == s { v = $4 } END { print v }' "$SCEN")
 if [ -z "$v" ]; then
   m=$(awk -v a="$arm" '$1 == a && $2 == "*" { sub("upto:", "", $4); v = $4 } END { print v }' "$SCEN")
@@ -96,6 +100,16 @@ printf '{"point": "%s", "arm": "%s", "e24": {"stopped_by": "%s", "rungs": [{"n":
   "$point" "$arm" "$by" "$n" "$holds" "$lab" "$dir" >"$E24_RUNS/$point/$arm/ladder.json"
 [ "$v" != stale ] || exit 1
 exit "$rc"
+S
+# The measured_delta.py stub: one line per call in $MCALLS (the rung dir under $E24_RUNS); prints the last value $MSCEN
+# gives that dir ("point/arm/N<n>[-tag] MIB"), else fails as measured_delta.py does without disk samples.
+cat >"$T/mdelta" <<'S'
+#!/usr/bin/env bash
+r=${1#"$E24_RUNS"/}
+echo "mdelta $r" >>"$MCALLS"
+v=$(awk -v r="$r" '$1 == r { v = $2 } END { print v }' "$MSCEN")
+[ -n "$v" ] || { echo "measured_delta: no disk_used_kb samples or no workspaces_precreated in $1" >&2; exit 1; }
+echo "$v"
 S
 cat >"$T/setup" <<'S'
 #!/usr/bin/env bash
@@ -120,17 +134,21 @@ for c in sudo reboot; do
   # shellcheck disable=SC2016 # the stub's body, expanded when it runs
   printf '#!/usr/bin/env bash\necho "%s $*" >>"$STUB_CALLS"\n[ -z "${SUDO_OUT:-}" ] || printf "%%s\\n" "$SUDO_OUT" >&2\n[ "$1 ${SUDO_FAIL:-}" != "-n 1" ] || exit 1\n' "$c" >"$T/path/$c"
 done
-chmod +x "$T"/rung "$T"/baseline "$T"/ladder "$T"/setup "$T"/snapshot "$T"/cap "$T"/turbo "$T"/judge "$T"/path/*
+chmod +x "$T"/mdelta "$T"/rung "$T"/baseline "$T"/ladder "$T"/setup "$T"/snapshot "$T"/cap "$T"/turbo "$T"/judge "$T"/path/*
 # perfsample.sh's event list (experiments/e16-low-duty/rig/perfsample.sh), the bring-up check's
 PERFSAMPLE=$RIG/../../e16-low-duty/rig/perfsample.sh
 PERF="sudo -n perf stat -a -x, -e cycles,instructions,LLC-loads,LLC-load-misses,msr/aperf/,msr/mperf/,uncore_imc/cas_count_read/,uncore_imc/cas_count_write/ sleep 1"
 : >"$T/calls"
 : >"$T/jcalls"
 : >"$T/scen"
+: >"$T/dcalls"
+: >"$T/mcalls"
+: >"$T/mscen"
 run() {
   env PATH="$T/path:$PATH" STUB_CALLS="$T/calls" SCEN="$T/scen" NT_FILE="$NT" REAL_CAP="$RIG/cap.sh" REAL_TURBO="$RIG/turbo.sh" \
     JUDGE_CALLS="$T/jcalls" E24_JUDGE="$T/judge" E24_PERFSAMPLE="${PERFSAMPLE_AT:-$PERFSAMPLE}" \
-    E24_OUT="$T/out" E24_BIN="$T/bin" E24_RUNS="$T/runs" E24_PROC="$T/proc" E24_SYS="$T/sys" E24_SNAPDIR="$T/snap" \
+    DCALLS="$T/dcalls" MCALLS="$T/mcalls" MSCEN="$T/mscen" E24_MEASURED_DELTA="$T/mdelta" \
+    E24_OUT="${OUT_AT:-$T/out}" E24_BIN="$T/bin" E24_RUNS="$T/runs" E24_PROC="$T/proc" E24_SYS="$T/sys" E24_SNAPDIR="$T/snap" \
     E24_PINS="$T/pins.sh" E24_PREDICTIONS="$T/pred.json" E24_MANIFEST="$T/state/manifest.md" \
     E24_RUNG="$T/rung" E24_LADDER="$T/ladder" E24_BASELINE="$T/baseline" E24_SETUP="$T/setup" E24_SNAPSHOT="$T/snapshot" \
     E24_CAP="$T/cap" E24_TURBO="$T/turbo" bash "$CHAIN" "$@"
@@ -138,7 +156,9 @@ run() {
 calls() { tr '\n' ';' <"$T/calls"; }
 jcalls() { tr '\n' ';' <"$T/jcalls"; }
 ncalls() { grep -c "$1" "$T/calls"; }
-reset() { : >"$T/calls"; : >"$T/jcalls"; }
+dcalls() { grep "${1:-.}" "$T/dcalls" | tr '\n' ';'; }
+mcalls() { tr '\n' ';' <"$T/mcalls"; }
+reset() { : >"$T/calls"; : >"$T/jcalls"; : >"$T/dcalls"; : >"$T/mcalls"; }
 # jget FILE EXPR: a value from a JSON file (python expression over d).
 jget() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$1" "$2"; }
 host full
@@ -396,12 +416,88 @@ out=$(run C e24-resident 2>&1)
 check "C: once every arm is done, control runs at the top with the cell's K x2 (E15_K_MULT=2, ruling R10)" \
   "$?/$(tail -1 "$T/calls")" "0/rung control 3072 lowduty tag=a2 seed= wu=3600 grace= E24=1 km=2"
 
+echo "workspace delta (F1)"
+# A second chain state ($O2): every rung of an e24 arm gets E15_WS_DELTA_MB, the arm's delta (E24_WS_DELTA0_MB, 4, then
+# measured_delta.py on the arm's last rung); the N = 1 calibrations none.
+O2=$T/out2
+mkdir -p "$O2"
+cp "$T/out/binaries.sha256" "$O2/"
+host full
+reset
+out=$(OUT_AT=$O2 E15_WS_DELTA_MB=99 run cal-full 2>&1)
+check "cal-full: the N = 1 calibrations get no E15_WS_DELTA_MB (not even one from the environment)" "$?/$(dcalls)" \
+  "0/baseline default e24-resident delta=;baseline default e24-sbx delta=;baseline default e24-lease delta=;"
+reset
+printf 'default/e24-resident/N8-e24smoke 3\n' >"$T/mscen"
+out=$(OUT_AT=$O2 run smoke 2>&1)
+check "smoke: each arm's first rung gets E15_WS_DELTA_MB=4" "$?/$(dcalls)" \
+  "0/rung e24-resident 8 default tag=e24smoke delta=4 km=;rung e24-sbx 8 default tag=e24smoke delta=4 km=;rung e24-lease 8 default tag=e24smoke delta=4 km=;"
+check "smoke: the delta on each START line" "$(grep -c '^E24 smoke e24-[a-z]* N=8 START .*delta=4MiB' <<<"$out")" "3"
+check "smoke: measured_delta.py on each rung after it ran" "$(mcalls)" \
+  "mdelta default/e24-resident/N8-e24smoke;mdelta default/e24-sbx/N8-e24smoke;mdelta default/e24-lease/N8-e24smoke;"
+check "smoke: the measured 3 MiB is the arm's delta; a failed measurement keeps it (one keep line, no file), step OK" \
+  "$(cat "$O2/delta-smoke-e24-resident")/$([ -e "$O2/delta-smoke-e24-sbx" ] && echo file)/$(grep -c '^E24 smoke e24-sbx delta keep' <<<"$out")/$(grep -c '^E24 smoke e24-sbx N=8 OK ' <<<"$out")" \
+  "3//1/1"
+reset
+out=$(OUT_AT=$O2 run smoke 2>&1)
+check "smoke again: done steps are not re-measured" "$?/$(mcalls)" "0/"
+pred true true
+cat >"$T/scen" <<'X'
+e24-resident * * upto:320
+e24-sbx * * upto:128
+e24-lease * * upto:128
+X
+printf '%s\n' 'default/e24-resident/N320 3' 'default/e24-resident/N320-s2 5' 'default/e24-resident/N384-s2 7' \
+  'default/e24-sbx/N128 2' 'default/e24-lease/N192-s2 9' >"$T/mscen"
+reset
+out=$(OUT_AT=$O2 run A e24-resident 2>&1)
+check "A: 4 MiB first, then the delta measured on the arm's previous rung; a failed measurement (N384) keeps 3" \
+  "$?/$(dcalls '^ladder')" \
+  "0/ladder e24-resident 320 s1 delta=4 km=;ladder e24-resident 384 s1 delta=3 km=;ladder e24-resident 320 s2 delta=3 km=;ladder e24-resident 384 s2 delta=5 km=;"
+check "A: one keep line for the failed measurement, the arm done" \
+  "$(grep -c '^E24 A e24-resident delta keep' <<<"$out")/$(grep -c '^E24 A e24-resident DONE' <<<"$out")/$(cat "$O2/delta-A-e24-resident")" "1/1/7"
+check "A: measured_delta.py on each call's counted rung" "$(mcalls)" \
+  "mdelta default/e24-resident/N320;mdelta default/e24-resident/N384;mdelta default/e24-resident/N320-s2;mdelta default/e24-resident/N384-s2;"
+check "A: the delta on the START line" "$(grep -c '^E24 A e24-resident N=384 seed=1 START .* delta=3MiB ' <<<"$out")" "1"
+check "A: the ledger rows and seeds.json record ws_delta_mb" \
+  "$(jget "$O2/A-e24-resident/N384-s1.json" 'd["ws_delta_mb"]')/$(jget "$O2/A-e24-resident-seeds.json" '[s["ws_delta_mb"] for r in d["rungs"] for s in r["seeds"]]')" \
+  "3/[4, 3, 3, 5]"
+reset
+out=$(OUT_AT=$O2 run A e24-sbx 2>&1)
+check "deltas are per arm: e24-sbx starts at 4 (not e24-resident's 7), then its own 2" "$?/$(dcalls '^ladder')" \
+  "0/ladder e24-sbx 128 s1 delta=4 km=;ladder e24-sbx 192 s1 delta=2 km=;ladder e24-sbx 128 s2 delta=2 km=;ladder e24-sbx 192 s2 delta=2 km=;"
+check "deltas are per arm: e24-sbx's measurement leaves e24-resident's" "$(cat "$O2/delta-A-e24-resident")/$(cat "$O2/delta-A-e24-sbx")" "7/2"
+reset
+out=$(OUT_AT=$O2 E24_WS_DELTA0_MB=6 run A e24-lease 2>&1)
+check "E24_WS_DELTA0_MB=6: the arm's first rung gets 6" "$?/$(dcalls '^ladder' | cut -d';' -f1)" "0/ladder e24-lease 128 s1 delta=6 km="
+check "control: the delta of the cell's last arm (e24-lease, 9), not measured" \
+  "$(dcalls '^rung')/$(grep -c '^E24 A control N=384 START .*delta=9MiB' <<<"$out")/$(grep -c control "$T/mcalls")" \
+  "rung control 384 default tag=a2 delta=9 km=;/1/0"
+printf 'default/e24-resident/N160-noturbo 3\n' >"$T/mscen"
+reset
+out=$(OUT_AT=$O2 run freq 2>&1)
+check "freq: N160 gets 4, N256 the 3 MiB measured on N160; the turbo-off baseline none" "$?/$(dcalls)" \
+  "0/baseline default e24-resident delta=;rung e24-resident 160 default tag=noturbo delta=4 km=;rung e24-resident 256 default tag=noturbo delta=3 km=;"
+host capped
+reset
+out=$(OUT_AT=$O2 run cal-capped 2>&1)
+check "cal-capped: no E15_WS_DELTA_MB" "$?/$(dcalls | grep -c 'delta=[0-9]')" "0/0"
+printf 'e24-resident * * upto:512\n' >"$T/scen"
+printf 'lowduty/e24-resident/N512 3\n' >"$T/mscen"
+reset
+out=$(OUT_AT=$O2 run C e24-resident 2>&1)
+check "C: every rung carries E15_K_MULT=2 and the arm's delta" "$?/$(dcalls '^ladder')" \
+  "0/ladder e24-resident 512 s1 delta=4 km=2;ladder e24-resident 768 s1 delta=3 km=2;ladder e24-resident 512 s2 delta=3 km=2;ladder e24-resident 768 s2 delta=3 km=2;"
+: >"$T/scen"
+: >"$T/mscen"
+
 echo "rung-grace.sh"
 G=$RIG/rung-grace.sh
 mkdir -p "$T/g"
 cat >"$T/g/rung" <<'S'
 #!/usr/bin/env bash
 echo "rung $* tag=${E15_TAG:-} grace=${E15_GRACE_S:-}" >>"$STUB_CALLS"
+echo "grace-rung tag=${E15_TAG:-} grace=${E15_GRACE_S:-} delta=${E15_WS_DELTA_MB:-} km=${E15_K_MULT:-}" >>"$DCALLS"
 [ -z "${RUNG_RC:-}" ] || exit "$RUNG_RC"
 d=$E24_RUNS/$3/$1/N$2${E15_TAG:+-$E15_TAG}
 [ ! -e "$d" ] || mv "$d" "$d.prev-x"
@@ -414,10 +510,10 @@ import sys
 print("yes" if '"grace": 300' in open(sys.argv[1] + "/record.json").read() else "no")
 P
 chmod +x "$T/g/rung"
-grun() { env STUB_CALLS="$T/calls" E24_RUNS="$T/runs" E24_RUNG="$T/g/rung" E24_GRACE_ARTEFACT="$T/g/art.py" bash "$G" "$@"; }
+grun() { env STUB_CALLS="$T/calls" DCALLS="$T/dcalls" E24_RUNS="$T/runs" E24_RUNG="$T/g/rung" E24_GRACE_ARTEFACT="$T/g/art.py" bash "$G" "$@"; }
 printf 'import sys\nprint("no")\n' >"$T/g/no.py"
 reset
-E15_TAG=s2 E24_GRACE_ARTEFACT="$T/g/no.py" env STUB_CALLS="$T/calls" E24_RUNS="$T/runs" E24_RUNG="$T/g/rung" bash "$G" e24-sbx 256 default
+E15_TAG=s2 E24_GRACE_ARTEFACT="$T/g/no.py" env STUB_CALLS="$T/calls" DCALLS="$T/dcalls" E24_RUNS="$T/runs" E24_RUNG="$T/g/rung" bash "$G" e24-sbx 256 default
 check "no grace-end artefact: one rung, the directory as rung.sh left it" "$?/$(calls)/$([ -L "$T/runs/default/e24-sbx/N256-s2" ] && echo link)" \
   "0/rung e24-sbx 256 default tag=s2 grace=;/"
 reset
@@ -450,6 +546,10 @@ reset
 grun e24-sbx 384 default
 check "a second artefact at the same tag moves the older first record aside" \
   "$(readlink "$T/runs/default/e24-sbx/N384")/$(find "$T/runs/default/e24-sbx" -maxdepth 1 -name 'N384-g300.prev-*' | wc -l | tr -d ' ')" "N384-g900/1"
+reset
+E15_WS_DELTA_MB=5 E15_K_MULT=2 grun e24-sbx 640 lowduty
+check "the grace-900 re-run keeps the E15_WS_DELTA_MB (and E15_K_MULT) it was called with" "$?/$(dcalls)" \
+  "0/grace-rung tag= grace= delta=5 km=2;grace-rung tag=g900 grace=900 delta=5 km=2;"
 
 echo "pull.sh"
 # A local stand-in for the rig (E24_PULL_ROOT): its hostname, E24's manifest, a rung directory and the chain's files,

@@ -7,7 +7,8 @@
 # "yes") is re-run once with E15_GRACE_S=900, tag <tag>-g900 (g900 for seed 1), and the re-run counts. Both records are
 # kept: the first moves to N<n>[-<tag>]-g<its grace_s> (an older one there is moved aside to .prev-<UTC>), and N<n>[-<tag>]
 # becomes a relative symlink to the re-run's directory, so ladder.sh's rig checks, repeat rule and judge.py read the
-# re-run. The re-run's directory gets grace-rerun.json naming both.
+# re-run. The re-run's directory gets grace-rerun.json naming both. The re-run keeps the rest of the environment it was
+# called with: E15_K_MULT and chain.sh's E15_WS_DELTA_MB (finding F1) among it.
 # Not counted, so never re-run here: a record with unseeded sessions (ladder.sh re-runs it with K doubled) or with
 # repeat_required on a rung that is not itself the repeat (ladder.sh repeats it); a record already at grace 900.
 # Exit: rung.sh's exit on its failure or the re-run's; 1 when the record cannot be read; else 0.
