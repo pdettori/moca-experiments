@@ -146,6 +146,22 @@ def mem_rung():
          lease_start(-29, "vm-3", "k3")], d, "worker.log")
 
 
+def swap_rung():
+    """runs/lowduty/e24-sbx/N1-swap: two restores in the same second logged in swapped order (E17B-R53). The allocator
+    gave vm-2 the freed pool-0 and vm-3 a new pool-1, but vm-3's restore line comes first. vm-3 serves one Exec and is
+    destroyed at +130 s; the standby vm-2 lives on, so after +130 s pool-0 is sampled with, per the unswapped replay,
+    no live VM. Window [100, 125]: the session VM (vm-3) holds 100 MiB, the standby (vm-2) 50 MiB."""
+    d = os.path.join(OUT, "runs", "lowduty", "e24-sbx", "N1-swap")
+    os.makedirs(d, exist_ok=True)
+    jdump({"n": 1, "arm": "e24-sbx", "point": "lowduty", "warmup_s": 100, "window_s": 25}, d, "params.json")
+    both = {"pool-0": 50 * MiB, "pool-1": 100 * MiB}
+    jlines([{"t": 100.0, "ts": T0 + 100, "vm_mem": both}, {"t": 120.0, "ts": T0 + 120, "vm_mem": both},
+            {"t": 150.0, "ts": T0 + 150, "vm_mem": {"pool-0": 50 * MiB}},
+            {"t": 200.0, "ts": T0 + 200, "vm_mem": {"pool-0": 50 * MiB}}], d, "samples.jsonl")
+    log([restore(-40, "vm-1"), (-38, "destroy phases id=vm-1 kill_us=1"), restore(-30, "vm-3"), restore(-30, "vm-2"),
+         exec_line(130, "vm-3", "k3", 90), (130, "destroy phases id=vm-3 kill_us=1")], d, "worker.log")
+
+
 def freq_rung(n, slow):
     d = os.path.join(OUT, "runs", "default", "e24-resident", "N%d-noturbo" % n)
     os.makedirs(d, exist_ok=True)
@@ -181,6 +197,7 @@ def main():
                                      "grace_rerun": False, "first_dir": None}]} for r in rows]},
               OUT, "chain", "%s-%s-seeds.json" % (stage, arm))
     mem_rung()
+    swap_rung()
     freq_rung(160, 1.005)
     freq_rung(256, 1.05)
     rng = lambda lo, hi, lab: {"range": [lo, hi], "label": lab}  # noqa: E731

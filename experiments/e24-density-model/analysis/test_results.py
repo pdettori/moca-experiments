@@ -65,12 +65,12 @@ def test_headline_marks_censored(report):
 
 def test_score_out_of_range_steps():
     lad = R.LADDERS["A"]
-    assert R.score_range([448, 512], 512, False, lad) == {"in": True, "steps": 0}
-    assert R.score_range([448, 512], 640, False, lad) == {"in": False, "steps": 2}
-    assert R.score_range([448, 512], 320, False, lad) == {"in": False, "steps": -2}
-    assert R.score_range([896, 1024], 1024, True, lad) == {"in": True, "steps": 0}
-    assert R.score_range([768, 896], 1024, True, lad) == {"in": False, "steps": 1}  # >= 1024: at least one up
-    assert R.score_range([128, 192], None, False, lad) == {"in": False, "steps": -1}  # below the ladder
+    assert R.score_range([448, 512], 512, lad) == {"in": True, "steps": 0}
+    assert R.score_range([448, 512], 640, lad) == {"in": False, "steps": 2}
+    assert R.score_range([448, 512], 320, lad) == {"in": False, "steps": -2}
+    assert R.score_range([896, 1024], 1024, lad) == {"in": True, "steps": 0}
+    assert R.score_range([768, 896], 1024, lad) == {"in": False, "steps": 1}  # >= 1024: at least one up
+    assert R.score_range([128, 192], None, lad) == {"in": False, "steps": -1}  # below the ladder
     assert R.fmt_score({"in": False, "steps": 1}, censored=True) == "out, +1 (at least)"
     assert R.fmt_score({"in": False, "steps": -2}, censored=False) == "out, -2"
     assert R.fmt_score({"in": True, "steps": 0}, censored=False) == "in"
@@ -80,7 +80,7 @@ def test_rung_table_has_guard_and_duty_columns(report):
     _, md = report
     rungs = section(md, "Rungs")
     for col in ("E15 cond. 4", "distinct-trace share", "replayed duty (median)", "lease ends",
-                "budget evictions", "VM MiB per session", "standby MiB", "p95 tail slowdown"):
+                "budget evictions", "VM MiB per session", "standby MiB", "p95 tail slowdown", "VM mapping"):
         assert col in rungs, col
     hdr = [c.strip() for c in rungs.split("| cell |", 1)[1].splitlines()[0].strip("|").split("|")]
     hdr = ["cell"] + hdr
@@ -92,6 +92,7 @@ def test_rung_table_has_guard_and_duty_columns(report):
     assert get["holds"] == "no (cpu)" and get["p95 tail slowdown"] == "1.27"
     # 2 session VMs of 150 MiB over N = 1280, the standby separately
     assert get["VM MiB per session"] == "0.23" and get["standby MiB"] == "40.0"
+    assert get["VM mapping"] == "ok"
     assert row(rungs, "A", "e24-sbx", "128", "1")[hdr.index("lease ends")] == "-"
 
 
@@ -99,7 +100,43 @@ def test_memory_per_session_separates_standbys():
     m = T.memory_per_session(os.path.join(RUNS, "default", "e24-resident", "N2-mem"), 2)
     assert m["session_mib_per_session"] == pytest.approx(100.0)
     assert m["standby_mib"] == pytest.approx(50.0)
-    assert m["unattributed_samples"] == 0
+    assert m["mapping"]["reasons"] == [] and T.mapping_note(m["mapping"]) == "ok"
+
+
+def test_same_second_restores_logged_swapped_are_reordered():
+    # vm-3's restore line precedes vm-2's in the same second, but the allocator gave vm-2 the freed pool-0
+    d = os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap")
+    m = T.memory_per_session(d, 1)
+    mp = m["mapping"]
+    assert mp["reasons"] == [] and len(mp["same_second_reorders"]) == 1
+    assert {v["id"]: v["name"] for v in mp["vms"]}["vm-2"] == "pool-0"
+    assert m["session_mib_per_session"] == pytest.approx(100.0)  # vm-3, the one Exec's VM, on pool-1
+    assert m["standby_mib"] == pytest.approx(50.0)
+    assert T.mapping_note(mp) == "ok, 1 same-second reorder(s)"
+
+
+def test_invalid_mapping_leaves_memory_empty_and_says_why(tmp_path):
+    import shutil
+    d = tmp_path / "N1-bad"
+    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap"), d)
+    with open(d / "samples.jsonl", "a") as fh:  # a cgroup no replay can explain
+        fh.write(json.dumps({"t": 110.0, "ts": 1_800_000_110.0, "vm_mem": {"pool-9": 1 << 20}}) + "\n")
+    m = T.memory_per_session(str(d), 1)
+    assert m["session_mib_per_session"] is None and m["standby_mib"] is None
+    assert T.mapping_note(m["mapping"]).startswith("INVALID (")
+    v = T.vm_age_rung(str(d), str(tmp_path))
+    assert v["mapping_valid"] is False and v["bins_min"] == [] and v["mapping_reasons"]
+
+
+def test_no_use_lines_is_not_read_as_all_standby(tmp_path):
+    import shutil
+    d = tmp_path / "N1-nouse"
+    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap"), d)
+    log = (d / "worker.log").read_text()
+    (d / "worker.log").write_text("".join(l for l in log.splitlines(True) if "exec req=" not in l))
+    m = T.memory_per_session(str(d), 1)
+    assert m["session_mib_per_session"] is None
+    assert any("every VM would read as a standby" in r for r in m["mapping"]["reasons"])
 
 
 def test_two_prediction_sets_scored_separately(report):
@@ -153,6 +190,7 @@ def test_slowdown_cell_a_at_equal_cpu(report):
     r = row(s, "128")
     assert r[1] == "17.0" and r[3] == "1.100" and r[4] == "192" and r[5] == "18.0" and r[7] == "1.050"
     assert r[9] == "1.048"  # 1.10 / 1.05
+    assert r[10] == "1.0"  # CPU gap, 17 against 18
 
 
 def test_vm_age_for_every_cell_c_rung(report):
@@ -163,7 +201,9 @@ def test_vm_age_for_every_cell_c_rung(report):
         name = "vm-age-C-%s-N%d-s1" % (arm, n)
         assert name in s
         assert os.path.exists(os.path.join(out, "vm-age", name + ".md"))
-        assert json.load(open(os.path.join(out, "vm-age", name + ".json")))["vms"] >= 1
+        v = json.load(open(os.path.join(out, "vm-age", name + ".json")))
+        assert v["vms"] == 3 and v["mapping_valid"] is True and v["bins_min"] == [0]
+        assert row(s, name)[4] == "ok"
 
 
 def test_figures_skipped_without_matplotlib(tmp_path, monkeypatch, capsys):

@@ -89,7 +89,7 @@ def measured(cells):
     return out
 
 
-def score_range(rng, n_max, censored, ladder):
+def score_range(rng, n_max, ladder):
     """{"in", "steps"}: a censored N_max (>= the top) scores as the top rung; fmt_score marks its steps "at least"."""
     idx = ladder.index(n_max) if n_max is not None else -1
     i, j = ladder.index(rng[0]), ladder.index(rng[1])
@@ -153,7 +153,7 @@ def score_table(cells_pred, meas, cell_names):
             if m is None:
                 lines.append("| %s | %s | %s | not run | - | %s | - | - |" % (c, a, rng, p["label"]))
                 continue
-            s = score_range(p["range"], m["n_max"], m["censored"], LADDERS[c])
+            s = score_range(p["range"], m["n_max"], LADDERS[c])
             lab = ("not tested (censored: no failure to label)" if m["censored"] else
                    "in" if m["label"] == p["label"] else "out")
             lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
@@ -190,8 +190,8 @@ def headline(cells, meas):
 def rung_table(cells, runs):
     lines = ["| cell | arm | N | seed | holds | p95 tail slowdown | E15 cond. 4 | host CPU % | core_occ_lo | "
              "core_occ_hi | PSI cpu p95 | MemAvailable min (GiB) | distinct-trace share | replayed duty (median) | "
-             "lease ends | budget evictions | VM MiB per session | standby MiB | dir |",
-             "|" + "---|" * 19]
+             "lease ends | budget evictions | VM MiB per session | standby MiB | VM mapping | dir |",
+             "|" + "---|" * 20]
     for c in CELLS:
         for a in CELL_ARMS[c]:
             for r in cells.get(c, {}).get(a, {}).get("rows", []):
@@ -209,42 +209,46 @@ def rung_table(cells, runs):
                     f(r["occ_lo"]), f(r["occ_hi"]), f(r["psi_p95"]), f(None if avail is None else avail / 1024, "%.1f"),
                     f(r["distinct_trace_share"]), f(r["replayed_duty_median"], "%.4f"), ends or "-",
                     "-" if r["budget_evictions"] is None else str(r["budget_evictions"]),
-                    mib(mem.get("session_mib_per_session")), mib(mem.get("standby_mib")),
+                    mib(mem.get("session_mib_per_session")), mib(mem.get("standby_mib")), T.mapping_note(mem.get("mapping")),
                     os.path.relpath(r["dir"], runs)]) + " |")
     return lines
 
 
 def slowdown_section(cells):
     lines = ["| e24-sbx N | host CPU % | calls ≥ 30 s | median | e24-resident N | host CPU % | calls ≥ 30 s | median | "
-             "p95 sbx / resident | median sbx ÷ resident |", "|" + "---|" * 10]
+             "p95 sbx / resident | median sbx ÷ resident | CPU gap (points) |", "|" + "---|" * 11]
     a = cells.get("A", {})
     for p in T.slowdown_pairs(a.get("e24-resident", {}).get("rows", []), a.get("e24-sbx", {}).get("rows", [])):
         s, ss, r, rs = p["sbx"], p["sbx_stats"], p["resident"], p["resident_stats"] or {}
         ratio = (ss["long_med"] / rs["long_med"]) if ss["long_med"] and rs.get("long_med") else None
-        lines.append("| %d | %s | %d | %s | %s | %s | %s | %s | %s / %s | %s |" % (
+        lines.append("| %d | %s | %d | %s | %s | %s | %s | %s | %s / %s | %s | %s |" % (
             s["n"], f(s["host_cpu"], "%.1f"), ss["n_long"], f(ss["long_med"], "%.3f"), r["n"] if r else "-",
             f(r and r["host_cpu"], "%.1f"), rs.get("n_long", "-"), f(rs.get("long_med"), "%.3f"),
-            f(ss["long_p95"], "%.3f"), f(rs.get("long_p95"), "%.3f"), f(ratio, "%.3f")))
+            f(ss["long_p95"], "%.3f"), f(rs.get("long_p95"), "%.3f"), f(ratio, "%.3f"), f(p["cpu_gap"], "%.1f")))
     return lines
 
 
 def vm_age_section(cells, runs, out):
-    lines = ["| rung | VMs | max age (min) | growth 20-60 min % | report |", "|---|---|---|---|---|"]
+    lines = ["| rung | VMs | max age (min) | growth 20-60 min % | VM mapping | report |", "|---|---|---|---|---|---|"]
     os.makedirs(os.path.join(out, "vm-age"), exist_ok=True)
     for a in CELL_ARMS["C"]:
         for r in cells.get("C", {}).get(a, {}).get("rows", []):
             name = "vm-age-C-%s-N%d-s%s" % (a, r["n"], r["seed"])
             v = T.vm_age_rung(r["dir"], runs)
             if v is None:
-                lines.append("| %s | - | - | - | no restore lines in worker.log |" % name)
+                lines.append("| %s | - | - | - | no restore lines in worker.log | - |" % name)
                 continue
             with open(os.path.join(out, "vm-age", name + ".json"), "w") as fh:
                 json.dump(v, fh, indent=2)
                 fh.write("\n")
             with open(os.path.join(out, "vm-age", name + ".md"), "w") as fh:
-                fh.write(T.vm_age.markdown(v, name))
-            lines.append("| %s | %d | %s | %s | [md](vm-age/%s.md) |" % (
-                name, v["vms"], v["max_age_min"], f(v["growth_20_60_pct"], "%.1f"), name))
+                fh.write(T.vm_age_markdown(v, name))
+            mp = "ok" if v["mapping_valid"] else "INVALID: %s" % v["mapping_reasons"][0]
+            if v["same_second_reorders"]:
+                mp += ", %d same-second reorder(s)" % len(v["same_second_reorders"])
+            lines.append("| %s | %d | %s | %s | %s | [md](vm-age/%s.md) |" % (
+                name, v["vms"], "-" if v["max_age_min"] is None else v["max_age_min"], f(v["growth_20_60_pct"], "%.1f"),
+                mp, name))
     return lines
 
 
@@ -258,7 +262,7 @@ def hand_section(pred, meas, runs):
         lines.append("| freq N = %s | ≤ %s | %s | %s |" % (n, pred["freq"][k], f(fs and fs["median"], "%.3f"), score))
     lines += ["", "| claim | text | score |", "|---|---|---|"]
     for k, v in score_claims(meas).items():
-        lines.append("| %s | %s | %s |" % (k, CLAIM_TEXT[k], v if pred["claims"].get(k) else "not claimed"))
+        lines.append("| %s | %s | %s |" % (k, CLAIM_TEXT[k], v))
     return lines
 
 
@@ -362,9 +366,12 @@ def main(argv=None):
           "(SPEC §10, §11). Predictions %s." % ("sealed" if pred.get("sealed") else "NOT sealed"), "",
           "## Headline", ""] + headline(cells, meas)
     md += ["", "## Rungs", "", "Memory per session: the window median of the summed session-VM memory ÷ N; standby "
-           "VMs (never leased or exec'd yet) separately, not ÷ N.", ""] + rung_table(cells, a.runs)
+           "VMs (never leased or exec'd yet) separately, not ÷ N. VM mapping: E17's VM identity replay (vm_age_lease.mapping, "
+           "same-second restores reordered when the samples need it); when it is not valid the MiB columns are empty.",
+           ""] + rung_table(cells, a.runs)
     md += ["", "## Cell A: calls of 30 s or more, e24-sbx against e24-resident at equal host CPU", "",
-           "Each e24-sbx rung beside the e24-resident rung nearest it in host CPU (E15 metal's compare_slowdown).",
+           "Each e24-sbx rung beside the e24-resident rung nearest it in host CPU (E15 metal's compare_slowdown); the "
+           "CPU gap says how equal the two are.",
            ""] + slowdown_section(cells)
     md += ["", "## Cell C: VM memory against age", ""] + vm_age_section(cells, a.runs, a.out)
     errs = check_predictions(pred)
