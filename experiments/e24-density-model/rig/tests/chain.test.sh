@@ -487,6 +487,23 @@ mkdir -p "$P/res2"
 out=$(prun "$P/res2" "$P/raw2" 2>&1)
 check "pull: a token anywhere: exit 1, nothing in results/" "$?/$(find "$P/res2" -mindepth 1 | wc -l | tr -d ' ')" "1/0"
 
+for ip in 10.20.30.40 172.31.5.6 192.168.0.12; do
+  rm -rf "$P/res3" "$P/raw3"
+  mkdir -p "$P/res3"
+  echo "setup: worker bound $ip:9646" >"$R/srv/e15/e24/bringup-setup.log"
+  sed -i.bak '/Bearer/d' "$R/srv/e15/e24/A-e24-resident/N320-s1.ladder.log" && rm -f "$R/srv/e15/e24/A-e24-resident/N320-s1.ladder.log.bak"
+  out=$(prun "$P/res3" "$P/raw3" 2>&1)
+  check "pull: a dotted private IPv4 address ($ip) in a published file: exit 1, nothing in results/" \
+    "$?/$(find "$P/res3" -mindepth 1 | wc -l | tr -d ' ')/$(grep -c 'survived the scrub' <<<"$out")" "1/0/1"
+done
+for ok in 127.0.0.1 172.32.0.1 10.1.2 1.10.0.0.1 192.169.0.1; do
+  rm -rf "$P/res3" "$P/raw3"
+  mkdir -p "$P/res3"
+  echo "setup: listener $ok:9646" >"$R/srv/e15/e24/bringup-setup.log"
+  out=$(prun "$P/res3" "$P/raw3" 2>&1)
+  check "pull: $ok is not a private IPv4 address: pulled (exit 0)" "$?/$(cat "$P/res3/chain/bringup-setup.log")" "0/setup: listener $ok:9646"
+done
+
 if [ "$fails" = 0 ]; then
   echo "chain.test.sh: all checks passed"
 else

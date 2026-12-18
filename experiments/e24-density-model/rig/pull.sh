@@ -12,7 +12,7 @@
 # symlinks; from chain/ *.json, *.done, *.log, binaries.sha256 and capped-host.txt; and e24-manifest.md.
 # Before anything reaches the repo: a token scan of RAW_DIR (refuse on a hit); then, in a staging copy, the rig's
 # address, its hostname (full and short) and any ip-N-N-N-N name are replaced by <RIG_IP> and <RIG_HOST>, and the copy is
-# scanned again for tokens, the address and hostnames; on any hit nothing is copied (exit 1).
+# scanned again for tokens, the address, hostnames and dotted private IPv4 addresses; on any hit nothing is copied (exit 1).
 # Tests: E24_PULL_ROOT (a local directory standing in for the rig: absolute paths under it, the home in its home/, the
 # hostname in its etc/hostname) and E24_RESULTS (the repo's results directory).
 set -euo pipefail
@@ -65,8 +65,11 @@ stage chain -type f \( -name '*.json' -o -name '*.done' -o -name '*.log' -o -nam
 cp -p "$RAW/e24-manifest.md" "$STG/e24-manifest.md"
 esc() { printf '%s' "$1" | sed 's/[.[\*^$/]/\\&/g'; }
 HOSTRE='ip-[0-9]{1,3}(-[0-9]{1,3}){3}'
+# A dotted private IPv4 address (10/8, 172.16/12, 192.168/16) is not scrubbed: any one left refuses the copy (final review
+# M4; the chain's published logs include the bring-up setup logs). 127.0.0.1 is not one.
+PRIVRE='(^|[^0-9.])(10(\.[0-9]{1,3}){3}|172\.(1[6-9]|2[0-9]|3[01])(\.[0-9]{1,3}){2}|192\.168(\.[0-9]{1,3}){2})([^0-9]|$)'
 SCRUB=(-e "s/$(esc "$RIG_IP")/<RIG_IP>/g" -e "s/$HOSTRE/<RIG_HOST>/g")
-LEAKS="$TOKENS|$HOSTRE|$(esc "$RIG_IP")"
+LEAKS="$TOKENS|$HOSTRE|$PRIVRE|$(esc "$RIG_IP")"
 if [ -n "$RHOST" ]; then
   SCRUB=(-e "s/$(esc "$RHOST")/<RIG_HOST>/g" -e "s/$(esc "${RHOST%%.*}")/<RIG_HOST>/g" "${SCRUB[@]}")
   LEAKS="$LEAKS|$(esc "${RHOST%%.*}")"
