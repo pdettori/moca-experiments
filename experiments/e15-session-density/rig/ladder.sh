@@ -43,6 +43,16 @@
 # rung where memory_reclaim rose in every whole minute of the window (stopped_by "reclaim_rate"); an undecidable
 # rung (met null) is a rig error. ladder.json adds squeeze: {rule, memmax_mb, stop_n, stopped_by, rungs: [{n, met,
 # min_per_minute, guard, dir}]}; stop_n is null and stopped_by "top_of_ladder" when no rung stopped it.
+#
+# E24 (E24=1; experiments/e24-density-model/SPEC.md §4, §7; PLAN Task 8): ARM is an e24 arm or control and POINT is not
+# a squeeze point (else exit 2, nothing run). Every rule above still runs and holds/n_max are still recorded, but the climb stops on the E24
+# verdict instead of on condition 4: after each counted rung (the repeat's or the k2 re-run's when one ran),
+# experiments/e24-density-model/analysis/judge.py (staged at $E15_ROOT/src/e24/analysis) judges it into
+# e24-verdict.json. Any non-zero judge exit, or a verdict without holds, is a rig error: the ladder dies, no
+# ladder.json. The climb stops at the first rung that fails (stopped_by "fail"), or "none" when that rung's label is
+# none (no host resource ran out, SPEC §2): ladder.json is written, then ladder.sh exits 4 so the chain halts. With
+# no failure it runs to the top (stopped_by "top_of_ladder", n_max the top, censored). ladder.json adds e24: {n_max,
+# stopped_at, stopped_by, label, rungs: [{n, holds, label, worst_tail_p95, dir}]}; a row's label is null when it held.
 set -euo pipefail
 E15_PROG=ladder.sh
 # Probe-only knobs (classprobe.sh) must never reach a measured rung: rung.sh would start every
@@ -145,6 +155,24 @@ elif [ -n "${E15_SQUEEZE_MEMMAX_MB:-}" ]; then
   exit 2
 fi
 
+# E24: the climb's own stop rule, judge.py's verdict (see the header).
+E24_ON=0
+E24_JUDGE=""
+if [ "${E24:-}" = 1 ]; then
+  E24_ON=1
+  [ "$SQUEEZE" = 0 ] || {
+    echo "ladder.sh: E24=1 never climbs the E17b squeeze point (each has its own stop rule)" >&2
+    exit 2
+  }
+  case "$ARM" in e24-resident | e24-sbx | e24-lease | control) ;; *)
+    echo "ladder.sh: E24=1 climbs an e24 arm or control (the arms judge.py judges), not '$ARM'" >&2
+    exit 2
+    ;;
+  esac
+  E24_JUDGE=$E15_ROOT/src/e24/analysis/judge.py
+  [ -f "$E24_JUDGE" ] || die "no $E24_JUDGE (experiments/e24-density-model/rig/sync.sh stages it)"
+fi
+
 RUNG=${E15_RUNG:-$HERE/rung.sh}
 WARMUP=${E15_WARMUP_S:-$(e15_default_warmup "$ARM")}
 OUTDIR=$E15_RUNS/$POINT/$ARM
@@ -154,6 +182,9 @@ rungs_json=$OUTDIR/ladder-rungs.jsonl
 squeeze_json=$OUTDIR/ladder-squeeze.jsonl
 [ "$SQUEEZE" = 0 ] || : >"$squeeze_json"
 sq_stop=null sq_by=top_of_ladder
+e24_json=$OUTDIR/ladder-e24.jsonl
+[ "$E24_ON" = 0 ] || : >"$e24_json"
+e24_n_max=null e24_stop=null e24_by=top_of_ladder e24_label=null
 
 # rec_field FILE KEY: true/false for booleans and null, the value otherwise; 0 for a missing number.
 rec_field() {
@@ -275,17 +306,53 @@ PY
     fi
     continue
   fi
+  if [ "$E24_ON" = 1 ]; then
+    e24_rc=0
+    python3 "$E24_JUDGE" "$dir" "$ARM" >&2 || e24_rc=$?
+    [ "$e24_rc" = 0 ] || die "N=$n: judge.py failed (exit $e24_rc) on $dir: rig error, ladder stopped"
+    e24_out=$(python3 - "$dir" "$n" <<'PY'
+import json, sys
+d, n = sys.argv[1], int(sys.argv[2])
+v = json.load(open(d + "/e24-verdict.json"))
+holds = v.get("holds")
+lab = (v.get("label") or {}).get("label")
+if not isinstance(holds, bool) or (holds is False and not isinstance(lab, str)):
+    sys.exit("e24-verdict.json: holds %r, label %r: no verdict" % (holds, lab))
+lab = None if holds else lab
+row = {"n": n, "holds": holds, "label": lab, "worst_tail_p95": (v.get("rule") or {}).get("worst_tail_p95"), "dir": d}
+print(json.dumps(holds), lab or "-", json.dumps(row))
+PY
+    ) || die "N=$n: no verdict in $dir/e24-verdict.json: rig error, ladder stopped"
+    read -r e24_holds e24_lab e24_row <<<"$e24_out"
+    printf '%s\n' "$e24_row" >>"$e24_json"
+    if [ "$e24_holds" = true ]; then
+      e24_n_max=$n
+      continue
+    fi
+    e24_stop=$n e24_label=$e24_lab e24_by=fail
+    [ "$e24_lab" != none ] || e24_by=none
+    log "N=$n: e24: the rung fails (what ran out: $e24_lab); the climb stops here"
+    break
+  fi
   [ "$alive" = 1 ] || [ "$alive_abs" = 1 ] || break
 done
 
 SQ_ARGS=()
 [ "$SQUEEZE" = 0 ] || SQ_ARGS=("$squeeze_json" "$E15_SQUEEZE_MEMMAX_MB" "$sq_stop" "$sq_by")
+# E24 (never with the squeeze, refused above): marked by a leading "e24"
+[ "$E24_ON" = 0 ] || SQ_ARGS=(e24 "$e24_json" "$e24_n_max" "$e24_stop" "$e24_by" "$e24_label")
 python3 - "$OUTDIR/ladder.json" "$rungs_json" "$POINT" "$ARM" "$START" "$n_max" "$stopped" "$n_max_abs" "$stopped_abs" "${E15_LADDER[*]}" "$REQUESTED" ${SQ_ARGS[@]+"${SQ_ARGS[@]}"} <<'PY'
 import json, sys
 out, rungs, point, arm, start, n_max, stopped, n_max_abs, stopped_abs, ladder, requested = sys.argv[1:12]
 rows = [json.loads(l) for l in open(rungs) if l.strip()]
-squeeze = None
-if len(sys.argv) > 12:  # E17b squeeze (see the header)
+squeeze = e24 = None
+if sys.argv[12:13] == ["e24"]:  # E24 (see the header)
+    e24_rows, e24_n_max, e24_stop, e24_by, e24_label = sys.argv[13:18]
+    e24 = {"n_max": None if e24_n_max == "null" else int(e24_n_max),
+           "stopped_at": None if e24_stop == "null" else int(e24_stop), "stopped_by": e24_by,
+           "label": None if e24_label == "null" else e24_label,
+           "rungs": [json.loads(l) for l in open(e24_rows) if l.strip()]}
+elif len(sys.argv) > 12:  # E17b squeeze (see the header)
     sq_rows, memmax, sq_stop, sq_by = sys.argv[12:16]
     squeeze = {"rule": "stop at the first rung with a memory-guard event (memory_abort, oom_kills > 0), else at the first "
                        "whose /stats leaseEnds.memory_reclaim rose by >= 1 in every whole minute of the window "
@@ -308,7 +375,9 @@ json.dump({"point": point, "arm": arm, "start_n": int(start), "ladder": [int(x) 
            # E16: present only when E15_LADDER_RUNGS chose the rungs (fresh-metal)
            **({"rungs_requested": [int(x) for x in requested.split()]} if requested else {}),
            # E17b: present only at POINT squeeze
-           **({"squeeze": squeeze} if squeeze else {})},
+           **({"squeeze": squeeze} if squeeze else {}),
+           # E24: present only under E24=1
+           **({"e24": e24} if e24 else {})},
           open(out, "w"), indent=2)
 PY
 rm -f "$rungs_json"
@@ -317,3 +386,11 @@ rm -f "$rungs_json"
   log "ladder $POINT/$ARM: squeeze stop at N=$sq_stop ($sq_by), E15_SQUEEZE_MEMMAX_MB=$E15_SQUEEZE_MEMMAX_MB"
 }
 log "ladder $POINT/$ARM: N_max=$n_max (stopped at $stopped), N_max_abs=$n_max_abs (stopped at $stopped_abs); $OUTDIR/ladder.json"
+if [ "$E24_ON" = 1 ]; then
+  rm -f "$e24_json"
+  log "ladder $POINT/$ARM: e24 N_max=$e24_n_max (stopped at $e24_stop, $e24_by, what ran out: $e24_label)"
+  if [ "$e24_by" = none ]; then
+    log "ladder $POINT/$ARM: e24: no host resource ran out at the first failure, N=$e24_stop (label none): the cell stops; investigate and report before the next cell (SPEC §2); exit 4"
+    exit 4
+  fi
+fi

@@ -4833,6 +4833,135 @@ test_e24_rung_banner
 test_e24_rung_starts_perfsample
 test_e24_setup_builds
 # <<< E24 v0.2 Task 7 <<<
+
+# >>> E24 v0.2 Task 8 >>>
+# --- E24 ladder (experiments/e24-density-model/SPEC.md §4, §7): under E24=1 the climb stops on judge.py's verdict ----
+# ladder.sh against a stub rung.sh (record.json: E15's holds break from N=192; E24R_REPEAT_N / E24R_UNSEEDED_N make
+# that N's first run need a repeat / a k2 re-run) and a stub judge.py staged at $E15_ROOT/src/e24/analysis: it logs
+# each rung dir it judges and writes e24-verdict.json from E24J_VERDICTS ("N256=fail:cpu N320=exit3", keyed by the
+# rung dir's name; hold otherwise), exiting with the code an exitK entry names.
+test_e24_ladder() {
+  local EL="$TMP/e15-rig-test.e24l" ER="$TMP/e24-rung.sh"
+  rm -rf "$EL"
+  mkdir -p "$EL/src/e24/analysis"
+  cat >"$EL/src/e24/analysis/judge.py" <<'PY'
+import json, os, sys
+d, arm = sys.argv[1], sys.argv[2]
+name = os.path.basename(d)
+with open(os.environ["E24J_LOG"], "a") as f:
+    f.write("judge %s %s\n" % (name, arm))
+spec = dict(x.split("=", 1) for x in os.environ.get("E24J_VERDICTS", "").split())
+v = spec.get(name, "hold")
+n = int(name.split("-")[0][1:])
+out = {"holds": None, "rule": None, "label": None, "guard": None, "rig_error": None}
+code = 0
+if v.startswith("exit"):
+    code = int(v[4:])
+    out["rig_error"] = "stub rig error"
+elif v == "hold":
+    out.update(holds=True, rule={"holds": True, "worst_tail_p95": n / 1000.0})
+else:
+    out.update(holds=False, rule={"holds": False, "worst_tail_p95": n / 100.0},
+               label={"label": v.split(":", 1)[1], "evidence": {}})
+json.dump(out, open(os.path.join(d, "e24-verdict.json"), "w"))
+sys.exit(code)
+PY
+  cat >"$ER" <<'SH'
+#!/usr/bin/env bash
+arm=$1 n=$2 point=$3
+echo "rung $arm $n $point ${E15_TAG:-}" >>"$E24R_LOG"
+d=$E15_ROOT/runs/$point/$arm/N$n${E15_TAG:+-$E15_TAG}
+mkdir -p "$d"
+h=true rr=false un=0
+[ "$n" -lt 192 ] || h=false
+[ "$n" != "${E24R_REPEAT_N:-}" ] || [ -n "${E15_TAG:-}" ] || rr=true
+[ "$n" != "${E24R_UNSEEDED_N:-}" ] || [ -n "${E15_TAG:-}" ] || un=1
+printf '{"holds": %s, "holds_abs": %s, "aborted": false, "unseeded_sessions": %s, "repeat_required": %s, "median_class_pace": 1.0}\n' "$h" "$h" "$un" "$rr" >"$d/record.json"
+SH
+  chmod +x "$ER"
+  e24l() { # ARM [VAR=val ...]: ladder.sh at point default, E24=1 alone, rungs 128 192 256 320; rc, output in $TMP/e24l.out
+    local arm=$1
+    shift
+    : >"$TMP/e24l-rungs.log"
+    : >"$TMP/e24l-judge.log"
+    rm -rf "$EL/runs"
+    env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_HOST_PROFILE=fresh-metal E15_ROOT="$EL" E15_TEST_ROOT="$EL" \
+      E15_MANIFEST="$TMP/e24l.md" E15_RUNG="$ER" E24R_LOG="$TMP/e24l-rungs.log" E24J_LOG="$TMP/e24l-judge.log" \
+      E15_LADDER_RUNGS="128 192 256 320" PATH="$STUB:$PATH" "$@" bash "$RIG/ladder.sh" default "$arm" >"$TMP/e24l.out" 2>&1
+  }
+  e24j() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps(eval(sys.argv[2], {"d": d})))' "$EL/runs/default/${2:-e24-sbx}/ladder.json" "$1" 2>&1; }
+  e24ns() { cut -d' ' -f3 "$TMP/e24l-rungs.log" | tr '\n' ' '; }
+
+  e24l e24-sbx E24J_VERDICTS="N256=fail:cpu"
+  check "e24 climb stops at first fail: hold, hold, fail(cpu) -> exit 0, climbs past E15's break (192) and stops at 256" \
+    "$?/$(e24ns)/$(cut -d' ' -f2 "$TMP/e24l-judge.log" | tr '\n' ' ')" "0/128 192 256 /N128 N192 N256 "
+  check "e24 climb stops at first fail: e24 n_max is the second N, stopped_at 256, stopped_by fail, label cpu" \
+    "$(e24j '[d["e24"][k] for k in ("n_max", "stopped_at", "stopped_by", "label")]')" '[192, 256, "fail", "cpu"]'
+  check "e24 climb stops at first fail: one row per judged rung (n, holds, label, worst_tail_p95, dir)" \
+    "$(e24j '[[r["n"], r["holds"], r["label"], r["worst_tail_p95"], r["dir"].rsplit("/", 1)[1], sorted(r)] for r in d["e24"]["rungs"]]')" \
+    '[[128, true, null, 0.128, "N128", ["dir", "holds", "label", "n", "worst_tail_p95"]], [192, true, null, 0.192, "N192", ["dir", "holds", "label", "n", "worst_tail_p95"]], [256, false, "cpu", 2.56, "N256", ["dir", "holds", "label", "n", "worst_tail_p95"]]]'
+  check "e24 climb stops at first fail: E15's holds and n_max are still recorded beside it (n_max 128, stopped at 192)" \
+    "$(e24j '[d["n_max"], d["stopped_at"], [r["holds"] for r in d["rungs"]]]')" '[128, 192, [true, false, false]]'
+  check "e24 climb stops at first fail: the judge is called with the rung dir and the arm" "$(cut -d' ' -f3 "$TMP/e24l-judge.log" | sort -u)" "e24-sbx"
+
+  e24l e24-lease E24J_VERDICTS="N192=fail:none"
+  check "e24 none-label halts chain: hold, fail(none) -> ladder.json written, stopped_by none, exit 4" \
+    "$?/$(e24ns)/$(e24j '[d["e24"][k] for k in ("n_max", "stopped_at", "stopped_by", "label")]' e24-lease)" '4/128 192 /[128, 192, "none", "none"]'
+  check "e24 none-label halts chain: the log says no host resource ran out (SPEC §2)" "$(grep -c 'no host resource ran out' "$TMP/e24l.out")" "1"
+
+  e24l e24-resident
+  check "e24 top of ladder censored: every rung holds -> exit 0, all four climbed, stopped_by top_of_ladder, n_max the top" \
+    "$?/$(e24ns)/$(e24j '[d["e24"][k] for k in ("n_max", "stopped_at", "stopped_by", "label")]' e24-resident)" '0/128 192 256 320 /[320, null, "top_of_ladder", null]'
+
+  e24l e24-sbx E24J_VERDICTS="N192=exit3"
+  check "e24 judge rig error kills ladder: judge exit 3 -> the ladder dies (exit 1) at that rung, no ladder.json, no e24.n_max" \
+    "$?/$(e24ns)/$([ -e "$EL/runs/default/e24-sbx/ladder.json" ] && echo written || echo none)/$(grep -c 'judge.py failed (exit 3) on .*N192: rig error, ladder stopped' "$TMP/e24l.out")" "1/128 192 /none/1"
+  local c
+  for c in 1 2; do
+    e24l e24-sbx E24J_VERDICTS="N128=exit$c"
+    check "e24 judge rig error kills ladder: any non-zero judge exit ($c) is a rig error too" \
+      "$?/$(e24ns)/$([ -e "$EL/runs/default/e24-sbx/ladder.json" ] && echo written || echo none)/$(grep -c "judge.py failed (exit $c) on .*N128: rig error, ladder stopped" "$TMP/e24l.out")" "1/128 /none/1"
+  done
+
+  e24l e24-sbx E24R_REPEAT_N=192 E24J_VERDICTS="N192=fail:cpu N256=fail:cpu"
+  check "e24 repeat rule still applies: repeat_required re-runs the rung, and only the repeat is judged (it holds; 256 fails)" \
+    "$?/$(awk '{printf "%s%s ", $3, ($5 ? "-" $5 : "")}' "$TMP/e24l-rungs.log")/$(cut -d' ' -f2 "$TMP/e24l-judge.log" | tr '\n' ' ')" "0/128 192 192-repeat 256 /N128 N192-repeat N256 "
+  check "e24 repeat rule still applies: the e24 row is the repeat's, n_max 192" \
+    "$(e24j '[d["e24"]["rungs"][1]["dir"].rsplit("/", 1)[1], d["e24"]["n_max"]]')" '["N192-repeat", 192]'
+  e24l e24-sbx E24R_UNSEEDED_N=128
+  check "e24 repeat rule still applies: an unseeded rung's k2 re-run is the one judged" \
+    "$(cut -d' ' -f2 "$TMP/e24l-judge.log" | head -1)/$(e24j 'd["e24"]["rungs"][0]["dir"].rsplit("/", 1)[1]')" 'N128-k2/"N128-k2"'
+
+  e24l sbx
+  check "e24 ladder: under E24=1 an arm judge.py does not judge is refused (exit 2, no rung)" \
+    "$?/$(grep -c . "$TMP/e24l-rungs.log")/$(grep -c 'E24=1 climbs an e24 arm' "$TMP/e24l.out")" "2/0/1"
+  : >"$TMP/e24l-rungs.log"
+  mkdir -p "$EL/src/e17/analysis"
+  : >"$EL/src/e17/analysis/squeeze_rule.py"
+  env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_HOST_PROFILE=fresh-metal E15_ROOT="$EL" E15_TEST_ROOT="$EL" \
+    E15_MANIFEST="$TMP/e24l.md" E15_RUNG="$ER" E24R_LOG="$TMP/e24l-rungs.log" E15_SQUEEZE_MEMMAX_MB=16384 PATH="$STUB:$PATH" \
+    bash "$RIG/ladder.sh" squeeze e24-resident >"$TMP/e24l.out" 2>&1
+  check "e24 ladder: under E24=1 the squeeze point is refused, even for a lease arm (exit 2, no rung)" \
+    "$?/$(grep -c . "$TMP/e24l-rungs.log")/$(grep -c 'E24=1 never climbs the E17b squeeze point' "$TMP/e24l.out")" "2/0/1"
+  mv "$EL/src/e24/analysis/judge.py" "$EL/judge.py.aside"
+  e24l e24-sbx
+  check "e24 ladder: a missing staged judge.py dies before any rung, naming sync.sh" \
+    "$?/$(grep -c . "$TMP/e24l-rungs.log")/$(grep -c "no $EL/src/e24/analysis/judge.py (experiments/e24-density-model/rig/sync.sh stages it)" "$TMP/e24l.out")" "1/0/1"
+  mv "$EL/judge.py.aside" "$EL/src/e24/analysis/judge.py"
+
+  # E24 unset: the sealed ladder (no judge call, no e24 key, E15's stop rule)
+  : >"$TMP/e24l-rungs.log"
+  : >"$TMP/e24l-judge.log"
+  rm -rf "$EL/runs"
+  env -u E17B -u E24 E15_HOST_PROFILE=fresh-metal E15_ROOT="$EL" E15_TEST_ROOT="$EL" E15_MANIFEST="$TMP/e24l.md" E15_RUNG="$ER" \
+    E24R_LOG="$TMP/e24l-rungs.log" E24J_LOG="$TMP/e24l-judge.log" E15_LADDER_RUNGS="128 192 256 320" PATH="$STUB:$PATH" \
+    bash "$RIG/ladder.sh" default sbx >"$TMP/e24l.out" 2>&1
+  check "e24 off: with E24 unset the ladder never calls judge.py, stops on E15's rule (192), and ladder.json has no e24 key" \
+    "$?/$(e24ns)/$(grep -c . "$TMP/e24l-judge.log")/$(e24j '"e24" in d' sbx)" "0/128 192 /0/false"
+  rm -rf "$EL" "$ER"
+}
+test_e24_ladder
+# <<< E24 v0.2 Task 8 <<<
 check "ship-300-l2: record.py judges its footprint drift as the other lease arms (RESIDENT)" \
   "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import record; print("ship-300-l2" in record.RESIDENT)' "$RIG/../analysis" 2>&1)" "True"
 rm -rf "$RS" "$RSS"
