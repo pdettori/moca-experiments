@@ -72,6 +72,22 @@ def write_corpus(path):
         f.write(json.dumps(s) + "\n")
 
 
+# the driver plan's CPU per call: not work_ms x a class ratio, so a test sees which one the model used
+PLAN = {("t", 0): {"cpu_ms": 7000.0}, ("t", 1): {"cpu_ms": 3000.0}}
+
+
+class FakePlans:
+    """plans.Plans without the schedule binary: records what the model asks for."""
+    asked = []
+
+    def __init__(self, cache_dir):
+        self.cache_dir = cache_dir
+
+    def get(self, corpus_path, seed, library_path):
+        FakePlans.asked.append((corpus_path, seed, library_path))
+        return PLAN
+
+
 def fake_schedule(corpus_path, n, seed, warmup_s, window_s, **_):
     """Every slot replays the synthetic session once, from the warm-up's end."""
     return [{"slot": k, "seq": 0, "trace": "t", "i": i, "send_ms": warmup_s * 1000.0 + t}
@@ -83,7 +99,7 @@ def synthetic(tmp_path, monkeypatch):
     path = str(tmp_path / "corpus.jsonl")
     write_corpus(path)
     monkeypatch.setattr(R.P, "run_schedule", fake_schedule)
-    return lambda arm: R.demand(path, arm, 0, 620, n_probe=4, params=params())
+    return lambda arm, window_s=620: R.demand(path, arm, 0, window_s, n_probe=4, params=params(), plan=PLAN)
 
 
 def test_held_fraction_by_arm(synthetic):
@@ -94,8 +110,15 @@ def test_held_fraction_by_arm(synthetic):
     assert 1 > lease["held_per_session"] > sbx["held_per_session"]
 
 
+def test_resident_holds_one_even_when_a_session_ends_in_the_window(synthetic):
+    # the session ends at 620 s, inside a 900 s window: SPEC §10.2 defines resident's h as 1 all the same
+    assert synthetic("e24-resident", window_s=900)["held_per_session"] == 1.0
+    assert synthetic("e24-lease", window_s=900)["held_per_session"] == pytest.approx(320 / 900)
+
+
 def test_lifecycle_cpu_by_arm(synthetic):
-    work = 20 * inputs.class_ratios()["interpreter"] / 620  # cores per session from the replayed work
+    work = (7 + 3) / 620  # cores per session from the plan's CPU (10 core-s), not from the class ratios
+    assert work != pytest.approx(20 * inputs.class_ratios()["interpreter"] / 620)
     res, lease, sbx = (synthetic(a) for a in R.ARMS)
     assert res["cores_per_session"] == pytest.approx(work)
     assert sbx["cores_per_session"] == pytest.approx(work + 0.031 * 2 / 620)  # every call
@@ -128,12 +151,32 @@ def test_cli_refuses_null_params(tmp_path, monkeypatch):
     assert not out.exists() and not called
 
 
-def test_cli_writes_the_model_block(tmp_path, monkeypatch):
-    sys.path.insert(0, os.path.join(R.REPO, "experiments", "e24-density-model", "analysis"))
+def check_predictions(monkeypatch):
+    monkeypatch.syspath_prepend(os.path.join(R.REPO, "experiments", "e24-density-model", "analysis"))
     import check_predictions as CP
+    return CP
+
+
+def test_ladders_are_check_predictions_ones(monkeypatch):
+    CP = check_predictions(monkeypatch)
+    assert R.LADDERS == CP.LADDERS and set(R.ARMS) == set(CP.ARMS3) and tuple(R.MODEL_CELLS) == CP.MODEL_CELLS
+
+
+def test_zero_demand_is_a_clear_error():
+    with pytest.raises(ValueError, match="cores_per_session"):
+        R.predict("A", "e24-sbx", {"cores_per_session": 0.0, "held_per_session": 0.1}, params(), MEM_1242)
+    with pytest.raises(ValueError, match="held_per_session"):
+        R.predict("A", "e24-sbx", {"cores_per_session": 0.1, "held_per_session": 0.0}, params(), MEM_1242)
+
+
+def test_cli_writes_the_model_block(tmp_path, monkeypatch):
+    CP = check_predictions(monkeypatch)
     path = str(tmp_path / "corpus.jsonl")
     write_corpus(path)
-    monkeypatch.setattr(R.P, "run_schedule", fake_schedule)
+    sched = []
+    monkeypatch.setattr(R.P, "run_schedule", lambda *a, **k: sched.append(a) or fake_schedule(*a, **k))
+    monkeypatch.setattr(R.plans, "Plans", FakePlans)
+    FakePlans.asked = []
     sha = inputs.sha256_plain(path)
     monkeypatch.setattr(R, "POINT_SHA256", {"default": sha, "lowduty": sha})
     pf = tmp_path / "params.json"
@@ -141,7 +184,13 @@ def test_cli_writes_the_model_block(tmp_path, monkeypatch):
     out = tmp_path / "model.json"
     R.main(["--params", str(pf), "--corpus-default", path, "--corpus-lowduty", path, "--mem-full", "386000",
             "--mem-capped", str(MEM_1242), "--out", str(out)])
-    model = json.load(open(out))
+    with open(out) as f:
+        model = json.load(f)
+    # one probe per cell, the plan for the probe's corpus and seed, from the driver's library
+    assert [(a[0], a[1], a[2]) for a in sched] == [(path, 256, 1), (path, 256, 1)]
+    assert FakePlans.asked == [(path, 1, inputs.LIBRARY)] * 2
+    # the work share is the plan's: 10 core-s over the A window (cell A's warm-up 1200 s, the session from it)
+    assert model["terms"]["A"]["e24-resident"]["cores_per_session"] == pytest.approx(10 / 900)
     assert set(model["cells"]) == {"A", "C"} and all(set(model["cells"][c]) == set(R.ARMS) for c in "AC")
     assert 0 < model["crossover_duty"] < 1
     pred = {"sealed": False, "capped_sealed": False, "freq": {"n160_max": 1.01, "n256_max": 1.03},

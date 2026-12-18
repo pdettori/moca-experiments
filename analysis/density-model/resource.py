@@ -6,14 +6,14 @@
 writes the "model" block of E24's predictions.json (cells A and C, and the crossover duty), the shape
 experiments/e24-density-model/analysis/check_predictions.py checks. Stdlib only; the CLI needs schedule/'s binary.
 
-Per cell and arm, from one probe schedule at N = n_probe (population.run_schedule, seed 1, the cell's warm-up and
-E15's 900 s window), a session's demand:
-  - cores: the replayed work share (population.evaluate's planned CPU, class ratios of the library) plus lifecycle
-    CPU per call x calls per second. The per-command arm (e24-sbx) pays it on every call, the lease (e24-lease) on
+Per cell, one probe schedule at N = n_probe (population.run_schedule, seed 1, the cell's warm-up and E15's 900 s
+window) gives each arm's demand per session:
+  - cores: the replayed work share (population.evaluate's planned CPU from the driver plan, schedule -plan through
+    plans.Plans, as v0.1's load term computes it) plus lifecycle CPU per call x calls per second. The per-command arm (e24-sbx) pays it on every call, the lease (e24-lease) on
     its cold restarts only (a call sent more than 300 s after the session's previous call ended), resident (e24-
     resident) never after the first call;
-  - held VMs: the share of its time a session holds a VM, h_arm: 1 for resident (idle_t_s = infinity), alive inside
-    a call or within 300 s after one for the lease (held_vms), inside a call for sbx (running).
+  - held VMs: the share of its time a session holds a VM, h_arm: 1 for resident (by definition, SPEC §10.2), alive
+    inside a call or within 300 s after one for the lease (held_vms), inside a call for sbx (running).
 Then N_cpu = c_cpu / cores and N_mem = (MemTotal - reserve - floor - standby_depth x standby_mib) / (m_vm x h_arm).
 The prediction is the largest ladder rung at or below min(N_cpu, N_mem) and the next; the label is memory_host when
 N_mem < N_cpu, else cpu. The crossover is the duty d* at which resident's N_cpu meets its N_mem on the capped host,
@@ -28,10 +28,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import inputs  # noqa: E402
+import plans  # noqa: E402
 import population as P  # noqa: E402
 
 REPO = inputs.REPO
 PARAMS = os.path.join(HERE, "resource-params.json")
+PLAN_CACHE = os.path.join(HERE, "out", "plan-cache")  # shared with fit.py, not committed
 ARMS = ("e24-resident", "e24-lease", "e24-sbx")
 LEASE_IDLE_T_S = 300.0
 WINDOW_S = 900.0  # E15's measured window, every E24 cell
@@ -63,29 +65,43 @@ def cold_restarts(sends, index, warmup_s, window_s, idle_t_s):
     return n
 
 
-def demand(corpus_path, arm, warmup_s, window_s, n_probe=256, seed=1, params=None):
-    """A session's demand at a point under the arm's lifetime policy, from one probe schedule at N = n_probe:
-    cores_per_session, held_per_session (h_arm), calls_per_s_per_session, and life_calls_per_s_per_session (the
-    calls that pay lifecycle CPU)."""
+def probe(corpus_path, warmup_s, window_s, n_probe=256, seed=1, plan=None, plan_cache=PLAN_CACHE):
+    """One probe schedule at N = n_probe, with the driver plan's CPU per call (plan: {(trace, i): {"cpu_ms"}}, by
+    default schedule -plan for the same corpus and seed, cached under plan_cache)."""
+    index = inputs.index_corpus(inputs.load_corpus(corpus_path))
+    if plan is None:
+        plan = plans.Plans(plan_cache).get(corpus_path, seed, inputs.LIBRARY)
+    return {"sends": P.run_schedule(corpus_path, n_probe, seed, warmup_s, window_s), "index": index,
+            "cpu": plans.plan_cpu_fn(plan, index), "n": n_probe, "warmup_s": warmup_s, "window_s": window_s}
+
+
+def arm_demand(probe_, arm, params):
+    """A session's demand under the arm's lifetime policy: cores_per_session, held_per_session (h_arm),
+    calls_per_s_per_session, and life_calls_per_s_per_session (the calls that pay lifecycle CPU)."""
     if arm not in ARMS:
         raise ValueError(f"arm {arm!r} is not one of {', '.join(ARMS)}")
-    params = params or load_params(PARAMS)
     life = float(params["life_core_s"][arm])
-    index = inputs.index_corpus(inputs.load_corpus(corpus_path))
-    cpu = inputs.cpu_fn(inputs.class_ratios())
-    sends = P.run_schedule(corpus_path, n_probe, seed, warmup_s, window_s)
+    sends, index, n = probe_["sends"], probe_["index"], probe_["n"]
+    warmup_s, window_s = probe_["warmup_s"], probe_["window_s"]
     idle_t = LEASE_IDLE_T_S if arm == "e24-lease" else None
-    ev = P.evaluate(sends, index, cpu, warmup_s, window_s, idle_t_s=idle_t)
+    ev = P.evaluate(sends, index, probe_["cpu"], warmup_s, window_s, idle_t_s=idle_t)
     if arm == "e24-sbx":
-        life_per_s, held = ev["execs_per_s"], ev["running"]
+        life_per_s, held = ev["execs_per_s"], ev["running"] / n
     elif arm == "e24-lease":
-        life_per_s, held = cold_restarts(sends, index, warmup_s, window_s, LEASE_IDLE_T_S) / window_s, ev["held_vms"]
+        life_per_s = cold_restarts(sends, index, warmup_s, window_s, LEASE_IDLE_T_S) / window_s
+        held = ev["held_vms"] / n
     else:
-        life_per_s, held = 0.0, ev["held_vms"]
-    return {"cores_per_session": (ev["cmd_cores"] + life * life_per_s) / n_probe,
-            "held_per_session": held / n_probe,
-            "calls_per_s_per_session": ev["execs_per_s"] / n_probe,
-            "life_calls_per_s_per_session": life_per_s / n_probe}
+        life_per_s, held = 0.0, 1.0  # SPEC §10.2: resident holds its VM for the whole session, h = 1
+    return {"cores_per_session": (ev["cmd_cores"] + life * life_per_s) / n,
+            "held_per_session": held,
+            "calls_per_s_per_session": ev["execs_per_s"] / n,
+            "life_calls_per_s_per_session": life_per_s / n}
+
+
+def demand(corpus_path, arm, warmup_s, window_s, n_probe=256, seed=1, params=None, plan=None):
+    """arm_demand over a probe of its own (the CLI shares one probe across a cell's arms)."""
+    return arm_demand(probe(corpus_path, warmup_s, window_s, n_probe, seed, plan), arm,
+                      params or load_params(PARAMS))
 
 
 def n_cpu(cores_per_session, c_cpu):
@@ -112,6 +128,9 @@ def rung_range(n, ladder):
 
 
 def predict(cell, arm, demand_, params, mem_total_mib, ladder=None):
+    for k in ("cores_per_session", "held_per_session"):
+        if not demand_[k] > 0:
+            raise ValueError(f"{cell} {arm}: {k} is {demand_[k]!r}; the probe sent nothing in its window")
     nc = n_cpu(demand_["cores_per_session"], params["c_cpu"])
     nm = _n_mem(arm, demand_, params, mem_total_mib)
     rng, below = rung_range(min(nc, nm), ladder or LADDERS[cell])
@@ -165,8 +184,9 @@ def main(argv=None):
     cells, terms, dem = {}, {}, {}
     for cell, c in MODEL_CELLS.items():
         cells[cell], terms[cell] = {}, {}
+        pr = probe(corpora[c["point"]], c["warmup_s"], WINDOW_S, a.n_probe, a.seed)
         for arm in ARMS:
-            d = demand(corpora[c["point"]], arm, c["warmup_s"], WINDOW_S, a.n_probe, a.seed, params)
+            d = arm_demand(pr, arm, params)
             dem[(cell, arm)] = terms[cell][arm] = d
             cells[cell][arm] = predict(cell, arm, d, params, mem[c["host"]])
             p = cells[cell][arm]

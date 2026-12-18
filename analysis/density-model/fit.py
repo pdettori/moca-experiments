@@ -71,14 +71,7 @@ class Loader:
 
     def plan_cpu_fn(self, plan, index):
         """cpu_ms(corpus call) from the plan: the call is found by identity in the corpus index."""
-        by_id = {}
-        for trace, calls in index.items():
-            for i, c in calls.items():
-                by_id[id(c)] = (trace, i)
-
-        def cpu_ms(c):
-            return float(plan[by_id[id(c)]]["cpu_ms"])
-        return cpu_ms
+        return plans_mod.plan_cpu_fn(plan, index)
 
     def rung(self, arm, d):
         rec = arm.record(d)

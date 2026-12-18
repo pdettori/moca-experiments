@@ -68,15 +68,17 @@ python3 -m pytest -q . && (cd schedule && go test ./...)
 tail model above, which it leaves unchanged. Per cell (A: full host, default point; C: capped host, lowduty point)
 and arm (`e24-resident`, `e24-lease`, `e24-sbx`), `N = min(N_cpu, N_mem)`:
 
-- **`N_cpu = c_cpu / c_session`.** `c_session` is a session's replayed work share (`population.evaluate`'s planned
-  CPU at the library's class ratios, after the cell's warm-up) plus lifecycle CPU per call × calls per second. The
+- **`N_cpu = c_cpu / c_session`.** `c_session` is a session's replayed work share plus lifecycle CPU per call ×
+  calls per second. The work share is `population.evaluate`'s planned CPU after the cell's warm-up, from the driver
+  plan (`schedule -plan` through `plans.Plans`), as v0.1's load term computes it. The
   per-command arm pays it on every call, the lease on its cold restarts (a call sent more than 300 s after the
   session's previous call ended), resident never. `c_cpu` is 48, the host's physical cores.
 - **`N_mem = (MemTotal - reserve - floor - standby_depth × standby_mib) / (m_vm × h_arm)`.** `h_arm`, the held
-  fraction, is 1 for resident, alive inside a call or within 300 s after one for the lease (`held_vms`), inside a
+  fraction, is 1 for resident by definition, alive inside a call or within 300 s after one for the lease (`held_vms`), inside a
   call for per-command (`running`).
 
-Both come from one probe schedule at N = 256, seed 1. The prediction is the largest ladder rung at or below `N` and
+One probe schedule at N = 256, seed 1, serves every cell: per cell, its corpus at its warm-up, shared by the three
+arms. The prediction is the largest ladder rung at or below `N` and
 the next one (the top rung alone at the top; the first two rungs, flagged `below_ladder`, under the first). The label
 is `memory_host` when `N_mem < N_cpu`, else `cpu`. The crossover is the duty at which resident's two terms meet on
 the capped host, from the default point's work share scaled by `d / 0.0954`, as a fraction.
@@ -102,3 +104,7 @@ python3 -I resource.py --params resource-params.json --corpus-default <default c
   shown.
 - **`sigma` beyond u = 0.2** is not fitted. The E15 climbs show it flattening.
 - **Memory growth past three hours.** E16's long rung levels off at about 148 MiB per resident VM by 60–180 min.
+- **Session reuse in the resource model's cell C.** The lowduty corpus has 456 sessions, and cell C's rungs run to
+  3072, so above 456 sessions replay more than once (SPEC §6). The model's demand comes from the N = 256 probe, which
+  has no replays, and is applied at every rung. That is right in so far as the per-session averages (cores, held
+  fraction) do not change with reuse. Shared caches across replayed traces are not modelled.
