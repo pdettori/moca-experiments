@@ -103,6 +103,18 @@ type cpuFooter struct {
 	EndSessionFailCauses map[string]int64 `json:"end_session_fail_causes,omitempty"`
 }
 
+// resetRecord is one resets.jsonl line (E24 --lease-end-reset): one LeaseControl reset sent at a
+// session's end. session is its workspace key (callRecord.Session); t_ms is the reset's send, ms
+// since the run's t0 (as callRecord.TMs); deferred, a reset queued for after end+Grace
+// (EndSessionDefer); msg is the error text when ok is false, "" when it is true.
+type resetRecord struct {
+	Session  string  `json:"session"`
+	TMs      float64 `json:"t_ms"`
+	Deferred bool    `json:"deferred"`
+	OK       bool    `json:"ok"`
+	Msg      string  `json:"msg"`
+}
+
 // cpuRecord is one driver-cpu.jsonl line: cumulative process CPU at t seconds (monotonic) since
 // the start of the run.
 type cpuRecord struct {
@@ -138,6 +150,7 @@ func (j *jsonl) write(v any) error {
 type Recorder struct {
 	calls, sessions, cpu *jsonl
 	leaseTail            *jsonl // lease mode only; nil otherwise
+	resets               *jsonl // --lease-end-reset only; nil otherwise
 	errMu                sync.Mutex
 	err                  error
 }
@@ -175,10 +188,22 @@ func (r *Recorder) LeaseTail(row leaseTailRow) {
 	}
 }
 
+// SetResets attaches resets.jsonl's writer (--lease-end-reset).
+func (r *Recorder) SetResets(w io.Writer) {
+	r.resets = &jsonl{w: bufio.NewWriterSize(w, bufSize)}
+}
+
+// Reset writes one resets.jsonl line; without SetResets it is dropped.
+func (r *Recorder) Reset(row resetRecord) {
+	if r.resets != nil {
+		r.keep(r.resets.write(row))
+	}
+}
+
 // Flush writes out every buffer and returns the first write error seen during the run.
 func (r *Recorder) Flush() error {
 	var errs []error
-	for _, j := range []*jsonl{r.calls, r.sessions, r.cpu, r.leaseTail} {
+	for _, j := range []*jsonl{r.calls, r.sessions, r.cpu, r.leaseTail, r.resets} {
 		if j == nil {
 			continue
 		}

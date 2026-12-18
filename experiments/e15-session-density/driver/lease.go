@@ -54,6 +54,10 @@ type LeaseConfig struct {
 	Mode string
 	// L2Restart (E17d, --l2-restart; Mode lease+processes only): the level-2 restart rule (l2.go).
 	L2Restart bool
+	// EndReset (E24, --lease-end-reset): a session's end sends LeaseControl reset on its workspace,
+	// the lease-mode stand-in for E15's end-session Exec, through the same immediate/deferred split
+	// (Config.EndSessionDefer, EndSessionRate). Each reset is one resets.jsonl line. Off: no reset.
+	EndReset bool
 }
 
 func (c *LeaseConfig) mode() string {
@@ -399,6 +403,20 @@ func (r *Replayer) beginLeaseSession(ctx context.Context, key string) (*leaseSes
 		return ls, err
 	}
 	return ls, nil
+}
+
+// endLease (E24 --lease-end-reset) sends LeaseControl reset on key's workspace and writes its
+// resets.jsonl line. Like an end-session Exec it runs under endCtx, not bounded by the grace
+// deadline or a SIGINT, and the call by resetCallLimit. A session whose set_mode failed is reset too:
+// with no lease the worker answers it as a no-op.
+func (r *Replayer) endLease(key string, deferred bool) {
+	send := time.Now()
+	_, err := r.leaseSessionFor(key).reset(r.endCtx, r.client)
+	row := resetRecord{Session: key, TMs: ms(send.Sub(r.t0)), Deferred: deferred, OK: err == nil}
+	if err != nil {
+		row.Msg = err.Error()
+	}
+	r.rec.Reset(row)
 }
 
 // setModeFailedRow is the calls.jsonl row of a session whose set_mode failed: its first call,

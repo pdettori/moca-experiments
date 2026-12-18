@@ -59,6 +59,7 @@ func realMain(args []string, getenv func(string) string, stderr io.Writer) int {
 		tokenIss  = fs.String("token-iss", "", "with --lease-mode: the token issuer, equal to the relay's SH_SANDBOX_TOKEN_ISSUER (required, no default)")
 		scanCls   = fs.String("scan-classes", "", "mem512: comma-separated classes whose calls carry --scan-cmd")
 		recStdout = fs.String("record-stdout", "", "E17b: comma-separated classes whose calls record the Exec's stdout in calls.jsonl (first 1024 bytes; default off)")
+		endReset  = fs.Bool("lease-end-reset", false, "E24, with --lease-mode only: a session's end sends LeaseControl reset on its workspace (the resident arm as a lease); with --end-session-defer the run-end ones are sent after the grace deadline, paced by --end-session-rate; each reset is one resets.jsonl line; default off")
 		l2Restart = fs.Bool("l2-restart", false, "E17d, with --lease-mode=lease+processes only: a level-2 client call that exits 3 (no server answered its probe) starts l2srv with process_start and re-runs the client with --wait 60 (spec §14.2)")
 	)
 	fs.Var(&leaseMode, "lease-mode", "E17b: send LeaseControl set_mode before each session's first Exec, authenticate with per-session sandbox tokens, record LeaseEvents, sweep lease status at the end (default off: the E15 driver). Bare, the mode claim is lease; E17d: --lease-mode=lease+processes")
@@ -74,6 +75,9 @@ func realMain(args []string, getenv func(string) string, stderr io.Writer) int {
 	}
 	if *l2Restart && leaseMode.mode != leaseModeL2 {
 		return fail(2, "--l2-restart needs --lease-mode=lease+processes (the restart starts a tracked process, level 2 only); got --lease-mode=%q", leaseMode.mode)
+	}
+	if *endReset && leaseMode.mode == "" {
+		return fail(2, "--lease-end-reset needs --lease-mode (it resets the session's lease; without lease mode use --end-session-exec)")
 	}
 	token := getenv("MOCA_RELAY_EXEC_TOKEN")
 	var lease *LeaseConfig
@@ -93,7 +97,7 @@ func realMain(args []string, getenv func(string) string, stderr io.Writer) int {
 		if kerr != nil {
 			return fail(2, "loading --token-key: %v", kerr)
 		}
-		lease = &LeaseConfig{Key: k, Iss: *tokenIss, Wrk: *tokenWrk, IdleTimeoutS: *idleTmoS, Mode: leaseMode.mode, L2Restart: *l2Restart}
+		lease = &LeaseConfig{Key: k, Iss: *tokenIss, Wrk: *tokenWrk, IdleTimeoutS: *idleTmoS, Mode: leaseMode.mode, L2Restart: *l2Restart, EndReset: *endReset}
 	}
 	if token == "" && lease == nil {
 		return fail(2, "MOCA_RELAY_EXEC_TOKEN is not set: the relay refuses SandboxExec without the worker credential")
@@ -139,6 +143,9 @@ func realMain(args []string, getenv func(string) string, stderr io.Writer) int {
 	rec := NewRecorder(open("calls.jsonl"), open("sessions.jsonl"), open("driver-cpu.jsonl"))
 	if lease != nil {
 		rec.SetLeaseTail(open("lease-tail.jsonl"))
+		if lease.EndReset {
+			rec.SetResets(open("resets.jsonl"))
+		}
 	}
 	if err != nil {
 		return fail(1, "opening outputs: %v", err)

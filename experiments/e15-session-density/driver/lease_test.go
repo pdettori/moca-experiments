@@ -100,6 +100,9 @@ type leaseRelay struct {
 	statuses []leaseSeen
 	resets   int
 	modeSet  map[string]bool
+	// ops is every acknowledged set_mode and every reset, in the order the relay handled them
+	// ("set_mode KEY", "reset KEY"; E24 --lease-end-reset).
+	ops []string
 
 	setModeDelay  map[string]time.Duration // per key: the ack waits this long
 	refuseSetMode bool
@@ -115,6 +118,12 @@ type leaseRelay struct {
 	// execEnd (E17d), when set, is the n-th Exec's end: its exit code and the stdout and stderr sent before it
 	// (default: exit 0, no output).
 	execEnd func(key string, n int, e *pb.Exec) (exit int32, stdout, stderr string)
+	// E24: resetFail, when set, is a reset's answer (nil: the reset succeeds); resetCh, when set,
+	// receives the key of every reset once the relay has recorded it; execCh, when set, receives the
+	// key of every Exec at receipt.
+	resetFail func(key string) error
+	resetCh   chan string
+	execCh    chan string
 }
 
 type leaseSeen struct {
@@ -207,6 +216,9 @@ func (lr *leaseRelay) Exec(req *pb.ExecRequest, stream grpc.ServerStreamingServe
 	lr.execs = append(lr.execs, leaseSeen{key: key, recv: recv, bearer: c, cmd: e.GetCommand(), timeoutS: e.GetTimeoutS(), kind: e.GetKind(), process: e.GetProcess()})
 	idx := len(lr.execs) - 1
 	lr.mu.Unlock()
+	if lr.execCh != nil {
+		lr.execCh <- key
+	}
 	defer func() {
 		lr.mu.Lock()
 		lr.execs[idx].done = time.Now()
@@ -273,6 +285,7 @@ func (lr *leaseRelay) LeaseControl(ctx context.Context, req *pb.LeaseControlRequ
 		lr.modeSet[key] = true
 		seen.done = time.Now()
 		lr.setModes = append(lr.setModes, seen)
+		lr.ops = append(lr.ops, "set_mode "+key)
 		lr.mu.Unlock()
 		return &pb.LeaseControlResponse{Status: &pb.LeaseStatus{Mode: pb.SandboxMode_SANDBOX_MODE_LEASE, State: "none", EpochKnown: true}}, nil
 	case pb.LeaseOp_LEASE_OP_STATUS:
@@ -290,7 +303,16 @@ func (lr *leaseRelay) LeaseControl(ctx context.Context, req *pb.LeaseControlRequ
 	case pb.LeaseOp_LEASE_OP_RESET:
 		lr.mu.Lock()
 		lr.resets++
+		lr.ops = append(lr.ops, "reset "+key)
 		lr.mu.Unlock()
+		if lr.resetCh != nil {
+			lr.resetCh <- key
+		}
+		if lr.resetFail != nil {
+			if err := lr.resetFail(key); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return &pb.LeaseControlResponse{Status: &pb.LeaseStatus{}}, nil
 }
