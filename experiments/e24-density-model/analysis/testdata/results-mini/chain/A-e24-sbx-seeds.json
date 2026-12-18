@@ -1,0 +1,60 @@
+{
+ "arm": "e24-sbx",
+ "below_ladder": false,
+ "censored": false,
+ "label": "cpu",
+ "ladder": [
+  128,
+  192,
+  256,
+  320,
+  384,
+  448,
+  512,
+  576,
+  640,
+  768,
+  896,
+  1024
+ ],
+ "n_max": 128,
+ "point": "default",
+ "rungs": [
+  {
+   "holds": true,
+   "label": null,
+   "n": 128,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/default/e24-sbx/N128",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  },
+  {
+   "holds": false,
+   "label": "cpu",
+   "n": 192,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/default/e24-sbx/N192",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": false,
+     "label": "cpu",
+     "seed": 1
+    }
+   ]
+  }
+ ],
+ "sealed_start_n": 128,
+ "stage": "A",
+ "start_n": 128,
+ "stepped_down": false,
+ "stopped_at": 192,
+ "stopped_by": "fail"
+}

@@ -1,0 +1,57 @@
+{
+ "arm": "e24-resident",
+ "below_ladder": false,
+ "censored": false,
+ "label": "memory_host",
+ "ladder": [
+  512,
+  768,
+  1024,
+  1280,
+  1536,
+  1792,
+  2048,
+  2560,
+  3072
+ ],
+ "n_max": 512,
+ "point": "lowduty",
+ "rungs": [
+  {
+   "holds": true,
+   "label": null,
+   "n": 512,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/lowduty/e24-resident/N512",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  },
+  {
+   "holds": false,
+   "label": "memory_host",
+   "n": 768,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/lowduty/e24-resident/N768",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": false,
+     "label": "memory_host",
+     "seed": 1
+    }
+   ]
+  }
+ ],
+ "sealed_start_n": 512,
+ "stage": "C",
+ "start_n": 512,
+ "stepped_down": false,
+ "stopped_at": 768,
+ "stopped_by": "fail"
+}

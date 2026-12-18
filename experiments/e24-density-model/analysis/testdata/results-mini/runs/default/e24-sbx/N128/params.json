@@ -1,0 +1,8 @@
+{
+ "arm": "e24-sbx",
+ "floor_mb": 1536,
+ "n": 128,
+ "point": "default",
+ "warmup_s": 100,
+ "window_s": 100
+}

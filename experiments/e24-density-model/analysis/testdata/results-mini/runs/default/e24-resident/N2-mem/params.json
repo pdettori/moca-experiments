@@ -1,0 +1,7 @@
+{
+ "arm": "e24-resident",
+ "n": 2,
+ "point": "default",
+ "warmup_s": 100,
+ "window_s": 100
+}

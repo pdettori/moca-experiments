@@ -1,0 +1,8 @@
+{
+ "arm": "e24-resident",
+ "baseline_path": "baseline.json",
+ "n": 160,
+ "point": "default",
+ "warmup_s": 100,
+ "window_s": 100
+}

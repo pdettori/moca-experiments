@@ -1,0 +1,22 @@
+{
+ "guard": {
+  "budget_evictions_delta": 2,
+  "lease_ends": {
+   "reset": 128
+  },
+  "ok": true,
+  "resets_failed": 0
+ },
+ "holds": true,
+ "label": null,
+ "rig_error": null,
+ "rule": {
+  "e15_condition4": {
+   "limit_ms": 379.0,
+   "p95_excess_ms": 408.0,
+   "pass": true
+  },
+  "holds": true,
+  "worst_tail_p95": 1.08
+ }
+}

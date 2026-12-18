@@ -1,0 +1,6 @@
+{"class": "build", "in_window": true, "observed_ms": 20099.999999999996, "planned_dur_ms": 20000, "status": "ok", "tail_ms": 0}
+{"class": "test", "in_window": true, "observed_ms": 30149.999999999996, "planned_dur_ms": 30000, "status": "ok", "tail_ms": 0}
+{"class": "vcs", "in_window": true, "observed_ms": 15074.999999999998, "planned_dur_ms": 15000, "status": "ok", "tail_ms": 0}
+{"class": "wait", "in_window": true, "observed_ms": 40000.0, "planned_dur_ms": 20000, "status": "ok", "tail_ms": 0}
+{"class": "build", "in_window": true, "observed_ms": 10000.0, "planned_dur_ms": 5000, "status": "ok", "tail_ms": 0}
+{"class": "build", "in_window": true, "observed_ms": 180000.0, "planned_dur_ms": 90000, "status": "ok", "tail_ms": 0}

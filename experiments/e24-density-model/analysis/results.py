@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+"""E24's results report (SPEC §10, §11): RESULTS.md and one figure per cell from the rung dirs and the chain's output.
+
+  python3 results.py RUNS_DIR OUT_DIR [--chain CHAIN_DIR] [--predictions PREDICTIONS_JSON]
+
+RUNS_DIR is E15's rig layout <point>/<arm>/N<n>[-tag]/ (pull.sh's RAW_DIR/runs); CHAIN_DIR holds the chain's
+STAGE-ARM-seeds.json (rig/chainlib.py assemble), by default RUNS_DIR/../chain (pull.sh's RAW_DIR/chain) or, failing
+that, RUNS_DIR/../e24 (the rig's /srv/e15/e24). The seeds.json files are the cells' N_max, labels and rung lists; the
+per-call ladder.json files they were assembled from are not read again.
+
+OUT_DIR gets:
+  RESULTS.md          the headline (per cell and arm: N_max, >= when censored at the ladder top, what ran out, and at
+                      the first failed rung, else the top rung: host CPU, core_occ_lo/hi, the window's least
+                      MemAvailable); the per-rung table (results_tables.rung_row); cell A's long-call slowdown, e24-sbx
+                      against e24-resident at equal host CPU; cell C's VM memory against age; the two prediction sets
+                      scored separately (hand-written §10.1 with the §9 frequency check and the claims; the resource
+                      model §10.2 with its crossover duty)
+  vm-age/             E16 vm_age.py's json and md per cell C rung
+  fig-cell-{A,B,C}.png  p95 tail slowdown (with the 1.25 line), host CPU, physical-core occupancy and MemAvailable
+                      against N; skipped with a warning when matplotlib is not installed (it is used for figures only)
+
+A range scores in when the measured N_max is on it; out, with the signed number of ladder steps to the nearer end. A
+censored N_max (>= the top) above a range is out by at least that many steps. A null N_max (the ladder's first rung
+failed) counts as one step below the first rung.
+"""
+import argparse
+import json
+import os
+import statistics
+import sys
+
+import results_tables as T
+from check_predictions import CELL_ARMS, LADDERS, MODEL_CELLS, check_predictions
+from rule import TAIL_MAX
+
+CELLS = ("A", "B", "C")
+CELL_TITLE = {"A": "full host, default point", "B": "capped host, default point", "C": "capped host, lowduty point"}
+FREQ_DIRS = {"n160_max": "default/e24-resident/N160-noturbo", "n256_max": "default/e24-resident/N256-noturbo"}
+DUTY = {"B": 0.0954, "C": 0.0149}  # SPEC §6: the default and lowduty points' duty
+ARM_COLOR = {"e24-resident": "#2a78d6", "e24-sbx": "#eb6834", "e24-lease": "#1baf7a"}  # dataviz slots 1-3
+INK, INK2, MUTED, GRID, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#fcfcfb"
+CLAIM_TEXT = {
+    "c_resident_memory": "cell C: e24-resident runs out of memory",
+    "c_others_plus2": "cell C: e24-sbx and e24-lease each hold at least two rungs more than e24-resident",
+    "b_within_one_of_a": "cell B's e24-resident N_max is within one rung of cell A's",
+    "a_all_cpu": "cell A: every first failure is labelled cpu",
+}
+
+
+def f(x, spec="%.2f"):
+    return "-" if x is None else spec % x
+
+
+def mib(x):
+    return "-" if x is None else ("%.0f" if x >= 100 else "%.1f" if x >= 10 else "%.2f") % x
+
+
+def default_chain(runs):
+    up = os.path.dirname(os.path.abspath(runs.rstrip("/")))
+    for name in ("chain", "e24"):
+        if os.path.isdir(os.path.join(up, name)):
+            return os.path.join(up, name)
+    return os.path.join(up, "chain")
+
+
+def load_cells(chain, runs):
+    """{cell: {arm: {"seeds": seeds.json, "rows": [rung_row, ...]}}} for every STAGE-ARM-seeds.json present."""
+    out = {}
+    for c in CELLS:
+        for a in CELL_ARMS[c]:
+            p = os.path.join(chain, "%s-%s-seeds.json" % (c, a))
+            if os.path.exists(p):
+                with open(p) as fh:
+                    s = json.load(fh)
+                rows = [T.rung_row(runs, r["n"], sd) for r in s["rungs"] for sd in r["seeds"]]
+                out.setdefault(c, {})[a] = {"seeds": s, "rows": rows}
+    return out
+
+
+def measured(cells):
+    """{cell: {arm: {"n_max", "censored", "label", "at"}}}: "at" is the first failed rung (else the top one run)."""
+    out = {}
+    for c, arms in cells.items():
+        for a, x in arms.items():
+            s = x["seeds"]
+            at = s["stopped_at"] if s["stopped_at"] is not None else max((r["n"] for r in s["rungs"]), default=None)
+            out.setdefault(c, {})[a] = {"n_max": s["n_max"], "censored": bool(s["censored"]), "label": s["label"],
+                                        "at": at}
+    return out
+
+
+def score_range(rng, n_max, censored, ladder):
+    """{"in", "steps"}: a censored N_max (>= the top) scores as the top rung; fmt_score marks its steps "at least"."""
+    idx = ladder.index(n_max) if n_max is not None else -1
+    i, j = ladder.index(rng[0]), ladder.index(rng[1])
+    if i <= idx <= j:
+        return {"in": True, "steps": 0}
+    return {"in": False, "steps": idx - j if idx > j else idx - i}
+
+
+def fmt_score(s, censored):
+    if s["in"]:
+        return "in"
+    return "out, %+d%s" % (s["steps"], " (at least)" if censored and s["steps"] > 0 else "")
+
+
+def _idx(c, m):
+    return LADDERS[c].index(m["n_max"]) if m["n_max"] is not None else -1
+
+
+def score_claims(meas):
+    """SPEC §10.1's claims: holds, fails or not tested."""
+    get = lambda c, a: meas.get(c, {}).get(a)  # noqa: E731
+    out = {}
+    r = get("C", "e24-resident")
+    out["c_resident_memory"] = ("not tested" if r is None else
+                                "holds" if not r["censored"] and (r["label"] or "").startswith("memory") else "fails")
+    others = [get("C", a) for a in ("e24-sbx", "e24-lease")]
+    if r is None:
+        out["c_others_plus2"] = "not tested"
+    else:
+        ok = [_idx("C", m) - _idx("C", r) >= 2 for m in others if m is not None]
+        out["c_others_plus2"] = "fails" if not all(ok) else "not tested" if None in others else "holds"
+    a, b = get("A", "e24-resident"), get("B", "e24-resident")
+    out["b_within_one_of_a"] = ("not tested" if a is None or b is None else
+                                "holds" if abs(_idx("B", b) - _idx("A", a)) <= 1 else "fails")
+    fails = [m["label"] for m in meas.get("A", {}).values() if not m["censored"]]
+    out["a_all_cpu"] = ("not tested" if not fails else "holds" if all(x == "cpu" for x in fails) else "fails")
+    return out
+
+
+def score_crossover(d, b_label, c_label):
+    """(verdict, why): the model's crossover duty d* against cell B's and cell C's e24-resident labels (SPEC §10.2).
+    CPU first at a point puts d* below its duty, memory first puts it above; other labels say nothing."""
+    cons = []
+    for cell, lab in (("B", b_label), ("C", c_label)):
+        if lab == "cpu":
+            cons.append(("%s cpu: d* < %.2f%%" % (cell, 100 * DUTY[cell]), d < DUTY[cell]))
+        elif lab and lab.startswith("memory"):
+            cons.append(("%s %s: d* > %.2f%%" % (cell, lab, 100 * DUTY[cell]), d > DUTY[cell]))
+    if not cons:
+        return "not tested", "no cpu or memory label in cells B and C"
+    return ("consistent" if all(ok for _, ok in cons) else "inconsistent"), "; ".join(w for w, _ in cons)
+
+
+def score_table(cells_pred, meas, cell_names):
+    lines = ["| cell | arm | predicted N_max | measured N_max | N_max | predicted label | label | measured label |",
+             "|---|---|---|---|---|---|---|---|"]
+    for c in cell_names:
+        for a in CELL_ARMS[c]:
+            p, m = cells_pred[c][a], meas.get(c, {}).get(a)
+            rng = "%d-%d" % tuple(p["range"]) if p["range"][0] != p["range"][1] else str(p["range"][0])
+            if m is None:
+                lines.append("| %s | %s | %s | not run | - | %s | - | - |" % (c, a, rng, p["label"]))
+                continue
+            s = score_range(p["range"], m["n_max"], m["censored"], LADDERS[c])
+            lab = ("not tested (censored: no failure to label)" if m["censored"] else
+                   "in" if m["label"] == p["label"] else "out")
+            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                c, a, rng, nmax_text(m), fmt_score(s, m["censored"]), p["label"], lab, m["label"] or "-"))
+    return lines
+
+
+def nmax_text(m):
+    if m["censored"]:
+        return "≥ %d" % m["n_max"]
+    return "below the ladder" if m["n_max"] is None else str(m["n_max"])
+
+
+def headline(cells, meas):
+    lines = ["| cell | arm | N_max | what ran out | at N | host CPU % | core_occ_lo | core_occ_hi | "
+             "MemAvailable min (GiB) |", "|---|---|---|---|---|---|---|---|---|"]
+    for c in CELLS:
+        for a in CELL_ARMS[c]:
+            if a not in cells.get(c, {}):
+                continue
+            m = meas[c][a]
+            at = [r for r in cells[c][a]["rows"] if r["n"] == m["at"]]
+            fail = [r for r in at if r["holds"] is False] or at
+            r = fail[0] if fail else {}
+            what = ("- (ladder top)" if m["censored"] else
+                    "none: no host resource ran out (SPEC §2)" if m["label"] == "none" else m["label"] or "-")
+            mem = r.get("mem_avail_min_mib")
+            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                c, a, nmax_text(m), what, "-" if m["at"] is None else m["at"], f(r.get("host_cpu"), "%.1f"), f(r.get("occ_lo")),
+                f(r.get("occ_hi")), f(None if mem is None else mem / 1024, "%.1f")))
+    return lines
+
+
+def rung_table(cells, runs):
+    lines = ["| cell | arm | N | seed | holds | p95 tail slowdown | E15 cond. 4 | host CPU % | core_occ_lo | "
+             "core_occ_hi | PSI cpu p95 | MemAvailable min (GiB) | distinct-trace share | replayed duty (median) | "
+             "lease ends | budget evictions | VM MiB per session | standby MiB | dir |",
+             "|" + "---|" * 19]
+    for c in CELLS:
+        for a in CELL_ARMS[c]:
+            for r in cells.get(c, {}).get(a, {}).get("rows", []):
+                e4 = r["e15_condition4"] or {}
+                e4s = ("-" if e4.get("p95_excess_ms") is None else "%.0f / %s ms, %s" % (
+                    e4["p95_excess_ms"], f(e4.get("limit_ms"), "%.0f"),
+                    {True: "pass", False: "fail"}.get(e4.get("pass"), "-")))
+                ends = ", ".join("%s=%s" % kv for kv in sorted((r["lease_ends"] or {}).items()) if kv[1])
+                mem = r["mem"] or {}
+                held = ("rig error" if r["rig_error"] else "yes" if r["holds"] else
+                        "no (%s)" % (r["label"] or "-") if r["holds"] is False else "-")
+                avail = r["mem_avail_min_mib"]
+                lines.append("| " + " | ".join([
+                    c, a, str(r["n"]), str(r["seed"]), held, f(r["tail_p95"]), e4s, f(r["host_cpu"], "%.1f"),
+                    f(r["occ_lo"]), f(r["occ_hi"]), f(r["psi_p95"]), f(None if avail is None else avail / 1024, "%.1f"),
+                    f(r["distinct_trace_share"]), f(r["replayed_duty_median"], "%.4f"), ends or "-",
+                    "-" if r["budget_evictions"] is None else str(r["budget_evictions"]),
+                    mib(mem.get("session_mib_per_session")), mib(mem.get("standby_mib")),
+                    os.path.relpath(r["dir"], runs)]) + " |")
+    return lines
+
+
+def slowdown_section(cells):
+    lines = ["| e24-sbx N | host CPU % | calls ≥ 30 s | median | e24-resident N | host CPU % | calls ≥ 30 s | median | "
+             "p95 sbx / resident | median sbx ÷ resident |", "|" + "---|" * 10]
+    a = cells.get("A", {})
+    for p in T.slowdown_pairs(a.get("e24-resident", {}).get("rows", []), a.get("e24-sbx", {}).get("rows", [])):
+        s, ss, r, rs = p["sbx"], p["sbx_stats"], p["resident"], p["resident_stats"] or {}
+        ratio = (ss["long_med"] / rs["long_med"]) if ss["long_med"] and rs.get("long_med") else None
+        lines.append("| %d | %s | %d | %s | %s | %s | %s | %s | %s / %s | %s |" % (
+            s["n"], f(s["host_cpu"], "%.1f"), ss["n_long"], f(ss["long_med"], "%.3f"), r["n"] if r else "-",
+            f(r and r["host_cpu"], "%.1f"), rs.get("n_long", "-"), f(rs.get("long_med"), "%.3f"),
+            f(ss["long_p95"], "%.3f"), f(rs.get("long_p95"), "%.3f"), f(ratio, "%.3f")))
+    return lines
+
+
+def vm_age_section(cells, runs, out):
+    lines = ["| rung | VMs | max age (min) | growth 20-60 min % | report |", "|---|---|---|---|---|"]
+    os.makedirs(os.path.join(out, "vm-age"), exist_ok=True)
+    for a in CELL_ARMS["C"]:
+        for r in cells.get("C", {}).get(a, {}).get("rows", []):
+            name = "vm-age-C-%s-N%d-s%s" % (a, r["n"], r["seed"])
+            v = T.vm_age_rung(r["dir"], runs)
+            if v is None:
+                lines.append("| %s | - | - | - | no restore lines in worker.log |" % name)
+                continue
+            with open(os.path.join(out, "vm-age", name + ".json"), "w") as fh:
+                json.dump(v, fh, indent=2)
+                fh.write("\n")
+            with open(os.path.join(out, "vm-age", name + ".md"), "w") as fh:
+                fh.write(T.vm_age.markdown(v, name))
+            lines.append("| %s | %d | %s | %s | [md](vm-age/%s.md) |" % (
+                name, v["vms"], v["max_age_min"], f(v["growth_20_60_pct"], "%.1f"), name))
+    return lines
+
+
+def hand_section(pred, meas, runs):
+    lines = score_table(pred["cells"], meas, CELLS)
+    lines += ["", "| check | prediction | measured | score |", "|---|---|---|---|"]
+    for k, rel in sorted(FREQ_DIRS.items()):
+        fs = T.freq_slowdown(os.path.join(runs, rel))
+        n = k[1:4]
+        score = "not run" if fs is None else "in" if fs["median"] <= pred["freq"][k] else "out"
+        lines.append("| freq N = %s | ≤ %s | %s | %s |" % (n, pred["freq"][k], f(fs and fs["median"], "%.3f"), score))
+    lines += ["", "| claim | text | score |", "|---|---|---|"]
+    for k, v in score_claims(meas).items():
+        lines.append("| %s | %s | %s |" % (k, CLAIM_TEXT[k], v if pred["claims"].get(k) else "not claimed"))
+    return lines
+
+
+def model_section(pred, meas):
+    m = pred["model"]
+    lines = score_table(m["cells"], meas, MODEL_CELLS)
+    lab = lambda c: (meas.get(c, {}).get("e24-resident") or {}).get("label")  # noqa: E731
+    v, why = score_crossover(m["crossover_duty"], lab("B"), lab("C"))
+    lines += ["", "| check | prediction | score | against |", "|---|---|---|---|",
+              "| crossover duty | %.4f | %s | %s |" % (m["crossover_duty"], v, why)]
+    return lines
+
+
+def _pyplot():
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return None
+    return plt
+
+
+def figures(cells, out):
+    """fig-cell-<C>.png per cell with rows, one panel per measure on a shared N axis, one line per arm (the median
+    over a rung's seeds); None, with a warning, without matplotlib."""
+    plt = _pyplot()
+    if plt is None:
+        print("results.py: matplotlib is not installed: figures skipped", file=sys.stderr)
+        return None
+    paths = []
+    panels = (("p95 tail slowdown", "tail_p95", None), ("host CPU %", "host_cpu", None),
+              ("core occupancy", "occ_lo", "occ_hi"), ("MemAvailable min (GiB)", "mem_avail_min_mib", None))
+    for c in CELLS:
+        if not cells.get(c):
+            continue
+        fig, axs = plt.subplots(len(panels), 1, sharex=True, figsize=(7, 9), facecolor=SURFACE)
+        for ax, (title, key, key_hi) in zip(axs, panels):
+            ax.set_facecolor(SURFACE)
+            for a, x in cells[c].items():
+                pts = _by_n(x["rows"], key)
+                if key == "mem_avail_min_mib":
+                    pts = [(n, v / 1024) for n, v in pts]
+                if not pts:
+                    continue
+                ns, vs = zip(*pts)
+                ax.plot(ns, vs, color=ARM_COLOR[a], lw=2, marker="o", ms=8, mec=SURFACE, mew=2, label=a)
+                if key_hi:
+                    hi = dict(_by_n(x["rows"], key_hi))
+                    ax.fill_between(ns, vs, [hi.get(n, v) for n, v in pts], color=ARM_COLOR[a], alpha=0.15, lw=0)
+            if key == "tail_p95":
+                ax.axhline(TAIL_MAX, color=INK2, lw=1, ls="--")
+                ax.annotate("limit %.2f" % TAIL_MAX, (1, TAIL_MAX), xycoords=("axes fraction", "data"), ha="right",
+                            va="bottom", color=INK2, fontsize=8)
+            ax.set_ylabel(title + ("\n(lo; band to hi)" if key_hi else ""), color=INK2, fontsize=9)
+            ax.grid(True, color=GRID, lw=0.5)
+            ax.tick_params(colors=MUTED, labelsize=8)
+            for side in ("top", "right"):
+                ax.spines[side].set_visible(False)
+            for side in ("left", "bottom"):
+                ax.spines[side].set_color(GRID)
+        axs[0].legend(frameon=False, fontsize=8, labelcolor=INK, loc="best")
+        axs[0].set_title("Cell %s, %s" % (c, CELL_TITLE[c]), color=INK, loc="left", fontsize=11)
+        axs[-1].set_xlabel("concurrent sessions N", color=INK2, fontsize=9)
+        fig.tight_layout()
+        p = os.path.join(out, "fig-cell-%s.png" % c)
+        fig.savefig(p, dpi=120, facecolor=SURFACE)
+        plt.close(fig)
+        paths.append(p)
+    return paths
+
+
+def _by_n(rows, key):
+    """[(N, median over the rung's seeds)] for the rows with key, by N."""
+    by = {}
+    for r in rows:
+        if r.get(key) is not None:
+            by.setdefault(r["n"], []).append(r[key])
+    return sorted((n, statistics.median(v)) for n, v in by.items())
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("runs")
+    ap.add_argument("out")
+    ap.add_argument("--chain", default=None, help="the chain's output dir (default: see the docstring)")
+    ap.add_argument("--predictions", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
+                                                          "predictions.json"))
+    a = ap.parse_args(argv)
+    chain = a.chain or default_chain(a.runs)
+    if not os.path.isdir(chain):
+        sys.exit("results.py: no chain output dir %s" % chain)
+    with open(a.predictions) as fh:
+        pred = json.load(fh)
+    os.makedirs(a.out, exist_ok=True)
+    cells = load_cells(chain, a.runs)
+    meas = measured(cells)
+    figs = figures(cells, a.out)
+    md = ["# E24 results", "",
+          "Generated by `analysis/results.py` from the rung directories and the chain's seeds.json files "
+          "(SPEC §10, §11). Predictions %s." % ("sealed" if pred.get("sealed") else "NOT sealed"), "",
+          "## Headline", ""] + headline(cells, meas)
+    md += ["", "## Rungs", "", "Memory per session: the window median of the summed session-VM memory ÷ N; standby "
+           "VMs (never leased or exec'd yet) separately, not ÷ N.", ""] + rung_table(cells, a.runs)
+    md += ["", "## Cell A: calls of 30 s or more, e24-sbx against e24-resident at equal host CPU", "",
+           "Each e24-sbx rung beside the e24-resident rung nearest it in host CPU (E15 metal's compare_slowdown).",
+           ""] + slowdown_section(cells)
+    md += ["", "## Cell C: VM memory against age", ""] + vm_age_section(cells, a.runs, a.out)
+    errs = check_predictions(pred)
+    bad = ["not scored: the predictions file is not valid (%d error(s), `analysis/check_predictions.py`), "
+           "first: %s" % (len(errs), errs[0])] if errs else None
+    md += ["", "## Predictions, hand-written (SPEC §10.1)", ""] + (bad or hand_section(pred, meas, a.runs))
+    md += ["", "## Predictions, resource model (SPEC §10.2)", ""] + (bad or model_section(pred, meas))
+    md += ["", "## Figures", ""]
+    md += (["figures skipped (matplotlib not installed)"] if figs is None else
+           ["![cell %s](%s)" % (os.path.basename(p)[9], os.path.basename(p)) for p in figs])
+    with open(os.path.join(a.out, "RESULTS.md"), "w") as fh:
+        fh.write("\n".join(md) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,57 @@
+{
+ "arm": "e24-lease",
+ "below_ladder": false,
+ "censored": false,
+ "label": "cpu",
+ "ladder": [
+  512,
+  768,
+  1024,
+  1280,
+  1536,
+  1792,
+  2048,
+  2560,
+  3072
+ ],
+ "n_max": 1024,
+ "point": "lowduty",
+ "rungs": [
+  {
+   "holds": true,
+   "label": null,
+   "n": 1024,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/lowduty/e24-lease/N1024",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  },
+  {
+   "holds": false,
+   "label": "cpu",
+   "n": 1280,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/lowduty/e24-lease/N1280",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": false,
+     "label": "cpu",
+     "seed": 1
+    }
+   ]
+  }
+ ],
+ "sealed_start_n": 1024,
+ "stage": "C",
+ "start_n": 1024,
+ "stepped_down": false,
+ "stopped_at": 1280,
+ "stopped_by": "fail"
+}

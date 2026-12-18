@@ -1,0 +1,196 @@
+"""Tests for results.py (SPEC §10, §11) on testdata/results-mini (testdata/make_results_mini.py writes it)."""
+import importlib.util
+import json
+import os
+import re
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import results as R  # noqa: E402
+import results_tables as T  # noqa: E402
+
+MINI = os.path.join(HERE, "testdata", "results-mini")
+RUNS = os.path.join(MINI, "runs")
+HAVE_MPL = importlib.util.find_spec("matplotlib") is not None
+
+
+@pytest.fixture(scope="module")
+def report(tmp_path_factory):
+    out = tmp_path_factory.mktemp("out")
+    R.main([RUNS, str(out), "--predictions", os.path.join(MINI, "predictions.json")])
+    with open(out / "RESULTS.md") as f:
+        return out, f.read()
+
+
+def section(md, title):
+    """The text of the '## title' section."""
+    m = re.search(r"^## %s\n(.*?)(?=^## |\Z)" % re.escape(title), md, re.S | re.M)
+    assert m, "no section %r" % title
+    return m.group(1)
+
+
+def row(table, *starts):
+    """The first markdown table row whose leading cells are starts."""
+    for line in table.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells[:len(starts)] == list(starts):
+            return cells
+    raise AssertionError("no row %r in\n%s" % (starts, table))
+
+
+def test_chain_dir_defaults_beside_runs():
+    assert R.default_chain(RUNS) == os.path.join(MINI, "chain")
+
+
+def test_rig_paths_map_into_runs_dir():
+    assert T.local_dir(RUNS, "/srv/e15/runs/default/e24-sbx/N128") == os.path.join(RUNS, "default", "e24-sbx", "N128")
+
+
+def test_headline_marks_censored(report):
+    _, md = report
+    assert md.startswith("# E24")
+    head = section(md, "Headline")
+    r = row(head, "A", "e24-lease")
+    assert r[2] == "≥ 1024" and "ladder top" in r[3]
+    assert row(head, "C", "e24-sbx")[2] == "≥ 3072"
+    r = row(head, "A", "e24-resident")
+    assert r[2] == "192" and r[3] == "cpu" and r[4] == "256"  # N_max, what ran out, at the first failure N
+    assert r[5] == "30.0" and r[6] == "0.85" and r[7] == "0.95" and r[8] == "340.0"  # CPU %, occ lo/hi, GiB
+    assert row(head, "C", "e24-resident")[3] == "memory_host"
+    assert md.index("## Headline") < md.index("## Rungs")
+
+
+def test_score_out_of_range_steps():
+    lad = R.LADDERS["A"]
+    assert R.score_range([448, 512], 512, False, lad) == {"in": True, "steps": 0}
+    assert R.score_range([448, 512], 640, False, lad) == {"in": False, "steps": 2}
+    assert R.score_range([448, 512], 320, False, lad) == {"in": False, "steps": -2}
+    assert R.score_range([896, 1024], 1024, True, lad) == {"in": True, "steps": 0}
+    assert R.score_range([768, 896], 1024, True, lad) == {"in": False, "steps": 1}  # >= 1024: at least one up
+    assert R.score_range([128, 192], None, False, lad) == {"in": False, "steps": -1}  # below the ladder
+    assert R.fmt_score({"in": False, "steps": 1}, censored=True) == "out, +1 (at least)"
+    assert R.fmt_score({"in": False, "steps": -2}, censored=False) == "out, -2"
+    assert R.fmt_score({"in": True, "steps": 0}, censored=False) == "in"
+
+
+def test_rung_table_has_guard_and_duty_columns(report):
+    _, md = report
+    rungs = section(md, "Rungs")
+    for col in ("E15 cond. 4", "distinct-trace share", "replayed duty (median)", "lease ends",
+                "budget evictions", "VM MiB per session", "standby MiB", "p95 tail slowdown"):
+        assert col in rungs, col
+    hdr = [c.strip() for c in rungs.split("| cell |", 1)[1].splitlines()[0].strip("|").split("|")]
+    hdr = ["cell"] + hdr
+    r = row(rungs, "C", "e24-lease", "1280", "1")
+    get = dict(zip(hdr, r))
+    assert get["budget evictions"] == "7" and get["lease ends"] == "reset=160"
+    assert get["distinct-trace share"] == "0.33" and get["replayed duty (median)"] == "0.0150"
+    assert get["E15 cond. 4"] == "427 / 379 ms, fail"
+    assert get["holds"] == "no (cpu)" and get["p95 tail slowdown"] == "1.27"
+    # 2 session VMs of 150 MiB over N = 1280, the standby separately
+    assert get["VM MiB per session"] == "0.23" and get["standby MiB"] == "40.0"
+    assert row(rungs, "A", "e24-sbx", "128", "1")[hdr.index("lease ends")] == "-"
+
+
+def test_memory_per_session_separates_standbys():
+    m = T.memory_per_session(os.path.join(RUNS, "default", "e24-resident", "N2-mem"), 2)
+    assert m["session_mib_per_session"] == pytest.approx(100.0)
+    assert m["standby_mib"] == pytest.approx(50.0)
+    assert m["unattributed_samples"] == 0
+
+
+def test_two_prediction_sets_scored_separately(report):
+    _, md = report
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    model = section(md, "Predictions, resource model (SPEC §10.2)")
+    # the same cell x arm, in one set and out of the other
+    assert row(hand, "A", "e24-resident")[4] == "out, -1"
+    assert row(model, "A", "e24-resident")[4] == "in"
+    assert row(hand, "C", "e24-sbx")[4] == "out, +1 (at least)"  # 2560 -> 3072
+    assert row(model, "C", "e24-sbx")[4] == "in"
+    assert row(model, "A", "e24-sbx")[4] == "out, -5"
+    assert row(hand, "C", "e24-resident")[6] == "in"  # label memory_host
+    assert row(hand, "A", "e24-lease")[6].startswith("not tested")  # censored: no failure to label
+    assert "B" not in [l.split("|")[1].strip() for l in model.splitlines() if l.startswith("| ")]
+    assert "crossover" in model and "0.0369" in model and "consistent" in model
+    assert "crossover" not in hand
+
+
+def test_claims_and_frequency_scored(report):
+    _, md = report
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    for key in ("c_resident_memory", "c_others_plus2", "b_within_one_of_a", "a_all_cpu"):
+        assert row(hand, key)[2] == "holds", key
+    assert row(hand, "freq N = 160")[3] == "in" and row(hand, "freq N = 256")[3] == "out"
+    assert row(hand, "freq N = 160")[2] == "1.005"
+
+
+def test_claims_unit():
+    m = {"A": {"e24-resident": {"n_max": 192, "censored": False, "label": "cpu"},
+               "e24-sbx": {"n_max": 128, "censored": False, "label": "memory_host"}},
+         "B": {"e24-resident": {"n_max": 384, "censored": False, "label": "cpu"}},
+         "C": {"e24-resident": {"n_max": 512, "censored": False, "label": "cpu"},
+               "e24-sbx": {"n_max": 768, "censored": False, "label": "cpu"}}}
+    c = R.score_claims(m)
+    assert c["a_all_cpu"] == "fails" and c["b_within_one_of_a"] == "fails"
+    assert c["c_resident_memory"] == "fails" and c["c_others_plus2"] == "fails"  # sbx one rung up, lease missing
+
+
+def test_crossover_unit():
+    assert R.score_crossover(0.0369, "cpu", "memory_host")[0] == "consistent"
+    assert R.score_crossover(0.12, "cpu", "memory_host")[0] == "inconsistent"  # B cpu needs d* < 9.54%
+    assert R.score_crossover(0.01, "cpu", "memory_host")[0] == "inconsistent"  # C memory needs d* > 1.49%
+    assert R.score_crossover(0.0369, None, None)[0] == "not tested"
+
+
+def test_slowdown_cell_a_at_equal_cpu(report):
+    _, md = report
+    s = section(md, "Cell A: calls of 30 s or more, e24-sbx against e24-resident at equal host CPU")
+    # sbx N = 128 runs at 17 % host CPU: its nearest resident rung is N = 192 (18 %)
+    r = row(s, "128")
+    assert r[1] == "17.0" and r[3] == "1.100" and r[4] == "192" and r[5] == "18.0" and r[7] == "1.050"
+    assert r[9] == "1.048"  # 1.10 / 1.05
+
+
+def test_vm_age_for_every_cell_c_rung(report):
+    out, md = report
+    s = section(md, "Cell C: VM memory against age")
+    for arm, n in (("e24-resident", 512), ("e24-resident", 768), ("e24-sbx", 2560), ("e24-sbx", 3072),
+                   ("e24-lease", 1024), ("e24-lease", 1280)):
+        name = "vm-age-C-%s-N%d-s1" % (arm, n)
+        assert name in s
+        assert os.path.exists(os.path.join(out, "vm-age", name + ".md"))
+        assert json.load(open(os.path.join(out, "vm-age", name + ".json")))["vms"] >= 1
+
+
+def test_figures_skipped_without_matplotlib(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "matplotlib", None)  # import matplotlib raises ImportError
+    R.main([RUNS, str(tmp_path), "--predictions", os.path.join(MINI, "predictions.json")])
+    assert "figures skipped" in capsys.readouterr().err
+    assert not [f for f in os.listdir(tmp_path) if f.endswith(".png")]
+    md = open(tmp_path / "RESULTS.md").read()
+    assert "figures skipped" in md
+
+
+@pytest.mark.skipif(not HAVE_MPL, reason="matplotlib is not installed: the skip path is tested instead")
+def test_figures_one_per_cell(report):
+    out, md = report
+    for c in "ABC":
+        assert os.path.getsize(os.path.join(out, "fig-cell-%s.png" % c)) > 0
+        assert "fig-cell-%s.png" % c in md
+
+
+def test_no_chain_output_is_an_error(tmp_path):
+    with pytest.raises(SystemExit):
+        R.main([RUNS, str(tmp_path), "--chain", str(tmp_path / "missing")])
+
+
+def test_invalid_predictions_are_not_scored(tmp_path):
+    R.main([RUNS, str(tmp_path)])  # the committed template: every range null
+    md = open(tmp_path / "RESULTS.md").read()
+    assert "| A | e24-resident | 192 | cpu |" in md  # the measurements are still reported
+    for t in ("Predictions, hand-written (SPEC §10.1)", "Predictions, resource model (SPEC §10.2)"):
+        assert section(md, t).strip().startswith("not scored: the predictions file is not valid")
