@@ -149,6 +149,11 @@ old code are not run.
 - So the gap between `resident-inf` and `lease` is the lease's memory saving as shipped, and that gap is what cell C
   measures.
 
+**A resident VM ends with its session.** In lease mode there is no end-session Exec, so when a session ends the
+driver sends LeaseControl `reset` on its workspace (new flag `--lease-end-reset`), the lease-mode equivalent of E15's
+end-session Exec. Sessions still live at the run's end are reset after the grace, staggered as in E16. The `lease` arm
+does not reset: its leases end by their 300 s idle timeout, as shipped.
+
 **Resident as a lease, guarded.** Every `resident-inf` rung checks the worker's start banner for the settings above
 and refuses to start the driver on any mismatch. After the rung, any lease eviction, reclaim, idle expiry or cache
 drop in the worker's counters makes the rung a rig error, not a verdict. What still differs from E15's resident
