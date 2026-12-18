@@ -42,8 +42,10 @@
 #                      stopped at the rung's end as E16's rung-perf.sh stopped it. The sampler inherits E24 too
 #                      (sample.sh: core_occ_lo, core_occ_hi).
 #                      E24=1 is also a profile (lib.sh; E17B=1's lease plumbing at E24_MOCA_PIN, the -e24 binaries). Its
-#                      arms run e15-driver-e24 with --timeout-factor 1.5 --end-session-defer (SPEC §3); e24-resident and
-#                      e24-lease in lease mode (idle 86400 s and 300 s), e24-resident with --lease-end-reset (SPEC §5).
+#                      arms run e15-driver-e24 with --timeout-factor 1.5 --end-session-defer --end-session-rate 50 (SPEC
+#                      §3; params.json's e24_driver_flags records them as passed); e24-resident and e24-lease in lease
+#                      mode (idle 86400 s and 300 s), e24-resident with --lease-end-reset (SPEC §5). Each N > 1 rung
+#                      copies the N=1 baseline it is judged on into its directory as baseline.json, at its start.
 #                      The worker's start banner must carry the arm's lease settings (e24-resident: SPEC §5's; e24-lease:
 #                      main's defaults, lease_fpr_order=4 and the 30 s cache drop), or the driver is not started.
 # The N=1 baseline is the pooled N1/baseline.json that baseline.sh writes (see "the N=1 baseline").
@@ -291,6 +293,12 @@ mkdir -p "$DIR"
 # baseline.sh's pooled N1/baseline.json is not this rung's output: it stays where rung.sh reads it.
 if [ -n "$prev_dir" ] && [ -f "$prev_dir/baseline.json" ]; then
   cp -p "$prev_dir/baseline.json" "$DIR/baseline.json"
+fi
+# E24 (E24=1; final review I2, ruling R21): the N = 1 baseline this rung is judged on, copied into the rung dir at its
+# start. Later calibrations (the freq check's turbo-off one, cal-capped's) overwrite the live N1/baseline.json, and off
+# the rig the absolute baseline_path does not exist: judge.py and results.py read this copy first.
+if [ "${E24:-}" = 1 ] && [ "$baseline_path" != null ]; then
+  cp -p "$baseline_src" "$DIR/baseline.json" || die "E24: could not copy the N=1 baseline $baseline_src into $DIR"
 fi
 RUN_ID="$POINT-$ARM-n$N${TAG:+-$TAG}-$(date -u +%s)"
 log "rung $ARM N=$N point=$POINT warmup=${WARMUP}s window=${WINDOW}s -> $DIR"
@@ -588,10 +596,14 @@ fi
 # E24 (E24=1; SPEC §3, §5): every e24 arm's per-call timeout is max(planned + 120 s, 1.5 x planned), and its run-end
 # session ends are staggered (E16's --end-session-defer); e24-resident ends each session's VM by a LeaseControl reset
 # (--lease-end-reset), so its run-end resets are staggered too. control (the null responder, A2) keeps E15's flags.
+# The run-end rate is passed, not left to the driver's default, so params.json records it from the same flags.
 e24_flag=()
+e24_rec=() # params.json's e24_driver_flags: lease_flag's --lease-end-reset and e24_flag, in the driver's argv order
 if [ "${E24:-}" = 1 ]; then
-  case "$ARM" in e24-resident | e24-sbx | e24-lease) e24_flag=(--timeout-factor 1.5 --end-session-defer) ;; esac
+  case "$ARM" in e24-resident | e24-sbx | e24-lease) e24_flag=(--timeout-factor 1.5 --end-session-defer --end-session-rate "${E15_END_SESSION_RATE:-50}") ;; esac
   [ "$ARM" != e24-resident ] || lease_flag+=(--lease-end-reset)
+  for f in "${lease_flag[@]}"; do [ "$f" != --lease-end-reset ] || e24_rec+=("$f"); done
+  e24_rec+=("${e24_flag[@]}")
 fi
 # E17b (E17B-R22): every E17b rung (ship-* and sbx) records py_shmem's stdout, the guest's Shmem in kB, for
 # freed_from_shmem.py; a point whose library has no py_shmem simply records nothing. The sealed driver never gets it,
@@ -758,7 +770,7 @@ if [ "${E20:-}" = 1 ]; then
   e20_leaf=$(worker_snapimg)
 fi
 E15_LEASE_BANNER=$(grep -m1 'microvm-worker: relay=' "$DIR/worker.log" 2>/dev/null || true) E15_LEASE_CACHE_DROP=$lease_cache_drop \
-  python3 - "$DIR" <<PY
+  E24_DRIVER_FLAGS="${e24_rec[*]}" python3 - "$DIR" <<PY
 import hashlib, json, os, sys
 d = sys.argv[1]
 def sha(p):
@@ -775,6 +787,11 @@ def readf(p):
         return open(p).read().strip()
     except OSError:
         return None
+def e24_settings(flags):
+    val = lambda k, conv: conv(flags[flags.index(k) + 1]) if k in flags else None
+    return {"e24_driver_flags": flags, "timeout_factor": val("--timeout-factor", float),
+            "end_session_defer": "--end-session-defer" in flags, "end_session_rate": val("--end-session-rate", int),
+            "lease_end_reset": "--lease-end-reset" in flags}
 pre = set()
 ws = "$E15_WORKSPACES"
 run = "$RUN_ID"
@@ -856,8 +873,9 @@ p = {
         "set_mode_failed_calls": int("$set_mode_failed"), "rung_failed": json.loads('$rung_failed'),
         "token_issuer": "$(e17b_lease_arm "$ARM" && e17b_token_iss)"}
        if arm.startswith(("ship-", "e24-resident", "e24-lease")) else {}),
-    # E24 (E24=1; SPEC §3, §5): the e24 arms' driver settings (e24_flag above)
-    **({"timeout_factor": 1.5, "end_session_defer": True, "lease_end_reset": arm == "e24-resident"}
+    # E24 (E24=1; SPEC §3, §5): the e24 arms' driver settings, read from the flags passed (e24_rec above); a flag not
+    # passed is false or null
+    **(e24_settings(os.environ.get("E24_DRIVER_FLAGS", "").split())
        if "${E24:-}" == "1" and arm.startswith("e24-") else {}),
     # E17c (E17C=1, ship-* arms; ruling R-a): the banner's lease_cache_drop= value as printed (the rung checked it).
     **({"lease_cache_drop": os.environ.get("E15_LEASE_CACHE_DROP")} if "$lease_cache_drop_rec" == "1" else {}),

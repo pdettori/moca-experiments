@@ -15,6 +15,9 @@ lease_cache_drop=off (rung.sh) is the only cache-drop check.
 --guard-only (the N = 1 calibration seeds, class probes and the banner rung, where a rule verdict means nothing): reads
 samples.jsonl and resets.jsonl only, writes holds null, rule null and the guard block (guard_only true); exit 3 on a
 trip or a missing input, else 0.
+
+The rung's N = 1 baseline is RUNG_DIR/baseline.json when it exists (rung.sh under E24=1 copies the one it was judged on
+there at the rung's start; later calibrations overwrite the live one), else params.json's baseline_path.
 """
 import argparse
 import gzip
@@ -78,10 +81,15 @@ def _samples_path(rung_dir):
 
 
 def _baseline_path(rung_dir, params):
-    """params.json's baseline_path, as record.py reads it; a relative path is the rung dir's."""
+    """The rung's N = 1 baseline: the copy in the rung dir (rung.sh, E24=1) when there is one, else params.json's
+    baseline_path, as record.py reads it (a relative path is the rung dir's). A rung whose params.json has no
+    baseline_path ran without one: a rig error, copy or not."""
     p = params.get("baseline_path")
     if not p:
         raise RigError("params.json has no baseline_path")
+    copy = os.path.join(rung_dir, "baseline.json")
+    if os.path.exists(copy):
+        return copy
     return p if os.path.isabs(p) else os.path.join(rung_dir, p)
 
 

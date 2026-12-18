@@ -3750,6 +3750,11 @@ srung() { # ARM [VAR=val ...]: a 1-session rung of ARM on the default point; E17
   touch "$RS/relay-up"
   rm -rf "$RS/runs"
   mkdir -p "$RS/runs"
+  # SRUNG_BASELINE=FILE: the arm's live N1/baseline.json, for a rung at SRUNG_N > 1
+  if [ -n "${SRUNG_BASELINE:-}" ]; then
+    mkdir -p "$RS/runs/${SRUNG_POINT:-default}/$arm/N1"
+    cp "$SRUNG_BASELINE" "$RS/runs/${SRUNG_POINT:-default}/$arm/N1/baseline.json"
+  fi
   printf 'MemoryMax=%s\nMemoryHigh=%s\n' "$SLICE_MAX0" "$SLICE_HIGH0" >"$RS/slice.state"
   env E17B=1 E15_TEST_PINS="$TMP/e17b-test-pins.sh" E15_HOST_PROFILE=fresh-metal E15_ROOT="$RS" E15_TEST_ROOT="$RS" E15_MANIFEST="$TMP/ship.md" \
     E15_WARMUP_S=1 E15_WINDOW_S=1 E15_MEMINFO="$RS/meminfo" PATH="$RSS:$STUB:$PATH" "$@" bash "$RIG/rung.sh" "$arm" "${SRUNG_N:-1}" "${SRUNG_POINT:-default}" >"$TMP/ship-rung.out" 2>&1
@@ -4655,8 +4660,8 @@ e24tail() { # the driver argv after --out DIR (its last fixed argument), the key
 }
 test_e24_driver_flags() {
   e24rung e24-resident STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_RES_LEASE")"
-  check "e24 driver: e24-resident runs (exit 0) with --lease-mode --lease-end-reset --idle-timeout-s 86400, --timeout-factor 1.5, --end-session-defer" \
-    "$?/$(e24tail)" "0/--lease-mode --token-key <KEY> --idle-timeout-s 86400 --token-wrk e15 --token-iss e17b-driver --lease-end-reset --timeout-factor 1.5 --end-session-defer"
+  check "e24 driver: e24-resident runs (exit 0) with --lease-mode --lease-end-reset --idle-timeout-s 86400, --timeout-factor 1.5, --end-session-defer --end-session-rate 50" \
+    "$?/$(e24tail)" "0/--lease-mode --token-key <KEY> --idle-timeout-s 86400 --token-wrk e15 --token-iss e17b-driver --lease-end-reset --timeout-factor 1.5 --end-session-defer --end-session-rate 50"
   check "e24 driver: e24-resident's run-end resets are staggered: --lease-end-reset and --end-session-defer on one command line (Task 2 review, SPEC §5)" \
     "$(grep -v '^mint-key' "$SARGS" | grep -c -- '--lease-end-reset.* --end-session-defer')" "1"
   check "e24 driver: e24-resident mints its key first, runs the -e24 driver (never the sealed one) and the -e24 worker" \
@@ -4666,17 +4671,75 @@ test_e24_driver_flags() {
     "$(sparams e24-resident moca_commit)/$(sparams e24-resident idle_timeout_s)/$(sparams e24-resident timeout_factor)/$(sparams e24-resident end_session_defer)/$(sparams e24-resident lease_end_reset)/$(sparams e24-resident lease_banner | grep -c 'lease_fpr_order=kernel')/$(sparams e24-resident snapshot_image)/$(sparams e24-resident token_issuer)" \
     "$E24_FIXPIN/86400/1.5/True/True/1/e17b-${E24_FIXPIN:0:8}-1024/e17b-driver"
   e24rung e24-lease STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
-  check "e24 driver: e24-lease runs with --lease-mode --idle-timeout-s 300 (no reset: its leases end by idle timeout), --timeout-factor 1.5, --end-session-defer" \
+  check "e24 driver: e24-lease runs with --lease-mode --idle-timeout-s 300 (no reset: its leases end by idle timeout), --timeout-factor 1.5, --end-session-defer --end-session-rate 50" \
     "$?/$(e24tail)/$(sparams e24-lease lease_end_reset)/$(sparams e24-lease idle_timeout_s)" \
-    "0/--lease-mode --token-key <KEY> --idle-timeout-s 300 --token-wrk e15 --token-iss e17b-driver --timeout-factor 1.5 --end-session-defer/False/300"
+    "0/--lease-mode --token-key <KEY> --idle-timeout-s 300 --token-wrk e15 --token-iss e17b-driver --timeout-factor 1.5 --end-session-defer --end-session-rate 50/False/300"
   e24rung e24-sbx STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
-  check "e24 driver: e24-sbx runs with --timeout-factor 1.5 --end-session-defer and no lease flag, no key minted" \
+  check "e24 driver: e24-sbx runs with --timeout-factor 1.5 --end-session-defer --end-session-rate 50 and no lease flag, no key minted" \
     "$?/$(e24tail)/$(grep -c '^mint-key' "$SARGS")/$(sparams e24-sbx idle_timeout_s | grep -c KeyError)/$(sparams e24-sbx timeout_factor)" \
-    "0/--timeout-factor 1.5 --end-session-defer/0/1/1.5"
+    "0/--timeout-factor 1.5 --end-session-defer --end-session-rate 50/0/1/1.5"
   check "e24 driver: no e24 arm gets --end-session-exec or E17b's --record-stdout" \
     "$(for a in e24-resident e24-lease e24-sbx; do e24rung $a STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$([ $a = e24-resident ] && echo "$E24_RES_LEASE" || echo "$E24_DEF_LEASE")")"; grep -c -- '--end-session-exec\|--record-stdout' "$SARGS"; done | tr '\n' ' ')" "0 0 0 "
   srung e24-sbx
   check "e24 driver: with E24 unset an e24 arm is an unknown ARM (exit 2, nothing started)" "$?/$(grep -c . "$SSYS")" "2/0"
+}
+# params.json's E24 driver settings come from the flags rung.sh passed (final review M1): e24_driver_flags verbatim, and
+# timeout_factor, end_session_defer, end_session_rate and lease_end_reset read from them, per arm.
+e24params() { # ARM: the recorded E24 driver settings, one line
+  local k
+  for k in e24_driver_flags timeout_factor end_session_defer end_session_rate lease_end_reset; do printf '%s|' "$(sparams "$1" "$k")"; done
+}
+test_e24_params_flags() {
+  local a
+  for a in e24-resident e24-sbx e24-lease; do
+    e24rung "$a" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$([ "$a" = e24-resident ] && echo "$E24_RES_LEASE" || echo "$E24_DEF_LEASE")")"
+    check "e24 params: $a's params.json records the E24 flags the driver got (e24_driver_flags is on its command line)" \
+      "$?/$(python3 -c 'import json,sys; f=json.load(open(sys.argv[1]))["e24_driver_flags"]; print(" ".join(f) in open(sys.argv[2]).read().replace("\n", " "))' "$RS/runs/default/$a/N1/params.json" "$SARGS")" "0/True"
+    case "$a" in
+    e24-resident) check "e24 params: e24-resident: rate 50 and the reset recorded" "$(e24params "$a")" \
+      "['--lease-end-reset', '--timeout-factor', '1.5', '--end-session-defer', '--end-session-rate', '50']|1.5|True|50|True|" ;;
+    *) check "e24 params: $a: rate 50, no reset" "$(e24params "$a")" \
+      "['--timeout-factor', '1.5', '--end-session-defer', '--end-session-rate', '50']|1.5|True|50|False|" ;;
+    esac
+  done
+  e24rung e24-sbx E15_END_SESSION_RATE=20 STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 params: an E15_END_SESSION_RATE the driver got is the rate recorded" \
+    "$(e24tail)/$(sparams e24-sbx end_session_rate)" "--timeout-factor 1.5 --end-session-defer --end-session-rate 20/20"
+  check "e24 params: no literal E24 driver settings left in rung.sh's params block" \
+    "$(grep -c '"timeout_factor": 1.5, "end_session_defer": True' "$RIG/rung.sh")" "0"
+}
+# E24 (final review I2, ruling R21): each N > 1 rung copies the N=1 baseline it is judged on into its own directory at
+# its start, so judge.py and results.py read it after later calibrations overwrite N1/baseline.json, and off the rig.
+e24base() { # OUT DRIVER: a class-matched baseline.json rung.sh's stale check accepts for the default point and DRIVER
+  python3 - "$1" "$(e24_sha "$RS/src/e15/commands/library.json")" "$(e24_sha "$2")" \
+    "$(e24_sha "$RS/corpora/default/corpus.jsonl")" "$(t24 fresh-metal 'e15_point_sig default')" <<'PY'
+import json, sys
+out, lib, drv, corpus, sig = sys.argv[1:]
+json.dump({"library_sha256": lib, "driver_bin_sha256": drv, "corpus_sha256": corpus, "point_sig": sig,
+           "class_medians": {}, "global_median_ms": 1.0, "excess_p95_ms": 2.0, "n1_median_pace": 0.0,
+           "from": "the live N1"}, open(out, "w"))
+PY
+}
+test_e24_rung_copies_baseline() {
+  local a d b="$TMP/e24-n1-base.json"
+  e24rung e24-sbx >/dev/null # the -e24 binaries exist from here on
+  e24base "$b" "$RS/bin/e15-driver-e24"
+  for a in e24-resident e24-sbx e24-lease; do
+    SRUNG_N=8 SRUNG_BASELINE="$b" e24rung "$a" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$([ "$a" = e24-resident ] && echo "$E24_RES_LEASE" || echo "$E24_DEF_LEASE")")"
+    d=$RS/runs/default/$a/N8
+    check "e24 baseline copy: an $a N=8 rung (exit 0) keeps the N=1 baseline it was judged on as baseline.json; baseline_path stays the live one" \
+      "$?/$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["from"])' "$d/baseline.json" 2>&1)/$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["baseline_path"])' "$d/params.json" | sed "s#$RS/##")" \
+      "0/the live N1/runs/default/$a/N1/baseline.json"
+  done
+  check "e24 baseline copy: the copy is made at the rung's start, before the worker starts" \
+    "$(awk '/E24: could not copy the N=1 baseline/{c=NR} /^bash "\$HERE\/sample.sh"/{s=NR} END{print (c && s && c < s) ? "before" : "after"}' "$RIG/rung.sh")" "before"
+  SRUNG_N=1 e24rung e24-sbx STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 baseline copy: an N=1 rung (no baseline) copies nothing" "$?/$([ -e "$RS/runs/default/e24-sbx/N1/baseline.json" ] && echo copy || echo none)" "0/none"
+  e24base "$b" "$RS/bin/e15-driver-e17b"
+  SRUNG_N=8 SRUNG_BASELINE="$b" srung sbx
+  check "e24 baseline copy: with E24 unset an N=8 rung keeps no baseline.json in its directory (E15/E17 unchanged)" \
+    "$?/$([ -e "$RS/runs/default/sbx/N8/baseline.json" ] && echo copy || echo none)" "0/none"
+  rm -f "$b"
 }
 test_e24_rung_banner() {
   local pair old new
@@ -4829,6 +4892,8 @@ test_e24_off_unchanged
 test_e24_profile
 test_e24_worker_env
 test_e24_driver_flags
+test_e24_params_flags
+test_e24_rung_copies_baseline
 test_e24_rung_banner
 test_e24_rung_starts_perfsample
 test_e24_setup_builds

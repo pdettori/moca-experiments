@@ -362,6 +362,36 @@ def test_relative_baseline_path_is_the_rung_dirs(rung, tmp_path, monkeypatch):
     assert code == 0 and v["rig_error"] is None
 
 
+def test_rung_dir_baseline_copy_preferred_over_baseline_path(rung):
+    """rung.sh (E24=1) copies the baseline it judged against into the rung dir; the absolute live path may be gone
+    (pulled off the rig) or overwritten by a later calibration."""
+    path = os.path.join(rung, "params.json")
+    with open(path) as f:
+        p = json.load(f)
+    p["baseline_path"] = "/srv/e15/runs/default/e24-resident/N1/baseline.json"  # absent here
+    with open(path, "w") as f:
+        json.dump(p, f)
+    code, v = run(rung, "e24-resident")
+    assert code == 0 and v["rig_error"] is None and v["holds"] is True
+    assert judge._baseline_path(rung, p) == os.path.join(rung, "baseline.json")
+    os.remove(os.path.join(rung, "baseline.json"))  # no copy: the absolute path, which is missing
+    code, v = run(rung, "e24-resident")
+    assert code == judge.EXIT_RIG_ERROR and "baseline.json" in v["rig_error"]
+
+
+def test_baseline_path_used_when_the_rung_has_no_copy(rung, tmp_path):
+    elsewhere = tmp_path / "live-baseline.json"
+    shutil.move(os.path.join(rung, "baseline.json"), elsewhere)
+    path = os.path.join(rung, "params.json")
+    with open(path) as f:
+        p = json.load(f)
+    p["baseline_path"] = str(elsewhere)
+    with open(path, "w") as f:
+        json.dump(p, f)
+    code, v = run(rung, "e24-resident")
+    assert code == 0 and v["holds"] is True
+
+
 # --- unreadable inputs ---
 
 @pytest.mark.parametrize("name", ["record.json", "params.json", "calls.jsonl", "samples.jsonl", "baseline.json"])

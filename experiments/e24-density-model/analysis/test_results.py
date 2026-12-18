@@ -211,6 +211,26 @@ def test_claims_and_frequency_scored(report):
     assert row(hand, "freq N = 160")[2] == "1.005"
 
 
+def test_freq_reads_the_rung_dirs_baseline_copy(tmp_path):
+    """The §9 rows on a pulled tree: params.json's baseline_path is the rig's absolute live path, absent here (and on
+    the rig overwritten by cal-capped); rung.sh's copy in the rung dir is the baseline the rung was judged on."""
+    import shutil
+    d = tmp_path / "N160-noturbo"
+    shutil.copytree(os.path.join(RUNS, "default", "e24-resident", "N160-noturbo"), d)
+    params = json.load(open(d / "params.json"))
+    assert os.path.isabs(params["baseline_path"]) and not os.path.exists(params["baseline_path"])
+    fs = T.freq_slowdown(str(d))
+    assert fs == {"median": pytest.approx(1.005), "calls": 3}
+    os.remove(d / "baseline.json")  # a rung without the copy falls back to baseline_path: missing, so not scored
+    assert T.freq_slowdown(str(d)) is None
+    rel = tmp_path / "rel"
+    shutil.copytree(os.path.join(RUNS, "default", "e24-resident", "N160-noturbo"), rel)
+    shutil.move(str(rel / "baseline.json"), str(tmp_path / "live.json"))
+    params["baseline_path"] = str(tmp_path / "live.json")
+    (rel / "params.json").write_text(json.dumps(params))
+    assert T.freq_slowdown(str(rel))["median"] == pytest.approx(1.005)  # the fallback, where it exists
+
+
 def test_claims_unit():
     m = {"A": {"e24-resident": {"n_max": 192, "censored": False, "label": "cpu"},
                "e24-sbx": {"n_max": 128, "censored": False, "label": "memory_host"}},

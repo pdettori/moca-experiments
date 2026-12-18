@@ -165,8 +165,10 @@ def swap_rung():
 def freq_rung(n, slow):
     d = os.path.join(OUT, "runs", "default", "e24-resident", "N%d-noturbo" % n)
     os.makedirs(d, exist_ok=True)
+    # baseline_path is the rig's live N = 1 path, as rung.sh records it: absent off the rig (and overwritten there by
+    # later calibrations). The rung dir's baseline.json is rung.sh's copy of the one it was judged on (E24=1).
     jdump({"n": n, "arm": "e24-resident", "point": "default", "warmup_s": WARMUP, "window_s": WINDOW,
-           "baseline_path": "baseline.json"}, d, "params.json")
+           "baseline_path": "/srv/e15/runs/default/e24-resident/N1/baseline.json"}, d, "params.json")
     jdump({"global_median_ms": 0.0, "class_medians": {"build": 0.0, "wait": 0.0}}, d, "baseline.json")
     rows = [{"class": c, "planned_dur_ms": p, "tail_ms": 0, "observed_ms": p * s, "status": "ok", "in_window": True}
             for c, p, s in (("build", 20000, slow), ("test", 30000, slow), ("vcs", 15000, slow),
