@@ -6,11 +6,13 @@ error (a tripped guard, a missing or unreadable input), with holds null and a on
 
 The guard (SPEC §5) applies to e24-resident only: over every sample of the rung, warm-up included, the worker's
 leaseEnds for any reason but "reset" and its budgetEvictions must not move, and every resets.jsonl line must be ok.
-It fails closed: no leaseEnds in any worker sample ("guard blind": leaseEnds is omitempty on main, so absent cannot be
-told from not counting), and any counter that goes down from one worker sample to the next, reset and budgetEvictions
-included ("counter went backwards": a restarted worker counts from 0 again), are rig errors too. For the other arms the
-same deltas are recorded with ok true and nothing judged. main's /stats has no cache-drop counter: the banner's
-lease_cache_drop=off (rung.sh) is the only cache-drop check.
+main marshals /stats with omitempty (remote-worker/cmd/microvm-worker/main.go: leaseEnds,omitempty), so a worker
+sample without leaseEnds means no lease has ended yet: every reason counts as 0, as does a missing budgetEvictions
+(ruling R23). It fails closed: no sample with a worker object at all ("guard blind: no worker stats": the stats
+endpoint never answered), and any counter that goes down from one worker sample to the next, reset and
+budgetEvictions included ("counter went backwards": a restarted worker counts from 0 again, its map emptied), are rig
+errors too. For the other arms the same deltas are recorded with ok true and nothing judged. main's /stats has no
+cache-drop counter: the banner's lease_cache_drop=off (rung.sh) is the only cache-drop check.
 
 --guard-only (the N = 1 calibration seeds, class probes and the banner rung, where a rule verdict means nothing): reads
 samples.jsonl and resets.jsonl only, writes holds null, rule null and the guard block (guard_only true); exit 3 on a
@@ -112,10 +114,10 @@ def _backwards(workers):
 def resident_guard(samples, resets):
     """{"ok", "lease_ends": {reason: delta}, "budget_evictions_delta", "resets_failed", "blind", "backwards"}, as
     judged for e24-resident. A delta is the last sample's worker counter minus the first's (a key absent counts as 0),
-    over the samples that carry worker stats. blind: no such sample carries leaseEnds. backwards: the counters that
-    went down between two of them. ok is false on any non-zero delta for a reason other than reset, a non-zero
-    budgetEvictions delta, a reset line not ok, blind, any counter backwards, or no worker stats at all (then
-    budget_evictions_delta is None)."""
+    over the samples that carry worker stats; a worker object without leaseEnds (omitempty: no lease ended yet) counts
+    every reason as 0. blind: no sample carries a worker object at all (then budget_evictions_delta is None).
+    backwards: the counters that went down between two worker samples. ok is false on any non-zero delta for a reason
+    other than reset, a non-zero budgetEvictions delta, a reset line not ok, blind, or any counter backwards."""
     resets_failed = sum(1 for r in resets if r.get("ok") is not True)
     workers = _workers(samples)
     if not workers:
@@ -125,20 +127,17 @@ def resident_guard(samples, resets):
     a, b = first.get("leaseEnds") or {}, last.get("leaseEnds") or {}
     lease_ends = {k: b.get(k, 0) - a.get(k, 0) for k in sorted(set(a) | set(b))}
     evictions = last.get("budgetEvictions", 0) - first.get("budgetEvictions", 0)
-    blind = not any(isinstance(w.get("leaseEnds"), dict) for w in workers)
     backwards = _backwards(workers)
     ok = (all(v == 0 for k, v in lease_ends.items() if k != RESET) and evictions == 0 and resets_failed == 0
-          and not blind and not backwards)
+          and not backwards)
     return {"ok": ok, "lease_ends": lease_ends, "budget_evictions_delta": evictions, "resets_failed": resets_failed,
-            "blind": blind, "backwards": backwards}
+            "blind": False, "backwards": backwards}
 
 
 def _guard_reason(guard):
-    if guard["budget_evictions_delta"] is None:
-        return "resident guard: no worker stats in the samples"
-    parts = []
     if guard["blind"]:
-        parts.append("guard blind: no leaseEnds in worker stats")
+        return "resident guard: guard blind: no worker stats"
+    parts = []
     if guard["backwards"]:
         parts.append("counter went backwards: %s" % ", ".join(guard["backwards"]))
     ends = ["%s=%s" % (k, v) for k, v in guard["lease_ends"].items() if k != RESET and v > 0]

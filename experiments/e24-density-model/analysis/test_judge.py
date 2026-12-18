@@ -170,7 +170,8 @@ def test_resident_guard_skips_samples_without_worker_stats():
 
 def test_resident_guard_without_worker_stats_is_not_ok():
     g = judge.resident_guard([{"t": 0}, {"t": 1}], [])
-    assert g["ok"] is False and g["budget_evictions_delta"] is None
+    assert g["ok"] is False and g["budget_evictions_delta"] is None and g["blind"] is True
+    assert judge._guard_reason(g) == "resident guard: guard blind: no worker stats"
 
 
 def test_resident_guard_negative_delta_trips():
@@ -201,22 +202,57 @@ def restart_worker_at(rung_dir, at):
     return base
 
 
-def test_guard_blind_without_lease_ends_is_rig_error(rung, capsys):
-    """leaseEnds is omitempty on main: a rung whose worker stats never carry it cannot show a lease end at all."""
+def drop_worker_stats(rung_dir):
+    """No sample carries a worker object: the stats endpoint never answered."""
+    edit_samples(rung_dir, lambda i, s: s.pop("worker", None))
+
+
+@pytest.mark.parametrize("arm", ["e24-resident", "e24-lease", "e24-sbx"])
+def test_guard_ok_with_worker_stats_and_no_lease_ends(rung, arm):
+    """leaseEnds is omitempty on main (ruling R23): worker stats without it mean no lease has ended yet, all zero."""
     drop_lease_ends(rung)
+    code, v = run(rung, arm)
+    assert code == 0 and v["rig_error"] is None and v["holds"] is True
+    assert v["guard"] == {"ok": True, "lease_ends": {}, "budget_evictions_delta": 0, "resets_failed": 0,
+                          "blind": False, "backwards": []}
+
+
+def test_guard_missing_budget_evictions_counts_as_zero():
+    samples = [{"worker": {}}, {"worker": {"leaseEnds": {"reset": 2}}}, {"worker": {"budgetEvictions": 0}}]
+    g = judge.resident_guard(samples, [])
+    assert g["budget_evictions_delta"] == 0 and g["blind"] is False
+    assert g["backwards"] == ["reset"]  # {reset: 2} then absent: back to 0
+
+
+def test_guard_blind_without_worker_stats_is_rig_error(rung, capsys):
+    drop_worker_stats(rung)
     code, v = run(rung, "e24-resident")
     assert code == judge.EXIT_RIG_ERROR
-    assert v["guard"]["ok"] is False and v["guard"]["blind"] is True and v["guard"]["lease_ends"] == {}
-    assert "guard blind: no leaseEnds in worker stats" in v["rig_error"]
+    assert v["guard"]["ok"] is False and v["guard"]["blind"] is True and v["guard"]["budget_evictions_delta"] is None
+    assert "guard blind: no worker stats" in v["rig_error"]
     assert v["holds"] is None and v["label"] is None
     assert "guard blind" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("arm", ["e24-lease", "e24-sbx"])
 def test_guard_blind_recorded_not_judged_for_other_arms(rung, arm):
-    drop_lease_ends(rung)
+    drop_worker_stats(rung)
     code, v = run(rung, arm)
     assert code == 0 and v["guard"]["blind"] is True and v["guard"]["ok"] is True and v["rig_error"] is None
+
+
+def test_guard_lease_ends_then_absent_is_backwards(rung):
+    """{reset: 3}, then a worker sample without leaseEnds (a restarted worker's emptied map): backwards, rig error."""
+    def fn(i, s):
+        if i < 10:
+            s["worker"]["leaseEnds"] = {"reset": 3} if i >= 1 else {}
+        else:
+            s["worker"].pop("leaseEnds", None)
+    edit_samples(rung, fn)
+    code, v = run(rung, "e24-resident")
+    assert code == judge.EXIT_RIG_ERROR
+    assert v["guard"]["backwards"] == ["reset"] and v["guard"]["blind"] is False
+    assert "counter went backwards: reset" in v["rig_error"]
 
 
 def test_guard_counter_backwards_is_rig_error(rung):
@@ -278,7 +314,7 @@ def test_guard_only_reads_samples_and_resets_only(rung):
 
 
 @pytest.mark.parametrize("trip,word", [(lambda d: add_lease_ends(d, {"idle": 1}), "idle"),
-                                       (drop_lease_ends, "guard blind"),
+                                       (drop_worker_stats, "guard blind: no worker stats"),
                                        (lambda d: restart_worker_at(d, 30), "counter went backwards"),
                                        (fail_one_reset, "failed reset")])
 def test_guard_only_trips_exit_3(rung, trip, word, capsys):
