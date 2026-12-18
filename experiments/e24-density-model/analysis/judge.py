@@ -1,4 +1,4 @@
-"""E24's per-rung judge (SPEC §4, §5). CLI: judge.py RUNG_DIR ARM. Stdlib only.
+"""E24's per-rung judge (SPEC §4, §5). CLI: judge.py RUNG_DIR ARM [--guard-only]. Stdlib only.
 
 Writes RUNG_DIR/e24-verdict.json: holds and the rule's detail (rule.py), the what-ran-out label (label.py) only when the
 rung fails, the resident lease guard, and rig_error. Exit 0 when a verdict was written, hold or fail; exit 3 on a rig
@@ -6,7 +6,15 @@ error (a tripped guard, a missing or unreadable input), with holds null and a on
 
 The guard (SPEC §5) applies to e24-resident only: over every sample of the rung, warm-up included, the worker's
 leaseEnds for any reason but "reset" and its budgetEvictions must not move, and every resets.jsonl line must be ok.
-For the other arms the same deltas are recorded with ok true and nothing judged.
+It fails closed: no leaseEnds in any worker sample ("guard blind": leaseEnds is omitempty on main, so absent cannot be
+told from not counting), and any counter that goes down from one worker sample to the next, reset and budgetEvictions
+included ("counter went backwards": a restarted worker counts from 0 again), are rig errors too. For the other arms the
+same deltas are recorded with ok true and nothing judged. main's /stats has no cache-drop counter: the banner's
+lease_cache_drop=off (rung.sh) is the only cache-drop check.
+
+--guard-only (the N = 1 calibration seeds, class probes and the banner rung, where a rule verdict means nothing): reads
+samples.jsonl and resets.jsonl only, writes holds null, rule null and the guard block (guard_only true); exit 3 on a
+trip or a missing input, else 0.
 """
 import argparse
 import gzip
@@ -81,28 +89,51 @@ def _workers(samples):
     return [s["worker"] for s in samples if isinstance(s.get("worker"), dict)]
 
 
+def _backwards(workers):
+    """The counters that go down from one worker sample to the next: leaseEnds reasons by name, and budgetEvictions
+    (a key absent counts as 0)."""
+    out = set()
+    for prev, cur in zip(workers, workers[1:]):
+        a, b = prev.get("leaseEnds") or {}, cur.get("leaseEnds") or {}
+        out.update(k for k in set(a) | set(b) if b.get(k, 0) < a.get(k, 0))
+        if cur.get("budgetEvictions", 0) < prev.get("budgetEvictions", 0):
+            out.add("budgetEvictions")
+    return sorted(out)
+
+
 def resident_guard(samples, resets):
-    """{"ok", "lease_ends": {reason: delta}, "budget_evictions_delta", "resets_failed"}, as judged for e24-resident.
-    A delta is the last sample's worker counter minus the first's (a key absent counts as 0), over the samples that
-    carry worker stats. ok is false on any non-zero delta for a reason other than reset, a positive budgetEvictions
-    delta, a reset line not ok, or no worker stats at all (then budget_evictions_delta is None)."""
+    """{"ok", "lease_ends": {reason: delta}, "budget_evictions_delta", "resets_failed", "blind", "backwards"}, as
+    judged for e24-resident. A delta is the last sample's worker counter minus the first's (a key absent counts as 0),
+    over the samples that carry worker stats. blind: no such sample carries leaseEnds. backwards: the counters that
+    went down between two of them. ok is false on any non-zero delta for a reason other than reset, a non-zero
+    budgetEvictions delta, a reset line not ok, blind, any counter backwards, or no worker stats at all (then
+    budget_evictions_delta is None)."""
     resets_failed = sum(1 for r in resets if r.get("ok") is not True)
     workers = _workers(samples)
     if not workers:
-        return {"ok": False, "lease_ends": {}, "budget_evictions_delta": None, "resets_failed": resets_failed}
+        return {"ok": False, "lease_ends": {}, "budget_evictions_delta": None, "resets_failed": resets_failed,
+                "blind": True, "backwards": []}
     first, last = workers[0], workers[-1]
     a, b = first.get("leaseEnds") or {}, last.get("leaseEnds") or {}
     lease_ends = {k: b.get(k, 0) - a.get(k, 0) for k in sorted(set(a) | set(b))}
     evictions = last.get("budgetEvictions", 0) - first.get("budgetEvictions", 0)
-    ok = (all(v == 0 for k, v in lease_ends.items() if k != RESET) and evictions <= 0 and resets_failed == 0)
-    return {"ok": ok, "lease_ends": lease_ends, "budget_evictions_delta": evictions, "resets_failed": resets_failed}
+    blind = not any(isinstance(w.get("leaseEnds"), dict) for w in workers)
+    backwards = _backwards(workers)
+    ok = (all(v == 0 for k, v in lease_ends.items() if k != RESET) and evictions == 0 and resets_failed == 0
+          and not blind and not backwards)
+    return {"ok": ok, "lease_ends": lease_ends, "budget_evictions_delta": evictions, "resets_failed": resets_failed,
+            "blind": blind, "backwards": backwards}
 
 
 def _guard_reason(guard):
     if guard["budget_evictions_delta"] is None:
         return "resident guard: no worker stats in the samples"
     parts = []
-    ends = ["%s=%s" % (k, v) for k, v in guard["lease_ends"].items() if k != RESET and v != 0]
+    if guard["blind"]:
+        parts.append("guard blind: no leaseEnds in worker stats")
+    if guard["backwards"]:
+        parts.append("counter went backwards: %s" % ", ".join(guard["backwards"]))
+    ends = ["%s=%s" % (k, v) for k, v in guard["lease_ends"].items() if k != RESET and v > 0]
     if ends:
         parts.append("lease ends %s" % ", ".join(ends))
     if guard["budget_evictions_delta"] > 0:
@@ -123,6 +154,21 @@ def _check(record, params, baseline):
         raise RigError("baseline.json is not a class-matched baseline (no global_median_ms)")
 
 
+def _resets(rung_dir, arm):
+    """resets.jsonl: required for e24-resident (the driver's --lease-end-reset writes it), optional otherwise."""
+    path = os.path.join(rung_dir, "resets.jsonl")
+    return _read_jsonl(path) if os.path.exists(path) or arm == RESIDENT_ARM else []
+
+
+def _guard(samples, resets, arm, verdict):
+    """The guard into verdict; RigError when it trips (e24-resident only)."""
+    guard = resident_guard(samples, resets)
+    if arm != RESIDENT_ARM:
+        guard["ok"] = True  # recorded, not judged
+    verdict["guard"] = guard
+    return guard
+
+
 def judge(rung_dir, arm, verdict):
     """Fill verdict in place; raise RigError on a rig error (verdict keeps what was computed before it)."""
     record = _read_json(os.path.join(rung_dir, "record.json"))
@@ -131,16 +177,9 @@ def judge(rung_dir, arm, verdict):
     samples = _read_jsonl(_samples_path(rung_dir))
     baseline = _read_json(_baseline_path(rung_dir, params))
     _check(record, params, baseline)
-    resets_path = os.path.join(rung_dir, "resets.jsonl")
-    if os.path.exists(resets_path) or arm == RESIDENT_ARM:
-        resets = _read_jsonl(resets_path)
-    else:
-        resets = []
+    resets = _resets(rung_dir, arm)
 
-    guard = resident_guard(samples, resets)
-    if arm != RESIDENT_ARM:
-        guard["ok"] = True  # recorded, not judged
-    verdict["guard"] = guard
+    guard = _guard(samples, resets, arm, verdict)
     verdict["rule"] = rule.judge_rule(record, calls, baseline)
     if not guard["ok"]:
         raise RigError(_guard_reason(guard))
@@ -149,18 +188,30 @@ def judge(rung_dir, arm, verdict):
         verdict["label"] = label_mod.label(record, params, samples)
 
 
+def judge_guard_only(rung_dir, arm, verdict):
+    """--guard-only: the guard alone, from samples.jsonl and resets.jsonl; holds and rule stay null."""
+    samples = _read_jsonl(_samples_path(rung_dir))
+    resets = _resets(rung_dir, arm)
+    if not _guard(samples, resets, arm, verdict)["ok"]:
+        raise RigError(_guard_reason(verdict["guard"]))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="E24 per-rung judge: writes RUNG_DIR/%s" % VERDICT)
     ap.add_argument("rung_dir")
     ap.add_argument("arm", choices=ARMS)
+    ap.add_argument("--guard-only", action="store_true",
+                    help="the resident guard alone (N = 1 calibration seeds, class probes): holds stays null")
     a = ap.parse_args(argv)
 
     verdict = {"holds": None, "rule": None, "label": None, "guard": None, "rig_error": None}
+    if a.guard_only:
+        verdict["guard_only"] = True
     if not os.path.isdir(a.rung_dir):
         print("judge.py: rig error: no rung dir %s" % a.rung_dir, file=sys.stderr)
         return EXIT_RIG_ERROR
     try:
-        judge(a.rung_dir, a.arm, verdict)
+        (judge_guard_only if a.guard_only else judge)(a.rung_dir, a.arm, verdict)
     except RigError as e:
         verdict.update(holds=None, label=None, rig_error=str(e))
     with open(os.path.join(a.rung_dir, VERDICT), "w") as f:
