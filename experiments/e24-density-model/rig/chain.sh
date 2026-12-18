@@ -8,7 +8,9 @@
 # Stages, in SPEC §8's order (the cap and the uncap between them are manual steps: this chain never reboots and never
 # runs cap.sh apply or undo):
 #   bringup     full    refuse the placeholder E24_MOCA_PIN (e24-pins.sh: the controller sets it by hand); check that
-#                       `sudo -n perf stat -a -e msr/aperf/ sleep 1` works (§9 needs it); setup.sh (E24=1); the leaf
+#                       `sudo -n perf stat -a -x, -e EVENTS sleep 1` works with perfsample.sh's own event list (E16's
+#                       $SRC/e16/rig/perfsample.sh, which every rung runs; §3, §9): refused when it fails or reports any
+#                       event <not supported> or <not counted>; setup.sh (E24=1); the leaf
 #                       e17b-<pin8>-1024 (snapshot-e17b.sh, when missing) and setup.sh again for its end-to-end check;
 #                       $OUT/binaries.sha256 of the three -e24 binaries; one short e24-resident N = 1 rung (tag
 #                       e24banner) whose start banner rung.sh checks against SPEC §5's settings
@@ -43,12 +45,19 @@
 # SPEC §2), on any call, a seed run's too, writes $OUT/HALT first (before ladder.json is read; ruling R12), prints
 # "E24 STAGE ARM HALT none" and runs nothing after it (rm HALT after the investigation). A freq rerun with every step
 # done still checks turbo.sh status against the manifest (R12). Control (A2): A and C end, once every arm of the cell
-# is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up), TOP the highest rung any arm ran.
+# is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up and K: C's x2), TOP the highest rung any arm ran.
+#
+# The resident guard on every e24 rung (SPEC §5; final review I3): ladder rungs are judged by ladder.sh; every other e24
+# rung step (smoke, the freq rungs) runs `judge.py RUNG_DIR ARM` after its rung, and the N = 1 ones (the banner rung,
+# every calibration seed and class probe that baseline.json lists) `judge.py RUNG_DIR ARM --guard-only` (a rule verdict
+# at N = 1 means nothing). Any non-zero judge exit fails the step as a rig error (RIG_ERROR line); a calibration whose
+# guard trips is not marked live. Control (A2) is not an e24 arm: no judge.
 #
 # Output: "E24 <stage> <arm> ..." lines (arm "-" for the stage); a .done file per (stage, step) in $OUT, so a rerun skips
 # finished steps. Exit 0 done, 1 a failed step or rig error, 2 refused or usage, 4 halted (none).
-# Test hooks: E24_RUNG E24_LADDER E24_BASELINE E24_SETUP E24_SNAPSHOT E24_CAP E24_TURBO replace the commands (command
-# lines); E24_OUT E24_BIN E24_RUNS E24_PROC E24_SNAPDIR E24_PINS E24_PREDICTIONS E24_MANIFEST the paths.
+# Test hooks: E24_RUNG E24_LADDER E24_BASELINE E24_SETUP E24_SNAPSHOT E24_CAP E24_TURBO E24_JUDGE replace the commands
+# (command lines); E24_OUT E24_BIN E24_RUNS E24_PROC E24_SNAPDIR E24_PINS E24_PREDICTIONS E24_MANIFEST E24_PERFSAMPLE the
+# paths.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAGE=${1:-}
@@ -69,6 +78,8 @@ SETUP=${E24_SETUP:-bash $SRC/e15/rig/setup.sh}
 SNAPSHOT=${E24_SNAPSHOT:-bash $SRC/e17/rig/snapshot-e17b.sh}
 CAP=${E24_CAP:-bash $HERE/cap.sh}
 TURBO=${E24_TURBO:-bash $HERE/turbo.sh}
+JUDGE=${E24_JUDGE:-python3 $SRC/e24/analysis/judge.py}
+PERFSAMPLE=${E24_PERFSAMPLE:-$SRC/e16/rig/perfsample.sh}
 CL="python3 $HERE/chainlib.py"
 LADDER_AB=(128 192 256 320 384 448 512 576 640 768 896 1024)
 LADDER_C=(512 768 1024 1280 1536 1792 2048 2560 3072)
@@ -141,9 +152,15 @@ A | freq) $CL sealed "$PRED" sealed || refuse - "predictions.json ($PRED) is not
 B | C) $CL sealed "$PRED" capped_sealed || refuse - "predictions.json ($PRED) is not \"capped_sealed\": true (SPEC §10)" ;;
 esac
 if [ "$STAGE" = bringup ]; then
+  # perfsample.sh's event list, as it runs on every rung: one unknown event fails its whole perf stat call, and every
+  # field of that sample is null, aperf/mperf included (§9; final review M3)
+  events=$(sed -n 's/.*sudo -n perf stat -a -x, -e \([^ ]*\) sleep .*/\1/p' "$PERFSAMPLE" 2>/dev/null | head -1)
+  [ -n "$events" ] || refuse - "no perf stat event list in $PERFSAMPLE (run E24's sync.sh)"
   # shellcheck disable=SC2024 # the log is the login user's on purpose; sudo runs perf only
-  sudo -n perf stat -a -e msr/aperf/ sleep 1 >"$OUT/bringup-perf.log" 2>&1 || # timing: perf stat's own 1 s sample
-    refuse - "sudo -n perf stat -a -e msr/aperf/ sleep 1 failed (perf must work for SPEC §9; $OUT/bringup-perf.log)"
+  sudo -n perf stat -a -x, -e "$events" sleep 1 >"$OUT/bringup-perf.log" 2>&1 || # timing: perf stat's own 1 s sample
+    refuse - "sudo -n perf stat -a -x, -e $events sleep 1 failed (perf must work for SPEC §3, §9; $OUT/bringup-perf.log)"
+  bad=$(grep -E '<not supported>|<not counted>' "$OUT/bringup-perf.log" | tr '\n' ' ')
+  [ -z "$bad" ] || refuse - "perf stat reports events perfsample.sh needs as unusable: $bad($OUT/bringup-perf.log)"
 fi
 
 # --- steps -----------------------------------------------------------------------------------------------------------
@@ -164,8 +181,27 @@ step() {
     say "$label OK $(utc)"
   else
     say "$label FAILED exit $st (log $log)"
+    ! grep -q '^chain.sh: RIG_ERROR' "$log" || say "$label $(grep -m1 '^chain.sh: RIG_ERROR' "$log" | cut -c11-)"
   fi
   return "$st"
+}
+# shellcheck disable=SC2329 # called from judged, baseline and banner, which run through step "$@"
+# judge_dir DIR ARM [--guard-only]: judge.py on one e24 rung; any non-zero exit is a rig error (1).
+judge_dir() {
+  local jrc=0
+  $JUDGE "$1" "$2" ${3:-} || jrc=$?
+  [ "$jrc" = 0 ] || {
+    echo "chain.sh: RIG_ERROR judge.py${3:+ $3} exit $jrc on $1 (its e24-verdict.json says why)"
+    return 1
+  }
+}
+# shellcheck disable=SC2329 # judged runs through step "$@"
+# judged ARM DIR CMD...: CMD (a rung.sh call writing DIR), then judge.py DIR ARM (SPEC §5's guard, and the rule).
+judged() {
+  local arm=$1 dir=$2
+  shift 2
+  "$@" || return
+  judge_dir "$dir" "$arm"
 }
 # need_live POINT ARM WANT: the N = 1 baseline live for POINT/ARM must be WANT, else refuse.
 need_live() {
@@ -176,15 +212,20 @@ need_live() {
 # shellcheck disable=SC2329 # baseline and banner run through step "$@"
 # baseline POINT ARM LIVE: baseline.sh POINT ARM; keep a copy in $OUT and mark it live (unmarked while it runs: baseline.sh
 # removes the old baseline.json first).
+# Every calibration seed and class probe baseline.json lists is guard-checked first (judge.py --guard-only).
 baseline() {
+  local d dirs
   rm -f "$OUT/baseline-$1-$2.live"
   $BASELINE "$1" "$2" || return
+  dirs=$($CL cal-dirs "$RUNS/$1/$2/N1/baseline.json" "$RUNS/$1/$2") || return 1
+  for d in $dirs; do judge_dir "$d" "$2" --guard-only || return 1; done
   cp -p "$RUNS/$1/$2/N1/baseline.json" "$OUT/$STAGE-$1-$2-baseline.json" && echo "$3" >"$OUT/baseline-$1-$2.live"
 }
 # shellcheck disable=SC2329
 banner() {
   env E15_TAG=e24banner E15_WARMUP_S=0 E15_WINDOW_S=60 E15_SPREAD_S=0 E15_MAX_SESSIONS=1 E15_START_ZERO=1 \
     $RUNG e24-resident 1 default || return
+  judge_dir "$RUNS/default/e24-resident/N1-e24banner" e24-resident --guard-only || return 1
   local b
   b=$(grep -m1 'microvm-worker: relay=' "$RUNS/default/e24-resident/N1-e24banner/worker.log" 2>/dev/null)
   [ -n "$b" ] || {
@@ -249,9 +290,11 @@ cell_arm() {
   say "$arm DONE $(utc) $sum ($OUT/$STAGE-$arm-seeds.json)"
 }
 
-# control POINT WARMUP: rung.sh control TOP POINT once every arm of the cell is done (A2).
+# control POINT WARMUP [KMULT]: rung.sh control TOP POINT once every arm of the cell is done (A2); E15_K_MULT=KMULT
+# unless empty, as the cell's arms (C: x2, ruling R10).
 control() {
-  local a top dirs=() missing=()
+  local a top dirs=() missing=() km=()
+  [ -z "${3:-}" ] || km=(E15_K_MULT="$3")
   for a in "${ARMS3[@]}"; do
     is_done "$a" || missing+=("$a")
     dirs+=("$OUT/$STAGE-$a")
@@ -265,7 +308,7 @@ control() {
     return 0
   fi
   top=$($CL top "${dirs[@]}") || return 1
-  step "control N=$top" control env E15_TAG=a2 E15_WARMUP_S="$2" $RUNG control "$top" "$1"
+  step "control N=$top" control env E15_TAG=a2 E15_WARMUP_S="$2" "${km[@]}" $RUNG control "$top" "$1"
 }
 
 # freq: turbo back on and checked against the manifest's recorded no_turbo (also from the EXIT trap).
@@ -320,7 +363,7 @@ cal-full)
 smoke)
   for arm in "${ARMS[@]}"; do
     is_done "$arm" || need_live default "$arm" full
-    step "$arm N=8" "$arm" env E15_TAG=e24smoke $RUNG "$arm" 8 default || exit 1
+    step "$arm N=8" "$arm" judged "$arm" "$RUNS/default/$arm/N8-e24smoke" env E15_TAG=e24smoke $RUNG "$arm" 8 default || exit 1
   done
   ;;
 A | C)
@@ -329,7 +372,7 @@ A | C)
   for arm in "${ARMS[@]}"; do
     cell_arm "$1" "$2" "$arm" "$3" "" "$4" "$5" "${@:6}" || exit $?
   done
-  control "$2" "$3" || rc=1
+  control "$2" "$3" "$5" || rc=1
   ;;
 B)
   cell_arm B default e24-resident 1200 b capped "" "${LADDER_AB[@]}" || exit $?
@@ -349,7 +392,8 @@ freq)
   step "e24-resident baseline (turbo off)" baseline baseline default e24-resident noturbo || exit 1
   for n in 160 256; do
     is_done "N$n" || need_live default e24-resident noturbo
-    step "e24-resident N=$n (turbo off)" "N$n" env E15_TAG=noturbo E15_SEED=1 E15_WARMUP_S=1200 $RUNG e24-resident "$n" default || exit 1
+    step "e24-resident N=$n (turbo off)" "N$n" judged e24-resident "$RUNS/default/e24-resident/N$n-noturbo" \
+      env E15_TAG=noturbo E15_SEED=1 E15_WARMUP_S=1200 $RUNG e24-resident "$n" default || exit 1
   done
   ;;
 cal-capped)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # experiments/e24-density-model/rig/tests/chain.test.sh: chain.sh's stages, guards, seeds, halts and idempotence, and
-# rung-grace.sh's grace-end re-run, with stub commands (E24_RUNG, E24_LADDER, E24_BASELINE, E24_SETUP, E24_SNAPSHOT),
+# rung-grace.sh's grace-end re-run, with stub commands (E24_RUNG, E24_LADDER, E24_BASELINE, E24_SETUP, E24_SNAPSHOT,
+# E24_JUDGE: its calls in $T/jcalls, so the other calls read as before),
 # cap.sh and turbo.sh on fake /proc and /sys roots, a fake predictions.json and a sudo stub. Nothing waits on a clock.
 # Run: bash experiments/e24-density-model/rig/tests/chain.test.sh
 set -uo pipefail
@@ -44,7 +45,7 @@ pred false false
 # Stubs. Every call is a line in $STUB_CALLS.
 cat >"$T/rung" <<'S'
 #!/usr/bin/env bash
-echo "rung $1 $2 $3 tag=${E15_TAG:-} seed=${E15_SEED:-} wu=${E15_WARMUP_S:-} grace=${E15_GRACE_S:-} E24=${E24:-}" >>"$STUB_CALLS"
+echo "rung $1 $2 $3 tag=${E15_TAG:-} seed=${E15_SEED:-} wu=${E15_WARMUP_S:-} grace=${E15_GRACE_S:-} E24=${E24:-}${E15_K_MULT:+ km=$E15_K_MULT}" >>"$STUB_CALLS"
 d=$E24_RUNS/$3/$1/N$2${E15_TAG:+-$E15_TAG}
 mkdir -p "$d"
 echo "2026-12-18T00:00:00Z microvm-worker: relay=127.0.0.1:9643 lease=on lease_fpr_order=kernel" >"$d/worker.log"
@@ -54,7 +55,18 @@ cat >"$T/baseline" <<'S'
 #!/usr/bin/env bash
 echo "baseline $1 $2 E24=${E24:-}" >>"$STUB_CALLS"
 mkdir -p "$E24_RUNS/$1/$2/N1"
-echo "{\"from\": \"$1 $2 no_turbo=$(cat "$NT_FILE")\"}" >"$E24_RUNS/$1/$2/N1/baseline.json"
+# as baseline.py lists its runs: two evaluable seeds (rig paths), seed 2 skipped by tag, one class probe
+r=/srv/e15/runs/$1/$2
+printf '{"from": "%s %s no_turbo=%s", "runs": [{"dir": "%s/N1-s1"}, {"dir": "%s/N1-s3"}], "evaluable": [{"seed": 1, "dir": "%s/N1-s1"}], "skipped": [{"seed": 2, "tag": "s2"}], "probe_runs": [{"dir": "%s/N1-probe-build"}]}\n' \
+  "$1" "$2" "$(cat "$NT_FILE")" "$r" "$r" "$r" "$r" >"$E24_RUNS/$1/$2/N1/baseline.json"
+S
+# The judge stub: one line per call in $JUDGE_CALLS (the rung dir under $E24_RUNS); exit 3 when the dir's name is in
+# $JUDGE_FAIL.
+cat >"$T/judge" <<'S'
+#!/usr/bin/env bash
+echo "judge ${1#"$E24_RUNS"/} $2${3:+ $3}" >>"$JUDGE_CALLS"
+case " ${JUDGE_FAIL:-} " in *" $(basename "$1") "*) echo "judge.py: rig error: resident guard: lease ends idle=1" >&2; exit 3 ;; esac
+exit 0
 S
 # The ladder stub: one ladder.sh call (E15_LADDER_RUNGS is one rung). Its verdict is the last line of $SCEN matching
 # "ARM N SEED VERDICT", else "ARM * * upto:M" (holds up to M, cpu above), else hold. VERDICT: hold | fail:LABEL | none
@@ -106,21 +118,27 @@ exec bash "$REAL_TURBO" "$@"
 S
 for c in sudo reboot; do
   # shellcheck disable=SC2016 # the stub's body, expanded when it runs
-  printf '#!/usr/bin/env bash\necho "%s $*" >>"$STUB_CALLS"\n[ "$1 ${SUDO_FAIL:-}" != "-n 1" ] || exit 1\n' "$c" >"$T/path/$c"
+  printf '#!/usr/bin/env bash\necho "%s $*" >>"$STUB_CALLS"\n[ -z "${SUDO_OUT:-}" ] || printf "%%s\\n" "$SUDO_OUT" >&2\n[ "$1 ${SUDO_FAIL:-}" != "-n 1" ] || exit 1\n' "$c" >"$T/path/$c"
 done
-chmod +x "$T"/rung "$T"/baseline "$T"/ladder "$T"/setup "$T"/snapshot "$T"/cap "$T"/turbo "$T"/path/*
+chmod +x "$T"/rung "$T"/baseline "$T"/ladder "$T"/setup "$T"/snapshot "$T"/cap "$T"/turbo "$T"/judge "$T"/path/*
+# perfsample.sh's event list (experiments/e16-low-duty/rig/perfsample.sh), the bring-up check's
+PERFSAMPLE=$RIG/../../e16-low-duty/rig/perfsample.sh
+PERF="sudo -n perf stat -a -x, -e cycles,instructions,LLC-loads,LLC-load-misses,msr/aperf/,msr/mperf/,uncore_imc/cas_count_read/,uncore_imc/cas_count_write/ sleep 1"
 : >"$T/calls"
+: >"$T/jcalls"
 : >"$T/scen"
 run() {
   env PATH="$T/path:$PATH" STUB_CALLS="$T/calls" SCEN="$T/scen" NT_FILE="$NT" REAL_CAP="$RIG/cap.sh" REAL_TURBO="$RIG/turbo.sh" \
+    JUDGE_CALLS="$T/jcalls" E24_JUDGE="$T/judge" E24_PERFSAMPLE="${PERFSAMPLE_AT:-$PERFSAMPLE}" \
     E24_OUT="$T/out" E24_BIN="$T/bin" E24_RUNS="$T/runs" E24_PROC="$T/proc" E24_SYS="$T/sys" E24_SNAPDIR="$T/snap" \
     E24_PINS="$T/pins.sh" E24_PREDICTIONS="$T/pred.json" E24_MANIFEST="$T/state/manifest.md" \
     E24_RUNG="$T/rung" E24_LADDER="$T/ladder" E24_BASELINE="$T/baseline" E24_SETUP="$T/setup" E24_SNAPSHOT="$T/snapshot" \
     E24_CAP="$T/cap" E24_TURBO="$T/turbo" bash "$CHAIN" "$@"
 }
 calls() { tr '\n' ';' <"$T/calls"; }
+jcalls() { tr '\n' ';' <"$T/jcalls"; }
 ncalls() { grep -c "$1" "$T/calls"; }
-reset() { : >"$T/calls"; }
+reset() { : >"$T/calls"; : >"$T/jcalls"; }
 # jget FILE EXPR: a value from a JSON file (python expression over d).
 jget() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$1" "$2"; }
 host full
@@ -135,7 +153,29 @@ check "bringup refuses the placeholder pin, nothing run" "$?/$(grep -c 'REFUSED.
 pins "$PIN"
 out=$(SUDO_FAIL=1 run bringup 2>&1)
 check "bringup refuses when sudo -n perf stat fails, nothing built" "$?/$(grep -c 'REFUSED.*perf' <<<"$out")/$(calls)" \
-  "2/1/sudo -n perf stat -a -e msr/aperf/ sleep 1;"
+  "2/1/$PERF;"
+reset
+for bad in '<not supported>,,uncore_imc/cas_count_read/,0,100.00,,' '<not counted>,,msr/mperf/,0,0.00,,'; do
+  out=$(SUDO_OUT="$bad" run bringup 2>&1)
+  check "bringup refuses when perf stat reports an event ${bad%%,*} (perfsample.sh's whole sample would be null), nothing built" \
+    "$?/$(grep -c "REFUSED: perf stat reports events perfsample.sh needs as unusable: $bad" <<<"$out")/$(calls)" "2/1/$PERF;"
+  reset
+done
+out=$(SUDO_OUT='1000,,cycles,1000,100.00,,' run bringup 2>&1)
+check "bringup: counted events pass the perf check (exit 0)" "$?/$(grep -c REFUSED <<<"$out")" "0/0"
+rm -f "$T"/out/bringup-*.done "$T/out/binaries.sha256"
+rm -rf "$T/snap"/*
+reset
+out=$(PERFSAMPLE_AT="$T/no-perfsample.sh" run bringup 2>&1)
+check "bringup refuses without perfsample.sh's event list (no perf call, nothing built)" \
+  "$?/$(grep -c 'REFUSED: no perf stat event list in' <<<"$out")/$(calls)" "2/1/"
+reset
+out=$(JUDGE_FAIL=N1-e24banner run bringup 2>&1)
+check "bringup: a tripped guard on the banner rung (judge.py --guard-only exit 3) fails the step as a rig error" \
+  "$?/$(jcalls)/$(grep -c '^E24 bringup e24-resident banner RIG_ERROR judge.py --guard-only exit 3 on' <<<"$out")/$([ -e "$T/out/bringup-banner.done" ] && echo "done" || echo none)" \
+  "1/judge default/e24-resident/N1-e24banner e24-resident --guard-only;/1/none"
+rm -f "$T"/out/bringup-*.done "$T/out/binaries.sha256"
+rm -rf "$T/snap"/*
 reset
 host capped
 out=$(run bringup 2>&1)
@@ -144,12 +184,14 @@ host full
 out=$(run bringup 2>&1)
 check "bringup: exit 0" "$?" "0"
 check "bringup: perf, setup, the leaf, setup again, the banner rung" "$(calls)" \
-  "sudo -n perf stat -a -e msr/aperf/ sleep 1;setup E24=1 profile=fresh-metal;snapshot --ram-mb 1024 --leaf e17b-01234567-1024 E24=1 E17B=1;setup E24=1 profile=fresh-metal;rung e24-resident 1 default tag=e24banner seed= wu=0 grace= E24=1;"
+  "$PERF;setup E24=1 profile=fresh-metal;snapshot --ram-mb 1024 --leaf e17b-01234567-1024 E24=1 E17B=1;setup E24=1 profile=fresh-metal;rung e24-resident 1 default tag=e24banner seed= wu=0 grace= E24=1;"
+check "bringup: the banner rung's resident guard, judge.py --guard-only" "$(jcalls)" \
+  "judge default/e24-resident/N1-e24banner e24-resident --guard-only;"
 check "bringup prints the worker's banner" "$(grep -c 'banner.*lease_fpr_order=kernel' <<<"$out")" "1"
 check "bringup writes binaries.sha256 (three -e24 binaries)" "$(wc -l <"$T/out/binaries.sha256" | tr -d ' ')/$(grep -c e15-driver-e24 "$T/out/binaries.sha256")" "3/1"
 reset
 out=$(run bringup 2>&1)
-check "bringup again: every step skipped (the perf check only)" "$?/$(grep -c SKIP <<<"$out")/$(calls)" "0/5/sudo -n perf stat -a -e msr/aperf/ sleep 1;"
+check "bringup again: every step skipped (the perf check only)" "$?/$(grep -c SKIP <<<"$out")/$(calls)" "0/5/$PERF;"
 reset
 
 echo "sha guard"
@@ -169,15 +211,33 @@ host capped
 out=$(run cal-full 2>&1)
 check "host shape: cal-full on 188 GiB refused" "$?/$(calls)" "2/"
 host full
+out=$(JUDGE_FAIL=N1-s2 run cal-full e24-sbx 2>&1)
+check "cal-full: a tripped guard on a calibration seed fails the step as a rig error; the baseline is not live" \
+  "$?/$(grep -c '^E24 cal-full e24-sbx default RIG_ERROR judge.py --guard-only exit 3 on .*N1-s2' <<<"$out")/$(cat "$T/out/baseline-default-e24-sbx.live" 2>/dev/null || echo none)/$([ -e "$T/out/cal-full-default-e24-sbx.done" ] && echo "done" || echo none)" \
+  "1/1/none/none"
+reset
 out=$(run cal-full 2>&1)
 check "cal-full: baseline.sh default ARM, three arms" "$?/$(calls)" \
   "0/baseline default e24-resident E24=1;baseline default e24-sbx E24=1;baseline default e24-lease E24=1;"
+check "cal-full: every seed (run, skipped) and class probe of each arm guard-checked, judge.py --guard-only" "$(jcalls)" \
+  "$(for a in e24-resident e24-sbx e24-lease; do for n in s1 s3 s2 probe-build; do printf 'judge default/%s/N1-%s %s --guard-only;' "$a" "$n" "$a"; done; done)"
 check "cal-full keeps a copy of each baseline" "$(jget "$T/out/cal-full-default-e24-sbx-baseline.json" 'd["from"]')" "default e24-sbx no_turbo=0"
 reset
 out=$(run smoke 2>&1)
 check "smoke: rung.sh ARM 8 default, tag e24smoke" "$?/$(calls)" \
   "0/rung e24-resident 8 default tag=e24smoke seed= wu= grace= E24=1;rung e24-sbx 8 default tag=e24smoke seed= wu= grace= E24=1;rung e24-lease 8 default tag=e24smoke seed= wu= grace= E24=1;"
 check "smoke: one OK line per arm" "$(grep -c '^E24 smoke e24-.* OK ' <<<"$out")" "3"
+check "smoke: each arm's N=8 rung judged (judge.py DIR ARM, the rule and the resident guard)" "$(jcalls)" \
+  "judge default/e24-resident/N8-e24smoke e24-resident;judge default/e24-sbx/N8-e24smoke e24-sbx;judge default/e24-lease/N8-e24smoke e24-lease;"
+reset
+rm -f "$T/out/smoke-e24-resident.done"
+out=$(JUDGE_FAIL=N8-e24smoke run smoke 2>&1)
+check "smoke: a judge rig error (exit 3) fails the step as a rig error, exit 1, step not done" \
+  "$?/$(grep -c '^E24 smoke e24-resident N=8 RIG_ERROR judge.py exit 3 on .*N8-e24smoke' <<<"$out")/$([ -e "$T/out/smoke-e24-resident.done" ] && echo "done" || echo none)/$(ncalls 'rung e24-sbx')" \
+  "1/1/none/0"
+reset
+out=$(run smoke 2>&1)
+check "smoke rerun after the rig error: the failed arm only" "$?/$(calls)" "0/rung e24-resident 8 default tag=e24smoke seed= wu= grace= E24=1;"
 reset
 
 echo "cell A"
@@ -219,6 +279,7 @@ check "lease: the ladder's top, seed 2 there, censored" \
 check "control at the top: rung.sh control 1024 default, after every arm" "$(tail -1 "$T/calls")" \
   "rung control 1024 default tag=a2 seed= wu=1200 grace= E24=1"
 check "A: one DONE line per arm" "$(grep -c '^E24 A e24-[a-z]* DONE' <<<"$out")" "3"
+check "A: the ladders' rungs are judged by ladder.sh, the control rung not at all: no chain judge call" "$(jcalls)" ""
 reset
 out=$(run A 2>&1)
 check "rerun skips done: A again runs nothing" "$?/$(calls)/$(grep -c SKIP <<<"$out")" "0//4"
@@ -236,6 +297,8 @@ out=$(run freq 2>&1)
 check "freq rerun: exit 0" "$?" "0"
 check "freq rerun: turbo off, baseline skipped, rungs 160 and 256 (tag noturbo, seed 1), turbo on, status" "$(calls)" \
   "turbo off;rung e24-resident 160 default tag=noturbo seed=1 wu=1200 grace= E24=1;rung e24-resident 256 default tag=noturbo seed=1 wu=1200 grace= E24=1;turbo on;turbo status;"
+check "freq: both rungs judged (judge.py DIR e24-resident)" "$(jcalls)" \
+  "judge default/e24-resident/N160-noturbo e24-resident;judge default/e24-resident/N256-noturbo e24-resident;"
 check "freq: no_turbo restored and matches the manifest" "$(cat "$NT")/$(grep -c 'TURBO .*no_turbo 0.*matches the manifest' <<<"$out")" "0/1"
 reset
 out=$(run freq 2>&1)
@@ -264,6 +327,9 @@ reset
 out=$(run cal-capped 2>&1)
 check "cal-capped: default e24-resident, then lowduty for three arms" "$?/$(calls)" \
   "0/cap verify;baseline default e24-resident E24=1;baseline lowduty e24-resident E24=1;baseline lowduty e24-sbx E24=1;baseline lowduty e24-lease E24=1;"
+check "cal-capped: the capped calibrations' seeds and probes guard-checked too (default e24-resident, lowduty x3)" \
+  "$(cut -d' ' -f2 "$T/jcalls" | cut -d/ -f1,2 | uniq | tr '\n' ';')/$(grep -c -- ' --guard-only$' "$T/jcalls")" \
+  "default/e24-resident;lowduty/e24-resident;lowduty/e24-sbx;lowduty/e24-lease;/16"
 check "cal-capped records the floor check" "$(tail -1 "$T/out/capped-host.txt" | grep -c 'cal-capped .*floor 1536 MiB, need > 3584 MiB: ok')" "1"
 reset
 pred true false
@@ -323,6 +389,12 @@ check "none halts chain: nothing after the none rung" "$(tail -1 "$T/calls")/$(n
 reset
 out=$(run C 2>&1)
 check "after a halt every stage is refused until HALT is cleared" "$?/$(grep -c 'REFUSED.*HALT' <<<"$out")/$(calls)" "2/1/"
+rm -f "$T/out/HALT"
+: >"$T/scen"
+reset
+out=$(run C e24-resident 2>&1)
+check "C: once every arm is done, control runs at the top with the cell's K x2 (E15_K_MULT=2, ruling R10)" \
+  "$?/$(tail -1 "$T/calls")" "0/rung control 3072 lowduty tag=a2 seed= wu=3600 grace= E24=1 km=2"
 
 echo "rung-grace.sh"
 G=$RIG/rung-grace.sh

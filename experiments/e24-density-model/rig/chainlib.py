@@ -17,6 +17,10 @@
       -> the highest N with a row in any DIR (the control rung's N, A2)
   python3 chainlib.py sha-write FILE PATH... / sha-check FILE
       -> "sha256  path" lines; sha-check prints each mismatch and exits 1 on any
+  python3 chainlib.py cal-dirs BASELINE_JSON ARM_DIR
+      -> every run directory baseline.sh's baseline.json lists (its runs and evaluable seeds, the skipped seeds by tag,
+         the class probes), one per line, under ARM_DIR (the rig path's last part kept, so a moved tree resolves).
+         Exit 1 when it lists no seed run or no probe: chain.sh guard-checks each one (judge.py --guard-only).
 
 DIR holds one row per ladder call, N<n>-s<seed>.json. Seeds (v0.1's D4 (b), SPEC §4.1): the last hold and the first
 failure each also run seed 2, a third seed runs where the two disagree, and the majority decides. A start rung that
@@ -213,8 +217,23 @@ def cmd_sha_check(path):
     sys.exit(1 if bad else 0)
 
 
+def cmd_cal_dirs(base, arm_dir):
+    b = load(base)
+    seeds = [r["dir"] for r in (b.get("runs") or []) + (b.get("evaluable") or []) if isinstance(r, dict) and r.get("dir")]
+    seeds += ["N1-%s" % s["tag"] for s in b.get("skipped") or [] if isinstance(s, dict) and s.get("tag")]
+    probes = [r["dir"] for r in b.get("probe_runs") or [] if isinstance(r, dict) and r.get("dir")]
+    if not seeds or not probes:
+        sys.exit("chainlib: %s lists no %s: nothing to guard-check" % (base, "seed run" if not seeds else "class probe"))
+    out = []
+    for d in seeds + probes:
+        p = os.path.join(arm_dir, os.path.basename(d.rstrip("/")))
+        if p not in out:
+            out.append(p)
+    print("\n".join(out))
+
+
 CMDS = {"start": cmd_start, "sealed": cmd_sealed, "row": cmd_row, "next": cmd_next, "assemble": cmd_assemble,
-        "top": cmd_top, "sha-write": cmd_sha_write, "sha-check": cmd_sha_check}
+        "top": cmd_top, "sha-write": cmd_sha_write, "sha-check": cmd_sha_check, "cal-dirs": cmd_cal_dirs}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in CMDS:
