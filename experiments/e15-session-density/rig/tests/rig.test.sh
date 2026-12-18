@@ -880,6 +880,81 @@ if [ -f "$RIG/sample.sh" ]; then
     "$(grep -c '^bash "\$HERE/sample.sh" "\$DIR/samples.jsonl" "\$launch_ts" "\$((WARMUP + WINDOW + 120))" &$' "$RIG/rung.sh")/$(grep -cE 'unset[^#]*E17C|export -n[^#]*E17C' "$RIG/rung.sh" "$RIG/lib.sh" | awk -F: '{s+=$NF} END{print s}')" "1/0"
 fi
 
+# sample.sh under E24=1 (experiments/e24-density-model/SPEC.md §3, §4.2): physical-core occupancy from the per-CPU
+# /proc/stat busy deltas and $E15_SYS thread_siblings_list. 4 CPUs as 2 cores (siblings 0,2 and 1,3); per core
+# lo = max of its threads' busy fractions, hi = min(1, their sum), each averaged over the cores; absent on the first
+# sample. No clock: meminfo is a FIFO, so each sample starts when the test writes it, and /proc/stat is swapped
+# before the second; the output is a FIFO the test holds open both ways, so each read returns with a sample.
+if [ -f "$RIG/sample.sh" ]; then
+  FS="$TMP/fsys24"
+  P24="$TMP/fproc24"
+  OUT24="$TMP/samples24.fifo"
+  mkdir -p "$P24" "$FS/devices/system/cpu/cpufreq" # cpufreq: a cpu* entry with no topology, not a CPU
+  for c in 0 1 2 3; do
+    mkdir -p "$FS/devices/system/cpu/cpu$c/topology"
+    printf '%s\n' "$([ $((c % 2)) = 0 ] && echo 0,2 || echo 1,3)" >"$FS/devices/system/cpu/cpu$c/topology/thread_siblings_list"
+  done
+  pstat() { # FILE "user system idle iowait" x4: a /proc/stat with cpu0..cpu3 from the four groups, the total their sum
+    local f=$1 c u s i w tu=0 ts=0 ti=0 tw=0 lines=""
+    shift
+    for c in 0 1 2 3; do
+      read -r u s i w <<<"$1"
+      shift
+      lines+="cpu$c $u 0 $s $i $w 0 0 0 0 0"$'\n'
+      tu=$((tu + u)) ts=$((ts + s)) ti=$((ti + i)) tw=$((tw + w))
+    done
+    printf 'cpu  %s 0 %s %s %s 0 0 0 0 0\n%sintr 1 2 3\nctxt 4\n' "$tu" "$ts" "$ti" "$tw" "$lines" >"$f"
+  }
+  pstat "$P24/stat0" "100 0 100 0" "100 0 100 0" "100 0 100 0" "100 0 100 0"
+  # cpu0 busy 1.0, the rest 0.0: core 0,2 lo 1 hi 1, core 1,3 lo 0 hi 0
+  pstat "$P24/stat-one" "200 0 100 0" "100 0 200 0" "100 0 200 0" "100 0 200 0"
+  # every CPU busy 0.5 (+30 user +20 system of +100; iowait counts as idle, as for host_cpu_busy_pct): lo 0.5, hi 1
+  pstat "$P24/stat-half" "130 20 130 20" "130 20 130 20" "130 20 130 20" "130 20 130 20"
+  # every CPU busy 0.75: lo 0.75, hi min(1, 1.5) = 1 (the cap binds)
+  pstat "$P24/stat-3q" "150 25 120 5" "150 25 120 5" "150 25 120 5" "150 25 120 5"
+  # a per-CPU iowait that steps back (proc(5)): cpu0 +100 user, -50 iowait reads as busy 2, clamped to 1; the rest idle
+  pstat "$P24/stat0-io" "100 0 100 50" "100 0 100 0" "100 0 100 0" "100 0 100 0"
+  pstat "$P24/stat-io" "200 0 100 0" "100 0 200 0" "100 0 200 0" "100 0 200 0"
+  occ24() { # STAT2 [VAR=val ...]: two samples, OCC_BASE (default stat0) then STAT2 -> "<sample 1>|<sample 2>", each
+    # "lo/hi" or "-"; OCC_L2: sample 2 with t and ts normalised
+    local s2=$1 pid l1 l2
+    shift
+    cp "${OCC_BASE:-$P24/stat0}" "$P24/stat"
+    rm -f "$P24/meminfo" "$OUT24"
+    mkfifo "$P24/meminfo" "$OUT24"
+    exec 7<>"$OUT24"
+    env E15_SYS="$FS" E15_PROC="$P24" E15_DISK_DEV=nosuch E15_DISK_PATH="$TMP/nodisk" E15_SLICE_DIR="$TMP/nocg" \
+      E15_STATS_URL=http://127.0.0.1:1/x "$@" bash "$RIG/sample.sh" "$OUT24" "$(date +%s)" 3600 >/dev/null 2>&1 &
+    pid=$!
+    printf 'MemAvailable: 100 kB\nCached: 5 kB\n' >"$P24/meminfo" # returns once sample 1 has read it
+    read -r l1 <&7
+    cp "$s2" "$P24/stat.new" && mv "$P24/stat.new" "$P24/stat"
+    printf 'MemAvailable: 100 kB\nCached: 5 kB\n' >"$P24/meminfo" # sample 2 starts after the swap
+    read -r l2 <&7
+    kill -KILL "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    exec 7<&-
+    OCC_L2=$(printf '%s' "$l2" | sed -E 's/^\{"t":[0-9.-]+,"ts":[0-9.]+,/{"t":T,"ts":TS,/')
+    printf '%s\n%s\n' "$l1" "$l2" | python3 -c 'import json, sys
+print("|".join("%g/%g" % (d["core_occ_lo"], d["core_occ_hi"]) if "core_occ_lo" in d or "core_occ_hi" in d else "-"
+               for d in map(json.loads, sys.stdin.read().splitlines())))'
+  }
+  check "sample core occupancy: one busy thread of two cores' four -> lo 0.5, hi 0.5; none on the first sample" \
+    "$(occ24 "$P24/stat-one" E24=1)" "-|0.5/0.5"
+  check "sample core occupancy: every thread half busy -> lo 0.5, hi 1" "$(occ24 "$P24/stat-half" E24=1)" "-|0.5/1"
+  check "sample core occupancy: every thread 3/4 busy -> lo 0.75, hi 1 (the sum capped at 1)" "$(occ24 "$P24/stat-3q" E24=1)" "-|0.75/1"
+  check "sample core occupancy: a thread's busy fraction is clamped to 0..1" "$(OCC_BASE="$P24/stat0-io" occ24 "$P24/stat-io" E24=1)" "-|0.5/0.5"
+  occ24 "$P24/stat-half" E24=1 >/dev/null
+  with24=$OCC_L2
+  check "sample unchanged without E24: no core occupancy, even with per-CPU deltas" "$(occ24 "$P24/stat-half")" "-|-"
+  occ24 "$P24/stat-half" >/dev/null
+  check "sample unchanged without E24: the line is E24=1's without the two fields" \
+    "$OCC_L2" "$(printf '%s' "$with24" | sed -E 's/,"core_occ_lo":[0-9.]+,"core_occ_hi":[0-9.]+//')"
+  check "sample unchanged with E24=0 (anything but 1)" "$(occ24 "$P24/stat-half" E24=0)" "-|-"
+  check "sample unchanged without E24: the golden line is byte-identical" "$(s17 E15_SYS="$FS")" "$base}"
+  rm -f "$P24/meminfo" "$OUT24"
+fi
+
 # setup.sh: the volume's read throughput, measured once (dd direct I/O), kept in state
 if [ -f "$RIG/lib.sh" ]; then
   ddout='2147483648 bytes (2.1 GB, 2.0 GiB) copied, 10.7374 s, 200 MB/s'
@@ -3598,6 +3673,8 @@ if [ "\$1" = mint-key ]; then
   mkdir -p "\$3"; echo "FAKE-PEM" >"\$3/token.key"; echo "kid0123456789abcd:QUJD" >"\$3/token.pub"; exit 0
 fi
 echo driver >>"$SORD"
+# STUB_DRIVER_WAIT=FIFO: the run ends only once another process (the E24 perfsample.sh stub) has opened FIFO and closed it
+[ -z "\${STUB_DRIVER_WAIT:-}" ] || cat "\$STUB_DRIVER_WAIT" >/dev/null
 # what the driver saw of its key directory (the rung removes it after the run): token.pub and the dir's mode
 for a; do case "\$a" in */token.key) d=\${a%/token.key}; echo "pub \$(cat "\$d/token.pub") mode \$(stat -c %a "\$d" 2>/dev/null || stat -f %Lp "\$d")" >>"$RS/driver-saw.log" ;; esac; done
 # STUB_DRIVER_TERM=1: the rung is killed (SIGTERM) while the driver runs
@@ -4434,6 +4511,39 @@ test_l2_rung() {
 test_l2_arm_known_under_e17d_only
 test_l2_worker_env_and_flags
 test_l2_rung
+
+# --- E24 (experiments/e24-density-model/SPEC.md §3): perf counters on every measured rung ----------------------------
+# Under E24=1 rung.sh starts E16's perfsample.sh ($E15_ROOT/src/e16/rig, where sync.sh puts it) with the driver:
+# OUT the rung's perf.jsonl, START_DELAY_S the warm-up, WINDOW_S the window; it stops it at the rung's end. The stub
+# records its pid and argv, writes one line, signals the driver stub (STUB_DRIVER_WAIT) and waits an hour.
+test_e24_rung_starts_perfsample() {
+  local ps="$RS/src/e16/rig/perfsample.sh" plog="$RS/perf-args.log" pdir="$RS/runs/default/sbx/N1" ppid pargs
+  mkdir -p "${ps%/*}"
+  cat >"$ps" <<SH
+echo "\$\$ \$*" >>"$plog"
+echo '{"t0": 1}' >>"\$1"
+: >"\$STUB_DRIVER_WAIT"
+exec sleep 3600 # timing: never fires; the rung stops the sampler at its end
+SH
+  rm -f "$plog" "$TMP/perf-wait"
+  mkfifo "$TMP/perf-wait"
+  srung sbx E24=1 E15_WARMUP_S=7 E15_WINDOW_S=11 STUB_DRIVER_WAIT="$TMP/perf-wait"
+  local rc=$?
+  read -r ppid pargs <"$plog"
+  check "rung starts perfsample under E24: OUT the rung's perf.jsonl, START_DELAY_S the warm-up, WINDOW_S the window" \
+    "$rc/$(grep -c . "$plog")/$pargs" "0/1/$pdir/perf.jsonl 7 11"
+  check "rung starts perfsample under E24: perf.jsonl in the rung dir, the sampler stopped at the rung's end" \
+    "$(grep -c '"t0"' "$pdir/perf.jsonl")/$(kill -0 "$ppid" 2>/dev/null && echo running || echo stopped)" "1/stopped"
+  rm -f "$plog"
+  srung sbx
+  check "rung without E24: no perfsample.sh, no perf.jsonl" "$?/$([ -e "$plog" ] && echo ran || echo none)/$([ -e "$pdir/perf.jsonl" ] && echo perf || echo none)" "0/none/none"
+  rm -f "$ps"
+  srung sbx E24=1
+  check "rung under E24 without perfsample.sh: refused before the worker or the driver starts" \
+    "$?/$(grep -c '^worker-start\|^driver$' "$SORD")/$(grep -c 'perfsample.sh' "$TMP/ship-rung.out")" "1/0/1"
+  rm -f "$TMP/perf-wait"
+}
+test_e24_rung_starts_perfsample
 check "ship-300-l2: record.py judges its footprint drift as the other lease arms (RESIDENT)" \
   "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import record; print("ship-300-l2" in record.RESIDENT)' "$RIG/../analysis" 2>&1)" "True"
 rm -rf "$RS" "$RSS"

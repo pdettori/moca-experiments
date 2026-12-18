@@ -33,6 +33,11 @@
 #                      rootfs before the worker (pin-file.sh start; E20_PIN_SCRIPT overrides the script) and stops it
 #                      at the rung's end and on any exit (rung_host_restore); every other arm refuses a pin left held
 #                      (pin-file.sh status) before any host change. Recorded in params.json (e20_*).
+#   E24                E24=1 (experiments/e24-density-model/SPEC.md §3): perf counters on every rung but control. E16's
+#                      perfsample.sh ($E15_ROOT/src/e16/rig, where E24's sync.sh puts it; checked before any host change)
+#                      starts with the driver, START_DELAY_S the warm-up, WINDOW_S the window, into perf.jsonl, and is
+#                      stopped at the rung's end as E16's rung-perf.sh stopped it. The sampler inherits E24 too
+#                      (sample.sh: core_occ_lo, core_occ_hi).
 # The N=1 baseline is the pooled N1/baseline.json that baseline.sh writes (see "the N=1 baseline").
 #
 # Steps:
@@ -56,7 +61,7 @@
 #   6. params.json (every parameter, hashes, commits; unseeded_sessions) and analysis/record.py
 #
 # Output: /srv/e15/runs/<POINT>/<ARM>/N<N>[-<TAG>]/ with calls.jsonl sessions.jsonl
-# driver-cpu.jsonl samples.jsonl worker.log worker.env driver.log params.json record.json.
+# driver-cpu.jsonl samples.jsonl worker.log worker.env driver.log params.json record.json (and perf.jsonl under E24=1).
 # Exit: 0 when record.json was written (whatever holds says), 1 on a rig error, 2 on bad usage.
 set -euo pipefail
 E15_PROG=rung.sh
@@ -183,6 +188,13 @@ fi
 [ -f "$CORPUS" ] || die "no corpus $CORPUS"
 [ -f "$LIBRARY" ] || die "no library $LIBRARY"
 [ -x "$DRIVER" ] || die "no $DRIVER (run setup.sh)"
+# E24 (E24=1): E16's perf sampler on every rung but control (the null responder runs nothing to count).
+PERFSAMPLE=$E15_ROOT/src/e16/rig/perfsample.sh
+PERF_ON=0
+if [ "${E24:-}" = 1 ] && [ "$ARM" != control ]; then
+  PERF_ON=1
+  [ -f "$PERFSAMPLE" ] || die "E24=1 samples perf on every rung, but there is no $PERFSAMPLE (run E24's sync.sh)"
+fi
 
 # --- the N=1 baseline (SPEC §8 condition 4) ----------------------------------------------------
 # Condition 4 is class-matched: N > 1 needs the pooled N1/baseline.json that baseline.sh writes
@@ -308,10 +320,18 @@ rung_host_restore() {
 # rung_host_restore (each step is guarded).
 cleanup() {
   [ -z "${sampler_pid:-}" ] || kill "$sampler_pid" 2>/dev/null || true
+  [ -z "${perf_pid:-}" ] || stop_perf
   [ -z "${watchdog_pid:-}" ] || kill "$watchdog_pid" 2>/dev/null || true
   [ -z "${driver_pid:-}" ] || kill "$driver_pid" 2>/dev/null || true
   stop_rung_units || true
   rung_host_restore || true
+}
+# stop_perf: E24's perfsample.sh and its children (sleep, perf stat), as E16's rung-perf.sh stops it. Never fails.
+stop_perf() {
+  pkill -P "$perf_pid" 2>/dev/null || true
+  kill "$perf_pid" 2>/dev/null || true
+  wait "$perf_pid" 2>/dev/null || true
+  perf_pid=""
 }
 trap cleanup EXIT
 
@@ -538,6 +558,12 @@ launch_ts=$(date +%s.%N)
 if [ "$E15_HOST_PROFILE" = fresh-metal ]; then export E15_DISK_PATH=${E15_DISK_PATH:-$E15_WORKSPACES}; fi
 bash "$HERE/sample.sh" "$DIR/samples.jsonl" "$launch_ts" "$((WARMUP + WINDOW + 120))" &
 sampler_pid=$!
+# E24: perf stat over the measured window (perfsample.sh OUT START_DELAY_S WINDOW_S), from the same launch.
+perf_pid=""
+if [ "$PERF_ON" = 1 ]; then
+  bash "$PERFSAMPLE" "$DIR/perf.jsonl" "$WARMUP" "$WINDOW" &
+  perf_pid=$!
+fi
 MOCA_RELAY_EXEC_TOKEN=$(cat "$E15_SECRETS/exec.token") "$DRIVER" \
   --corpus "$CORPUS" --library "$LIBRARY" --seed "$SEED" --n "$N" \
   --warmup-s "$WARMUP" --window-s "$WINDOW" --spread-s "$SPREAD" --grace-s "$GRACE" \
@@ -566,6 +592,7 @@ fi
 kill "$sampler_pid" 2>/dev/null || true
 wait "$sampler_pid" 2>/dev/null || true
 sampler_pid=""
+[ -z "$perf_pid" ] || stop_perf
 
 # Time origin. The driver loads and validates the corpus and library (seconds for a full corpus)
 # before t0, so the pre-exec epoch is NOT within record.py's 2 s of t0. The driver's header
