@@ -26,19 +26,19 @@ func TestCallTimeoutS(t *testing.T) {
 	}
 }
 
-// sentTimeoutS replays a session whose first call is durMs long and returns the timeout_s of that
-// call's Exec. The call's idle tail is held until the run's grace deadline cancels the Exec, so the
-// test does not wait out the planned duration. The later calls are never sent: the run ends first.
-// The session has three calls because the sampler draws only sessions of at least minCalls.
+// sentTimeoutS replays one session whose first call is durMs long and returns the timeout_s of that
+// call's Exec. The session starts at its first call and is the only one (MaxSessions 1), so the run
+// ends on the event that its three calls finish, not on a wall-clock window. Window and Grace never
+// fire. The session has three calls because the sampler draws only sessions of at least minCalls.
 func sentTimeoutS(t *testing.T, durMs int64, factor float64) uint32 {
 	t.Helper()
 	client, f := newFake(t)
 	cfg := baseCfg()
-	// The window only has to outlast the first send, which is then held until the grace deadline.
-	cfg.Window, cfg.Grace = 500*time.Millisecond, 50*time.Millisecond
+	cfg.Window, cfg.Grace = time.Hour, time.Hour
+	cfg.StartAtZero, cfg.MaxSessions = true, 1
 	cfg.TimeoutFactor = factor
 	s := Session{ID: "s", User: "u", Calls: []Call{
-		{I: 0, Class: "q", DurMs: durMs, WorkMs: 1, Chain: true},
+		{I: 0, Class: "q", DurMs: durMs, WorkMs: 1},
 		{I: 1, Class: "q", DurMs: 10, WorkMs: 1},
 		{I: 2, Class: "q", DurMs: 10, WorkMs: 1},
 	}}
