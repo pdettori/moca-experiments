@@ -1,0 +1,57 @@
+{
+ "arm": "e24-sbx",
+ "below_ladder": false,
+ "censored": true,
+ "label": null,
+ "ladder": [
+  512,
+  768,
+  1024,
+  1280,
+  1536,
+  1792,
+  2048,
+  2560,
+  3072
+ ],
+ "n_max": 3072,
+ "point": "lowduty",
+ "rungs": [
+  {
+   "holds": true,
+   "label": null,
+   "n": 2560,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/lowduty/e24-sbx/N2560",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  },
+  {
+   "holds": true,
+   "label": null,
+   "n": 3072,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/lowduty/e24-sbx/N3072",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  }
+ ],
+ "sealed_start_n": 2560,
+ "stage": "C",
+ "start_n": 2560,
+ "stepped_down": false,
+ "stopped_at": null,
+ "stopped_by": "top_of_ladder"
+}

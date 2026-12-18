@@ -1,0 +1,4 @@
+{"class": "build", "in_window": true, "observed_ms": 41200.0, "planned_dur_ms": 40000, "session": "s0", "status": "ok", "tail_ms": 0, "trace": "t0"}
+{"class": "build", "in_window": true, "observed_ms": 41200.0, "planned_dur_ms": 40000, "session": "s1", "status": "ok", "tail_ms": 0, "trace": "t1"}
+{"class": "build", "in_window": true, "observed_ms": 41200.0, "planned_dur_ms": 40000, "session": "s2", "status": "ok", "tail_ms": 0, "trace": "t2"}
+{"class": "read", "in_window": true, "observed_ms": 2060.0, "planned_dur_ms": 2000, "session": "s0", "status": "ok", "tail_ms": 0, "trace": "t0"}

@@ -1,0 +1,323 @@
+"""Tests for results.py (SPEC §10, §11) on testdata/results-mini (testdata/make_results_mini.py writes it)."""
+import importlib.util
+import json
+import os
+import re
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import results as R  # noqa: E402
+import results_tables as T  # noqa: E402
+
+MINI = os.path.join(HERE, "testdata", "results-mini")
+RUNS = os.path.join(MINI, "runs")
+HAVE_MPL = importlib.util.find_spec("matplotlib") is not None
+
+
+@pytest.fixture(scope="module")
+def report(tmp_path_factory):
+    out = tmp_path_factory.mktemp("out")
+    R.main([RUNS, str(out), "--predictions", os.path.join(MINI, "predictions.json")])
+    with open(out / "RESULTS.md") as f:
+        return out, f.read()
+
+
+def section(md, title):
+    """The text of the '## title' section."""
+    m = re.search(r"^## %s\n(.*?)(?=^## |\Z)" % re.escape(title), md, re.S | re.M)
+    assert m, "no section %r" % title
+    return m.group(1)
+
+
+def row(table, *starts):
+    """The first markdown table row whose leading cells are starts."""
+    for line in table.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells[:len(starts)] == list(starts):
+            return cells
+    raise AssertionError("no row %r in\n%s" % (starts, table))
+
+
+def test_chain_dir_defaults_beside_runs():
+    assert R.default_chain(RUNS) == os.path.join(MINI, "chain")
+
+
+def test_rig_paths_map_into_runs_dir():
+    assert T.local_dir(RUNS, "/srv/e15/runs/default/e24-sbx/N128") == os.path.join(RUNS, "default", "e24-sbx", "N128")
+
+
+def test_headline_marks_censored(report):
+    _, md = report
+    assert md.startswith("# E24")
+    head = section(md, "Headline")
+    r = row(head, "A", "e24-lease")
+    assert r[2] == "≥ 1024" and "ladder top" in r[3]
+    assert row(head, "C", "e24-sbx")[2] == "≥ 3072"
+    r = row(head, "A", "e24-resident")
+    assert r[2] == "192" and r[3] == "cpu" and r[4] == "256"  # N_max, what ran out, at the first failure N
+    assert r[5] == "30.0" and r[6] == "0.85" and r[7] == "0.95" and r[8] == "340.0"  # CPU %, occ lo/hi, GiB
+    assert row(head, "C", "e24-resident")[3] == "memory_host"
+    assert md.index("## Headline") < md.index("## Rungs")
+
+
+def test_score_out_of_range_steps():
+    lad = R.LADDERS["A"]
+    assert R.score_range([448, 512], 512, lad) == {"in": True, "steps": 0}
+    assert R.score_range([448, 512], 640, lad) == {"in": False, "steps": 2}
+    assert R.score_range([448, 512], 320, lad) == {"in": False, "steps": -2}
+    assert R.score_range([896, 1024], 1024, lad) == {"in": True, "steps": 0}
+    assert R.score_range([768, 896], 1024, lad) == {"in": False, "steps": 1}  # >= 1024: at least one up
+    assert R.score_range([128, 192], None, lad) == {"in": False, "steps": -1}  # below the ladder
+    assert R.fmt_score({"in": False, "steps": 1}, censored=True) == "out, +1 (at least)"
+    assert R.fmt_score({"in": False, "steps": -2}, censored=False) == "out, -2"
+    assert R.fmt_score({"in": True, "steps": 0}, censored=False) == "in"
+
+
+def test_rung_table_has_guard_and_duty_columns(report):
+    _, md = report
+    rungs = section(md, "Rungs")
+    for col in ("E15 cond. 4", "distinct-trace share", "replayed duty (median)", "lease ends",
+                "budget evictions", "VM MiB per session", "standby MiB", "p95 tail slowdown", "VM mapping"):
+        assert col in rungs, col
+    hdr = [c.strip() for c in rungs.split("| cell |", 1)[1].splitlines()[0].strip("|").split("|")]
+    hdr = ["cell"] + hdr
+    r = row(rungs, "C", "e24-lease", "1280", "1")
+    get = dict(zip(hdr, r))
+    assert get["budget evictions"] == "7" and get["lease ends"] == "reset=160"
+    assert get["distinct-trace share"] == "0.33" and get["replayed duty (median)"] == "0.0150"
+    assert get["E15 cond. 4"] == "427 / 379 ms, fail"
+    assert get["holds"] == "no (cpu)" and get["p95 tail slowdown"] == "1.27"
+    # 2 session VMs of 150 MiB over N = 1280, the standby separately
+    assert get["VM MiB per session"] == "0.23" and get["standby MiB"] == "40.0"
+    assert get["VM mapping"] == "ok"
+    assert row(rungs, "A", "e24-sbx", "128", "1")[hdr.index("lease ends")] == "-"
+
+
+def test_memory_per_session_separates_standbys():
+    m = T.memory_per_session(os.path.join(RUNS, "default", "e24-resident", "N2-mem"), 2)
+    assert m["session_mib_per_session"] == pytest.approx(100.0)
+    assert m["standby_mib"] == pytest.approx(50.0)
+    assert m["mapping"]["reasons"] == [] and T.mapping_note(m["mapping"]) == "ok"
+
+
+def test_same_second_restores_logged_swapped_are_reordered():
+    # vm-3's restore line precedes vm-2's in the same second, but the allocator gave vm-2 the freed pool-0
+    d = os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap")
+    m = T.memory_per_session(d, 1)
+    mp = m["mapping"]
+    assert mp["reasons"] == [] and len(mp["same_second_reorders"]) == 1
+    assert {v["id"]: v["name"] for v in T.identity(d)["vms"]}["vm-2"] == "pool-0"
+    assert m["session_mib_per_session"] == pytest.approx(100.0)  # vm-3, the one Exec's VM, on pool-1
+    assert m["standby_mib"] == pytest.approx(50.0)
+    assert T.mapping_note(mp) == "ok, 1 same-second reorder(s)"
+
+
+def test_invalid_mapping_leaves_memory_empty_and_says_why(tmp_path):
+    import shutil
+    d = tmp_path / "N1-bad"
+    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap"), d)
+    with open(d / "samples.jsonl", "a") as fh:  # a cgroup no replay can explain
+        fh.write(json.dumps({"t": 110.0, "ts": 1_800_000_110.0, "vm_mem": {"pool-9": 1 << 20}}) + "\n")
+    m = T.memory_per_session(str(d), 1)
+    assert m["session_mib_per_session"] is None and m["standby_mib"] is None
+    assert T.mapping_note(m["mapping"]).startswith("INVALID (")
+    v = T.vm_age_rung(str(d), str(tmp_path))
+    assert v["mapping_valid"] is False and v["bins_min"] == [] and v["mapping_reasons"]
+
+
+def test_no_use_lines_is_not_read_as_all_standby(tmp_path):
+    import shutil
+    d = tmp_path / "N1-nouse"
+    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap"), d)
+    log = (d / "worker.log").read_text()
+    (d / "worker.log").write_text("".join(l for l in log.splitlines(True) if "exec req=" not in l))
+    m = T.memory_per_session(str(d), 1)
+    assert m["session_mib_per_session"] is None
+    assert any("every VM would read as a standby" in r for r in m["mapping"]["reasons"])
+
+
+def _keys(x):
+    """Every dict key anywhere in x."""
+    if isinstance(x, dict):
+        return set(x) | {k for v in x.values() for k in _keys(v)}
+    if isinstance(x, list):
+        return {k for v in x for k in _keys(v)}
+    return set()
+
+
+def test_rung_row_keeps_no_samples():
+    """A row keeps the mapping's reasons and reorders only, never identity()'s samples or per-VM series (GBs on a
+    real cell C rung)."""
+    seed = {"seed": 1, "holds": True, "label": None, "dir": "/srv/e15/runs/lowduty/e24-sbx/N1-swap"}
+    r = T.rung_row(RUNS, 1, seed)
+    mp = r["mem"]["mapping"]
+    assert set(mp) == {"error", "no_samples", "reasons", "same_second_reorders"}
+    assert len(mp["same_second_reorders"]) == 1 and T.mapping_note(mp) == "ok, 1 same-second reorder(s)"
+    assert not _keys(r) & {"samples", "obs", "obs_all", "events", "times", "sample_ts", "wl_events", "seen", "born"}
+    assert r["mem"]["session_mib_per_session"] == pytest.approx(100.0)
+
+
+def test_rung_without_samples_does_not_abort_the_report(tmp_path):
+    """A rung with worker.log but no samples.jsonl: E16's vm_age raises SystemExit. The report is still written, the
+    rung reported as "no samples"."""
+    import shutil
+    runs = tmp_path / "runs"
+    shutil.copytree(RUNS, runs)
+    shutil.copytree(os.path.join(MINI, "chain"), tmp_path / "chain")
+    gone = runs / "lowduty" / "e24-resident" / "N768"
+    os.remove(gone / "samples.jsonl")
+    assert (gone / "worker.log").exists()
+    v = T.vm_age_rung(str(gone), str(runs))
+    assert v["no_samples"] is True and "no samples" in v["error"]
+    m = T.identity(str(gone))
+    assert m["no_samples"] is True and T.mapping_note(T.slim(m)).startswith("no mapping: no samples")
+    out = tmp_path / "out"
+    assert R.main([str(runs), str(out), "--predictions", os.path.join(MINI, "predictions.json")]) == 0
+    md = open(out / "RESULTS.md").read()
+    s = section(md, "Cell C: VM memory against age")
+    assert row(s, "vm-age-C-e24-resident-N768-s1")[4] == "no samples"
+    assert row(s, "vm-age-C-e24-resident-N512-s1")[4] == "ok"  # the other rungs still reported
+    assert not os.path.exists(out / "vm-age" / "vm-age-C-e24-resident-N768-s1.json")
+    rungs = section(md, "Rungs")
+    assert row(rungs, "C", "e24-resident", "768", "1")  # the rung's row is still in the table
+
+
+def test_two_prediction_sets_scored_separately(report):
+    _, md = report
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    model = section(md, "Predictions, resource model (SPEC §10.2)")
+    # the same cell x arm, in one set and out of the other
+    assert row(hand, "A", "e24-resident")[4] == "out, -1"
+    assert row(model, "A", "e24-resident")[4] == "in"
+    assert row(hand, "C", "e24-sbx")[4] == "out, +1 (at least)"  # 2560 -> 3072
+    assert row(model, "C", "e24-sbx")[4] == "in"
+    assert row(model, "A", "e24-sbx")[4] == "out, -5"
+    assert row(hand, "C", "e24-resident")[6] == "in"  # label memory_host
+    assert row(hand, "A", "e24-lease")[6].startswith("not tested")  # censored: no failure to label
+    assert "B" not in [l.split("|")[1].strip() for l in model.splitlines() if l.startswith("| ")]
+    assert "crossover" in model and "0.0369" in model and "consistent" in model
+    assert "crossover" not in hand
+
+
+def test_claims_and_frequency_scored(report):
+    _, md = report
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    for key in ("c_resident_memory", "c_others_plus2", "b_within_one_of_a", "a_all_cpu"):
+        assert row(hand, key)[2] == "holds", key
+    assert row(hand, "freq N = 160")[3] == "in" and row(hand, "freq N = 256")[3] == "out"
+    assert row(hand, "freq N = 160")[2] == "1.005"
+
+
+def test_freq_reads_the_rung_dirs_baseline_copy(tmp_path):
+    """The §9 rows on a pulled tree: params.json's baseline_path is the rig's absolute live path, absent here (and on
+    the rig overwritten by cal-capped); rung.sh's copy in the rung dir is the baseline the rung was judged on."""
+    import shutil
+    d = tmp_path / "N160-noturbo"
+    shutil.copytree(os.path.join(RUNS, "default", "e24-resident", "N160-noturbo"), d)
+    params = json.load(open(d / "params.json"))
+    assert os.path.isabs(params["baseline_path"]) and not os.path.exists(params["baseline_path"])
+    fs = T.freq_slowdown(str(d))
+    assert fs == {"median": pytest.approx(1.005), "calls": 3}
+    os.remove(d / "baseline.json")  # a rung without the copy falls back to baseline_path: missing, so not scored
+    assert T.freq_slowdown(str(d)) is None
+    rel = tmp_path / "rel"
+    shutil.copytree(os.path.join(RUNS, "default", "e24-resident", "N160-noturbo"), rel)
+    shutil.move(str(rel / "baseline.json"), str(tmp_path / "live.json"))
+    params["baseline_path"] = str(tmp_path / "live.json")
+    (rel / "params.json").write_text(json.dumps(params))
+    assert T.freq_slowdown(str(rel))["median"] == pytest.approx(1.005)  # the fallback, where it exists
+
+
+def test_claims_unit():
+    m = {"A": {"e24-resident": {"n_max": 192, "censored": False, "label": "cpu"},
+               "e24-sbx": {"n_max": 128, "censored": False, "label": "memory_host"}},
+         "B": {"e24-resident": {"n_max": 384, "censored": False, "label": "cpu"}},
+         "C": {"e24-resident": {"n_max": 512, "censored": False, "label": "cpu"},
+               "e24-sbx": {"n_max": 768, "censored": False, "label": "cpu"}}}
+    c = R.score_claims(m)
+    assert c["a_all_cpu"] == "fails" and c["b_within_one_of_a"] == "fails"
+    assert c["c_resident_memory"] == "fails" and c["c_others_plus2"] == "fails"  # sbx one rung up, lease missing
+
+
+def test_crossover_unit():
+    assert R.score_crossover(0.0369, "cpu", "memory_host")[0] == "consistent"
+    assert R.score_crossover(0.12, "cpu", "memory_host")[0] == "inconsistent"  # B cpu needs d* < 9.54%
+    assert R.score_crossover(0.01, "cpu", "memory_host")[0] == "inconsistent"  # C memory needs d* > 1.49%
+    assert R.score_crossover(0.0369, None, None)[0] == "not tested"
+
+
+def test_slowdown_cell_a_at_equal_cpu(report):
+    _, md = report
+    s = section(md, "Cell A: calls of 30 s or more, e24-sbx against e24-resident at equal host CPU")
+    # sbx N = 128 runs at 17 % host CPU: its nearest resident rung is N = 192 (18 %)
+    r = row(s, "128")
+    assert r[1] == "17.0" and r[3] == "1.100" and r[4] == "192" and r[5] == "18.0" and r[7] == "1.050"
+    assert r[9] == "1.048"  # 1.10 / 1.05
+    assert r[10] == "1.0"  # CPU gap, 17 against 18
+
+
+def test_vm_age_for_every_cell_c_rung(report):
+    out, md = report
+    s = section(md, "Cell C: VM memory against age")
+    for arm, n in (("e24-resident", 512), ("e24-resident", 768), ("e24-sbx", 2560), ("e24-sbx", 3072),
+                   ("e24-lease", 1024), ("e24-lease", 1280)):
+        name = "vm-age-C-%s-N%d-s1" % (arm, n)
+        assert name in s
+        assert os.path.exists(os.path.join(out, "vm-age", name + ".md"))
+        v = json.load(open(os.path.join(out, "vm-age", name + ".json")))
+        assert v["vms"] == 3 and v["mapping_valid"] is True and v["bins_min"] == [0]
+        assert row(s, name)[4] == "ok"
+
+
+def test_figures_skipped_without_matplotlib(tmp_path, monkeypatch, capsys):
+    monkeypatch.setitem(sys.modules, "matplotlib", None)  # import matplotlib raises ImportError
+    R.main([RUNS, str(tmp_path), "--predictions", os.path.join(MINI, "predictions.json")])
+    assert "figures skipped" in capsys.readouterr().err
+    assert not [f for f in os.listdir(tmp_path) if f.endswith(".png")]
+    md = open(tmp_path / "RESULTS.md").read()
+    assert "figures skipped" in md
+
+
+@pytest.mark.skipif(not HAVE_MPL, reason="matplotlib is not installed: the skip path is tested instead")
+def test_figures_one_per_cell(report):
+    out, md = report
+    for c in "ABC":
+        assert os.path.getsize(os.path.join(out, "fig-cell-%s.png" % c)) > 0
+        assert "fig-cell-%s.png" % c in md
+
+
+def test_no_chain_output_is_an_error(tmp_path):
+    with pytest.raises(SystemExit):
+        R.main([RUNS, str(tmp_path), "--chain", str(tmp_path / "missing")])
+
+
+def test_first_seal_predictions_score_cell_a_only(tmp_path):
+    """Before capped_sealed, cells B and C and the crossover may be null (check_predictions): the report scores what is
+    predicted and says the rest is not predicted yet."""
+    pred = json.load(open(os.path.join(MINI, "predictions.json")))
+    pred["capped_sealed"] = False
+    for c in ("B", "C"):
+        pred["cells"][c] = {a: {"range": None, "label": None} for a in pred["cells"][c]}
+    pred["model"]["cells"]["C"] = {a: {"range": None, "label": None} for a in pred["model"]["cells"]["C"]}
+    pred["model"]["crossover_duty"] = None
+    pf = tmp_path / "pred.json"
+    pf.write_text(json.dumps(pred))
+    assert R.main([RUNS, str(tmp_path / "out"), "--predictions", str(pf)]) == 0
+    md = open(tmp_path / "out" / "RESULTS.md").read()
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    model = section(md, "Predictions, resource model (SPEC §10.2)")
+    assert row(hand, "A", "e24-resident")[4] == "out, -1"
+    assert row(hand, "B", "e24-resident")[2] == "not predicted yet" and row(hand, "B", "e24-resident")[3] == "128"
+    assert row(model, "C", "e24-sbx")[2] == "not predicted yet"
+    assert row(model, "crossover duty")[1] == "not predicted yet"
+
+
+def test_invalid_predictions_are_not_scored(tmp_path):
+    R.main([RUNS, str(tmp_path)])  # the committed template: every range null
+    md = open(tmp_path / "RESULTS.md").read()
+    assert "| A | e24-resident | 192 | cpu |" in md  # the measurements are still reported
+    for t in ("Predictions, hand-written (SPEC §10.1)", "Predictions, resource model (SPEC §10.2)"):
+        assert section(md, t).strip().startswith("not scored: the predictions file is not valid")

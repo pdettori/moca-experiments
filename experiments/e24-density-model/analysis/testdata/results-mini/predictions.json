@@ -1,0 +1,122 @@
+{
+ "capped_sealed": true,
+ "cells": {
+  "A": {
+   "e24-lease": {
+    "label": "cpu",
+    "range": [
+     896,
+     1024
+    ]
+   },
+   "e24-resident": {
+    "label": "cpu",
+    "range": [
+     256,
+     320
+    ]
+   },
+   "e24-sbx": {
+    "label": "cpu",
+    "range": [
+     128,
+     192
+    ]
+   }
+  },
+  "B": {
+   "e24-resident": {
+    "label": "cpu",
+    "range": [
+     128,
+     192
+    ]
+   }
+  },
+  "C": {
+   "e24-lease": {
+    "label": "cpu",
+    "range": [
+     1024,
+     1280
+    ]
+   },
+   "e24-resident": {
+    "label": "memory_host",
+    "range": [
+     512,
+     768
+    ]
+   },
+   "e24-sbx": {
+    "label": "cpu",
+    "range": [
+     2048,
+     2560
+    ]
+   }
+  }
+ },
+ "claims": {
+  "a_all_cpu": true,
+  "b_within_one_of_a": true,
+  "c_others_plus2": true,
+  "c_resident_memory": true
+ },
+ "freq": {
+  "n160_max": 1.01,
+  "n256_max": 1.03
+ },
+ "model": {
+  "cells": {
+   "A": {
+    "e24-lease": {
+     "label": "cpu",
+     "range": [
+      1024,
+      1024
+     ]
+    },
+    "e24-resident": {
+     "label": "cpu",
+     "range": [
+      128,
+      192
+     ]
+    },
+    "e24-sbx": {
+     "label": "cpu",
+     "range": [
+      448,
+      512
+     ]
+    }
+   },
+   "C": {
+    "e24-lease": {
+     "label": "cpu",
+     "range": [
+      1280,
+      1536
+     ]
+    },
+    "e24-resident": {
+     "label": "memory_host",
+     "range": [
+      1024,
+      1280
+     ]
+    },
+    "e24-sbx": {
+     "label": "cpu",
+     "range": [
+      3072,
+      3072
+     ]
+    }
+   }
+  },
+  "crossover_duty": 0.0369
+ },
+ "sealed": true
+}

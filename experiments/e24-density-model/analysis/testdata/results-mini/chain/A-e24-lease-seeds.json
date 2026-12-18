@@ -1,0 +1,60 @@
+{
+ "arm": "e24-lease",
+ "below_ladder": false,
+ "censored": true,
+ "label": null,
+ "ladder": [
+  128,
+  192,
+  256,
+  320,
+  384,
+  448,
+  512,
+  576,
+  640,
+  768,
+  896,
+  1024
+ ],
+ "n_max": 1024,
+ "point": "default",
+ "rungs": [
+  {
+   "holds": true,
+   "label": null,
+   "n": 896,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/default/e24-lease/N896",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  },
+  {
+   "holds": true,
+   "label": null,
+   "n": 1024,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/default/e24-lease/N1024",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  }
+ ],
+ "sealed_start_n": 896,
+ "stage": "A",
+ "start_n": 896,
+ "stepped_down": false,
+ "stopped_at": null,
+ "stopped_by": "top_of_ladder"
+}

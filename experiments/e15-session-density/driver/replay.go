@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"sort"
 	"strconv"
@@ -55,8 +56,26 @@ type Config struct {
 	RecordStdout map[string]bool
 	// Lease (E17b), nil = off, and then nothing below differs from the E15 driver: each session
 	// sends set_mode before its first Exec, authenticates with its own sandbox token (Token is
-	// unused), records LeaseEvents, sends no end-session Exec, and is swept at the end.
+	// unused), records LeaseEvents, sends no end-session Exec (with Lease.EndReset, a LeaseControl
+	// reset in its place, E24), and is swept at the end.
 	Lease *LeaseConfig
+	// TimeoutFactor (E24, --timeout-factor; 0 = off): a call's timeout_s is the larger of E15's
+	// planned + 120 s and ceil(TimeoutFactor × planned). 0 (or less): E15's timeout, unchanged.
+	TimeoutFactor float64
+}
+
+// callTimeoutS is the timeout_s of a call's Exec: its planned duration rounded up to whole seconds
+// plus 120 s (E15), or with factor > 0 the larger of that and ceil(factor × planned) (E24 §3), so a
+// long call is not cut by a fixed margin. factor <= 0 is E15's rule exactly.
+func callTimeoutS(durMs int64, factor float64) uint32 {
+	base := uint32((durMs+999)/1000) + 120
+	if factor <= 0 {
+		return base
+	}
+	if rel := math.Ceil(factor * float64(durMs) / 1000); rel > float64(base) {
+		return uint32(rel)
+	}
+	return base
 }
 
 // Replayer holds a population of N sessions, closed-loop inside each session (SPEC §3).
@@ -83,6 +102,10 @@ type Replayer struct {
 	leaseMu       sync.Mutex
 	leaseSessions map[string]*leaseSession // lease mode: every session started, by workspace key
 
+	// waitUntil is flushDeferred's clock: it returns at t (at once for a t in the past). A test
+	// injects its own to pace the flush from the test (sleepUntilWall otherwise).
+	waitUntil func(t time.Time)
+
 	t0, warmEnd, end, graceEnd time.Time
 }
 
@@ -95,8 +118,12 @@ func NewReplayer(cfg Config, sessions []Session, lib *Library, client pb.Sandbox
 	}
 	if cfg.Lease != nil {
 		// Leases end by idle timeout, reclaim or the worker stopping; no end-session Exec exists
-		// there (the marker is the resident worker's).
-		cfg.EndSessionExec, cfg.EndSessionDefer = false, false
+		// there (the marker is the resident worker's). With EndReset (E24) a session's end resets its
+		// lease instead, and EndSessionDefer still defers the run-end ones.
+		cfg.EndSessionExec = false
+		if !cfg.Lease.EndReset {
+			cfg.EndSessionDefer = false
+		}
 	}
 	if cfg.Token == "" && cfg.Lease == nil {
 		return nil, fmt.Errorf("no exec token: set MOCA_RELAY_EXEC_TOKEN to the relay's worker credential; the relay refuses SandboxExec without it")
@@ -111,7 +138,7 @@ func NewReplayer(cfg Config, sessions []Session, lib *Library, client pb.Sandbox
 	if err := validatePlans(sessions, lib, cfg.Seed, cfg.Scan); err != nil {
 		return nil, err
 	}
-	r := &Replayer{cfg: cfg, lib: lib, client: client, rec: rec, sampler: s, liveUsers: map[string]int{}}
+	r := &Replayer{cfg: cfg, lib: lib, client: client, rec: rec, sampler: s, liveUsers: map[string]int{}, waitUntil: sleepUntilWall}
 	// req_id is the relay's correlation key: a random salt in the high bits keeps two driver
 	// processes (or a restarted one) from colliding, a counter makes ids unique within one. The
 	// relay decodes req_id into a JS number and refuses anything above 2^53-1, so the id is a
@@ -332,13 +359,13 @@ func (r *Replayer) runSlot(ctx context.Context, slot int, startAt time.Time) err
 		// Before the slot draws its next session, so the worker frees this VM before the next
 		// session acquires one. Sent however the session ended -- except, with EndSessionDefer,
 		// a session the run's end stopped: the slot starts no further session, so its end-session
-		// Exec is queued for after the grace deadline (flushDeferred).
-		if r.cfg.EndSessionDefer && r.cfg.EndSessionExec && (ctx.Err() != nil || !time.Now().Before(r.end)) {
+		// Exec (or lease reset) is queued for after the grace deadline (flushDeferred).
+		if r.cfg.EndSessionDefer && r.endsSessions() && (ctx.Err() != nil || !time.Now().Before(r.end)) {
 			r.deferMu.Lock()
 			r.deferred = append(r.deferred, deferredEnd{slot: slot, key: key})
 			r.deferMu.Unlock()
 		} else {
-			r.endSession(key)
+			r.endOf(key, false)
 		}
 		if err != nil {
 			r.release(s)
@@ -370,21 +397,24 @@ func (r *Replayer) flushDeferred(ctx context.Context) int64 {
 	}
 	every := time.Second / time.Duration(rate)
 	// not bounded by ctx: like every end-session Exec, a deferred one still frees its VM after SIGINT
-	if d := time.Until(r.graceEnd); d > 0 {
-		time.Sleep(d)
-	}
+	r.waitUntil(r.graceEnd)
 	var wg sync.WaitGroup
 	next := time.Now()
 	for _, e := range q {
-		if d := time.Until(next); d > 0 {
-			time.Sleep(d)
-		}
+		r.waitUntil(next)
 		next = next.Add(every)
 		wg.Add(1)
-		go func(k string) { defer wg.Done(); r.endSession(k) }(e.key)
+		go func(k string) { defer wg.Done(); r.endOf(k, true) }(e.key)
 	}
 	wg.Wait()
 	return int64(len(q))
+}
+
+// sleepUntilWall sleeps until t on the wall clock; a t in the past returns at once.
+func sleepUntilWall(t time.Time) {
+	if d := time.Until(t); d > 0 {
+		time.Sleep(d)
+	}
 }
 
 // reqIDSaltMask keeps req_id within 2^53-1 (21 salt bits over a 32-bit counter).
@@ -395,6 +425,22 @@ const (
 	EndSessionCommand  = ": e15-end-session"
 	endSessionTimeoutS = 60
 )
+
+// endsSessions reports whether a session's end sends anything: the end-session Exec (E15), or in
+// lease mode with EndReset a LeaseControl reset (E24). NewReplayer leaves at most one of them on.
+func (r *Replayer) endsSessions() bool {
+	return r.cfg.EndSessionExec || (r.cfg.Lease != nil && r.cfg.Lease.EndReset)
+}
+
+// endOf ends the session on key: a lease reset (EndReset) or the end-session Exec (endSession).
+// deferred is whether flushDeferred sends it.
+func (r *Replayer) endOf(key string, deferred bool) {
+	if r.cfg.Lease != nil && r.cfg.Lease.EndReset {
+		r.endLease(key, deferred)
+		return
+	}
+	r.endSession(key)
+}
 
 // endSession sends the end-session Exec on key when EndSessionExec is on. It is counted in the
 // driver-cpu.jsonl footer and never recorded as a call.
@@ -511,7 +557,7 @@ func (r *Replayer) runCall(ctx context.Context, key string, s Session, c Call, p
 
 // runCallIn is runCall for a session with lease state ls (nil: the E15 path, unchanged).
 func (r *Replayer) runCallIn(ctx context.Context, key string, s Session, c Call, plan []Planned, send time.Time, ls *leaseSession) (callRecord, time.Time) {
-	timeoutS := uint32((c.DurMs+999)/1000) + 120
+	timeoutS := callTimeoutS(c.DurMs, r.cfg.TimeoutFactor)
 	rec := callRecord{
 		Ts: send.UTC().Format(time.RFC3339Nano), TMs: ms(send.Sub(r.t0)),
 		Session: key, Trace: s.ID, Provider: s.Provider, Call: c.I, Class: c.Class,

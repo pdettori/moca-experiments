@@ -1,0 +1,266 @@
+{
+ "n": 128,
+ "seeds": "1,2,3",
+ "window_s": 900,
+ "idle_t_s": 300,
+ "points": {
+  "default": {
+   "corpus_sha256": "24050ae8ac96b4cd25e211ebaa961333009bdc6fa083b667909f1ae3ce8a3132",
+   "warmups": {
+    "1200": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.08962557178579415,
+       "held_share_t300": 0.6335245723288497,
+       "calls_per_s_per_session": 0.023897569444444444
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.06687035757258436,
+       "held_share_t300": 0.540098584044182,
+       "calls_per_s_per_session": 0.016041666666666666
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.08570783936762146,
+       "held_share_t300": 0.6054037128854989,
+       "calls_per_s_per_session": 0.024635416666666667
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.08073458957533332,
+      "held_share_t300": 0.5930089564195101,
+      "calls_per_s_per_session": 0.021524884259259257
+     }
+    },
+    "3600": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.07743573891203552,
+       "held_share_t300": 0.5724384678477689,
+       "calls_per_s_per_session": 0.019913194444444445
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.06189879287025117,
+       "held_share_t300": 0.6333433338117894,
+       "calls_per_s_per_session": 0.023255208333333333
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.08503231753039238,
+       "held_share_t300": 0.6165879568569551,
+       "calls_per_s_per_session": 0.02203125
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.07478894977089302,
+      "held_share_t300": 0.6074565861721711,
+      "calls_per_s_per_session": 0.021733217592592596
+     }
+    },
+    "7200": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.09740051314592943,
+       "held_share_t300": 0.5680789465086398,
+       "calls_per_s_per_session": 0.014114583333333333
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.06788180725268102,
+       "held_share_t300": 0.5172977049841425,
+       "calls_per_s_per_session": 0.013064236111111112
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.08173170230184629,
+       "held_share_t300": 0.5785347034940944,
+       "calls_per_s_per_session": 0.018784722222222223
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.08233800756681892,
+      "held_share_t300": 0.5546371183289589,
+      "calls_per_s_per_session": 0.015321180555555557
+     }
+    }
+   }
+  },
+  "long": {
+   "corpus_sha256": "a4d8b419dc6e261b3cbace88326f71dba77a60ed6a87f2ab9ae47316e9874145",
+   "warmups": {
+    "1200": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.08893284525686806,
+       "held_share_t300": 0.625259501312336,
+       "calls_per_s_per_session": 0.023463541666666667
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.06540996117704566,
+       "held_share_t300": 0.5301121030867236,
+       "calls_per_s_per_session": 0.015147569444444444
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.08530696263151034,
+       "held_share_t300": 0.5928284720171698,
+       "calls_per_s_per_session": 0.02394097222222222
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.07988325635514136,
+      "held_share_t300": 0.5827333588054099,
+      "calls_per_s_per_session": 0.020850694444444443
+     }
+    },
+    "3600": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.051954701909659964,
+       "held_share_t300": 0.398454857146763,
+       "calls_per_s_per_session": 0.015269097222222222
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.06021360089549202,
+       "held_share_t300": 0.47801360017497824,
+       "calls_per_s_per_session": 0.015399305555555555
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.05998999087459106,
+       "held_share_t300": 0.4360466344734253,
+       "calls_per_s_per_session": 0.012821180555555556
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.05738609789324769,
+      "held_share_t300": 0.4375050305983888,
+      "calls_per_s_per_session": 0.014496527777777777
+     }
+    },
+    "7200": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.06733019448612167,
+       "held_share_t300": 0.3870465238817804,
+       "calls_per_s_per_session": 0.012005208333333333
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.04977506736071759,
+       "held_share_t300": 0.38654556375765525,
+       "calls_per_s_per_session": 0.013116319444444444
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.05542522955686573,
+       "held_share_t300": 0.3792549585110454,
+       "calls_per_s_per_session": 0.013567708333333333
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.05751016380123499,
+      "held_share_t300": 0.38428234871682704,
+      "calls_per_s_per_session": 0.012896412037037036
+     }
+    }
+   }
+  },
+  "no-infra": {
+   "corpus_sha256": "20dcb491ca41e03a9b8d8d2de3e872b763c8033a33569f6888ea1352c328f9b3",
+   "warmups": {
+    "1200": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.08867031183417963,
+       "held_share_t300": 0.6467289724819555,
+       "calls_per_s_per_session": 0.029088541666666665
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.059660050742351006,
+       "held_share_t300": 0.5525944330982064,
+       "calls_per_s_per_session": 0.02689236111111111
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.07770034997730696,
+       "held_share_t300": 0.5854446280347769,
+       "calls_per_s_per_session": 0.02478298611111111
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.0753435708512792,
+      "held_share_t300": 0.5949226778716463,
+      "calls_per_s_per_session": 0.026921296296296294
+     }
+    },
+    "3600": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.06643334898508409,
+       "held_share_t300": 0.5851875625410105,
+       "calls_per_s_per_session": 0.027300347222222222
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.08982473140661507,
+       "held_share_t300": 0.587655930254812,
+       "calls_per_s_per_session": 0.021996527777777778
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.06909271323028365,
+       "held_share_t300": 0.5609297938538931,
+       "calls_per_s_per_session": 0.019765625
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.0751169312073276,
+      "held_share_t300": 0.5779244288832385,
+      "calls_per_s_per_session": 0.023020833333333334
+     }
+    },
+    "7200": {
+     "seeds": [
+      {
+       "seed": 1,
+       "cores_per_session": 0.06940510189688918,
+       "held_share_t300": 0.5782893899688318,
+       "calls_per_s_per_session": 0.025434027777777778
+      },
+      {
+       "seed": 2,
+       "cores_per_session": 0.06306940491415025,
+       "held_share_t300": 0.5284959955298556,
+       "calls_per_s_per_session": 0.01954861111111111
+      },
+      {
+       "seed": 3,
+       "cores_per_session": 0.07001911337612873,
+       "held_share_t300": 0.5783068314605204,
+       "calls_per_s_per_session": 0.023506944444444445
+      }
+     ],
+     "mean": {
+      "cores_per_session": 0.06749787339572272,
+      "held_share_t300": 0.5616974056530694,
+      "calls_per_s_per_session": 0.02282986111111111
+     }
+    }
+   }
+  }
+ }
+}

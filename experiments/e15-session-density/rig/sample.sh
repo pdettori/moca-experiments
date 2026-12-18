@@ -11,6 +11,12 @@
 #   mem_available_kb    /proc/meminfo MemAvailable
 #   page_cache_kb       /proc/meminfo Cached
 #   host_cpu_busy_pct   whole host, /proc/stat delta since the previous sample (absent on the first)
+#   core_occ_lo, core_occ_hi   E24=1 only (experiments/e24-density-model/SPEC.md §3, §4.2): physical-core occupancy,
+#                       0..1. Each CPU's busy fraction b over the same delta, from its cpuN line as host_cpu_busy_pct
+#                       from the total; CPUs with the same $E15_SYS thread_siblings_list are one core. Per core,
+#                       lo = max(b) of its threads and hi = min(1, sum b), each averaged over the cores. Absent on
+#                       the first sample, and when no CPU has a topology file. With E24 unset (or anything but 1)
+#                       neither field is written and the line is as before
 #   slice_mem_bytes     memory.current of the worker slice (e15.slice/e15-vms.slice: worker + VMs)
 #   slice_cpu_usec      cpu.stat usage_usec of the same slice (cumulative)
 #   e15_mem_bytes       memory.current of e15.slice (worker slice + relay + null-responder)
@@ -46,7 +52,8 @@
 # workspaces directory on fresh-metal, the device the guests read), E15_DISK_DEV (the
 # diskstats device name; default: the device findmnt names for E15_DISK_PATH), E15_PROC (default
 # /proc; tests point it at a fixture tree), E17C (1: write vm_fp and vm_dirty; rung.sh's environment,
-# inherited).
+# inherited), E24 (1: write core_occ_lo and core_occ_hi; inherited the same way), E15_SYS (default /sys; the
+# topology root E24 reads, tests point it at a fixture tree).
 set -uo pipefail
 
 [ $# -eq 3 ] || {
@@ -61,8 +68,11 @@ VMS_DIR=$E15_DIR/e15-vms.slice
 STATS_URL=${E15_STATS_URL:-http://127.0.0.1:9646/stats}
 DISK_PATH=${E15_DISK_PATH:-/srv/e15}
 PROC=${E15_PROC:-/proc}
+SYS=${E15_SYS:-/sys}
 FP_ON=0
 [ "${E17C:-}" != 1 ] || FP_ON=1
+OCC_ON=0
+[ "${E24:-}" != 1 ] || OCC_ON=1
 # The block device behind DISK_PATH, by name as /proc/diskstats lists it.
 DISK_DEV=${E15_DISK_DEV:-}
 if [ -z "$DISK_DEV" ] && command -v findmnt >/dev/null 2>&1; then
@@ -120,8 +130,20 @@ mem_events() {
   printf '{"high":%s,"max":%s,"oom_kill":%s}' "$(num "$h")" "$(num "$m")" "$(num "$o")"
 }
 
+# E24: each CPU's core, named by its thread_siblings_list ("0,48", "0-1"): "cpu0=0,48 cpu1=1,49 ...". Read once.
+core_topo=""
+if [ "$OCC_ON" = 1 ]; then
+  for f in "$SYS"/devices/system/cpu/cpu[0-9]*/topology/thread_siblings_list; do
+    sib=$(file_val "$f")
+    [ -n "$sib" ] || continue
+    c=${f%/topology/*}
+    core_topo+="${core_topo:+ }${c##*/}=$sib"
+  done
+fi
+
 prev_total=""
 prev_idle=""
+prev_cpu=""
 prev_dts=""
 prev_sect=""
 prev_ios=""
@@ -152,6 +174,33 @@ while [ "$stop" -eq 0 ]; do
   fi
   prev_total=$total
   prev_idle=$idle
+
+  # E24: one awk pass over the cpuN lines. prev_cpu carries each CPU's "cpuN:total:idle" counters to the next
+  # sample (awk's first output line); the second, when any core has a delta, is the two fields' JSON.
+  occ_field=""
+  if [ -n "$core_topo" ]; then
+    occ=$(awk -v topo="$core_topo" -v prev="$prev_cpu" '
+      BEGIN {
+        n = split(topo, a, " "); for (j = 1; j <= n; j++) { split(a[j], kv, "="); core[kv[1]] = kv[2] }
+        n = split(prev, a, " "); for (j = 1; j <= n; j++) { split(a[j], kv, ":"); pt[kv[1]] = kv[2]; pi[kv[1]] = kv[3] }
+      }
+      $1 ~ /^cpu[0-9]+$/ {
+        t = $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9; i = $5 + $6 # user..steal; idle + iowait
+        st = st (st == "" ? "" : " ") $1 ":" t ":" i
+        if (($1 in core) && ($1 in pt) && t > pt[$1]) {
+          b = (t - pt[$1] - (i - pi[$1])) / (t - pt[$1]); c = core[$1]
+          if (b < 0) b = 0; if (b > 1) b = 1 # a per-CPU iowait can step back
+          if (!(c in lo) || b > lo[c]) lo[c] = b
+          hi[c] += b
+        }
+      }
+      END {
+        print st
+        for (c in lo) { nc++; sl += lo[c]; sh += (hi[c] > 1 ? 1 : hi[c]) }
+        if (nc) printf ",\"core_occ_lo\":%.4f,\"core_occ_hi\":%.4f\n", sl / nc, sh / nc
+      }' "$PROC/stat" 2>/dev/null)
+    { read -r prev_cpu; read -r occ_field; } <<<"$occ"
+  fi
 
   vm_json="" fp_json="" dirty_json=""
   if [ -d "$VMS_DIR" ]; then
@@ -211,6 +260,7 @@ while [ "$stop" -eq 0 ]; do
 
   line="{\"t\":$t,\"ts\":$ts,\"mem_available_kb\":$(num "$memavail"),\"page_cache_kb\":$(num "$cached")"
   [ -n "$busy_field" ] && line+=",\"host_cpu_busy_pct\":$busy_field"
+  line+=$occ_field
   line+=",\"slice_mem_bytes\":$(num "$(file_val "$VMS_DIR/memory.current")")"
   line+=",\"slice_cpu_usec\":$(num "$(cpu_usec "$VMS_DIR")")"
   line+=",\"e15_mem_bytes\":$(num "$(file_val "$E15_DIR/memory.current")")"

@@ -880,6 +880,81 @@ if [ -f "$RIG/sample.sh" ]; then
     "$(grep -c '^bash "\$HERE/sample.sh" "\$DIR/samples.jsonl" "\$launch_ts" "\$((WARMUP + WINDOW + 120))" &$' "$RIG/rung.sh")/$(grep -cE 'unset[^#]*E17C|export -n[^#]*E17C' "$RIG/rung.sh" "$RIG/lib.sh" | awk -F: '{s+=$NF} END{print s}')" "1/0"
 fi
 
+# sample.sh under E24=1 (experiments/e24-density-model/SPEC.md §3, §4.2): physical-core occupancy from the per-CPU
+# /proc/stat busy deltas and $E15_SYS thread_siblings_list. 4 CPUs as 2 cores (siblings 0,2 and 1,3); per core
+# lo = max of its threads' busy fractions, hi = min(1, their sum), each averaged over the cores; absent on the first
+# sample. No clock: meminfo is a FIFO, so each sample starts when the test writes it, and /proc/stat is swapped
+# before the second; the output is a FIFO the test holds open both ways, so each read returns with a sample.
+if [ -f "$RIG/sample.sh" ]; then
+  FS="$TMP/fsys24"
+  P24="$TMP/fproc24"
+  OUT24="$TMP/samples24.fifo"
+  mkdir -p "$P24" "$FS/devices/system/cpu/cpufreq" # cpufreq: a cpu* entry with no topology, not a CPU
+  for c in 0 1 2 3; do
+    mkdir -p "$FS/devices/system/cpu/cpu$c/topology"
+    printf '%s\n' "$([ $((c % 2)) = 0 ] && echo 0,2 || echo 1,3)" >"$FS/devices/system/cpu/cpu$c/topology/thread_siblings_list"
+  done
+  pstat() { # FILE "user system idle iowait" x4: a /proc/stat with cpu0..cpu3 from the four groups, the total their sum
+    local f=$1 c u s i w tu=0 ts=0 ti=0 tw=0 lines=""
+    shift
+    for c in 0 1 2 3; do
+      read -r u s i w <<<"$1"
+      shift
+      lines+="cpu$c $u 0 $s $i $w 0 0 0 0 0"$'\n'
+      tu=$((tu + u)) ts=$((ts + s)) ti=$((ti + i)) tw=$((tw + w))
+    done
+    printf 'cpu  %s 0 %s %s %s 0 0 0 0 0\n%sintr 1 2 3\nctxt 4\n' "$tu" "$ts" "$ti" "$tw" "$lines" >"$f"
+  }
+  pstat "$P24/stat0" "100 0 100 0" "100 0 100 0" "100 0 100 0" "100 0 100 0"
+  # cpu0 busy 1.0, the rest 0.0: core 0,2 lo 1 hi 1, core 1,3 lo 0 hi 0
+  pstat "$P24/stat-one" "200 0 100 0" "100 0 200 0" "100 0 200 0" "100 0 200 0"
+  # every CPU busy 0.5 (+30 user +20 system of +100; iowait counts as idle, as for host_cpu_busy_pct): lo 0.5, hi 1
+  pstat "$P24/stat-half" "130 20 130 20" "130 20 130 20" "130 20 130 20" "130 20 130 20"
+  # every CPU busy 0.75: lo 0.75, hi min(1, 1.5) = 1 (the cap binds)
+  pstat "$P24/stat-3q" "150 25 120 5" "150 25 120 5" "150 25 120 5" "150 25 120 5"
+  # a per-CPU iowait that steps back (proc(5)): cpu0 +100 user, -50 iowait reads as busy 2, clamped to 1; the rest idle
+  pstat "$P24/stat0-io" "100 0 100 50" "100 0 100 0" "100 0 100 0" "100 0 100 0"
+  pstat "$P24/stat-io" "200 0 100 0" "100 0 200 0" "100 0 200 0" "100 0 200 0"
+  occ24() { # STAT2 [VAR=val ...]: two samples, OCC_BASE (default stat0) then STAT2 -> "<sample 1>|<sample 2>", each
+    # "lo/hi" or "-"; OCC_L2: sample 2 with t and ts normalised
+    local s2=$1 pid l1 l2
+    shift
+    cp "${OCC_BASE:-$P24/stat0}" "$P24/stat"
+    rm -f "$P24/meminfo" "$OUT24"
+    mkfifo "$P24/meminfo" "$OUT24"
+    exec 7<>"$OUT24"
+    env E15_SYS="$FS" E15_PROC="$P24" E15_DISK_DEV=nosuch E15_DISK_PATH="$TMP/nodisk" E15_SLICE_DIR="$TMP/nocg" \
+      E15_STATS_URL=http://127.0.0.1:1/x "$@" bash "$RIG/sample.sh" "$OUT24" "$(date +%s)" 3600 >/dev/null 2>&1 &
+    pid=$!
+    printf 'MemAvailable: 100 kB\nCached: 5 kB\n' >"$P24/meminfo" # returns once sample 1 has read it
+    read -r l1 <&7
+    cp "$s2" "$P24/stat.new" && mv "$P24/stat.new" "$P24/stat"
+    printf 'MemAvailable: 100 kB\nCached: 5 kB\n' >"$P24/meminfo" # sample 2 starts after the swap
+    read -r l2 <&7
+    kill -KILL "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    exec 7<&-
+    OCC_L2=$(printf '%s' "$l2" | sed -E 's/^\{"t":[0-9.-]+,"ts":[0-9.]+,/{"t":T,"ts":TS,/')
+    printf '%s\n%s\n' "$l1" "$l2" | python3 -c 'import json, sys
+print("|".join("%g/%g" % (d["core_occ_lo"], d["core_occ_hi"]) if "core_occ_lo" in d or "core_occ_hi" in d else "-"
+               for d in map(json.loads, sys.stdin.read().splitlines())))'
+  }
+  check "sample core occupancy: one busy thread of two cores' four -> lo 0.5, hi 0.5; none on the first sample" \
+    "$(occ24 "$P24/stat-one" E24=1)" "-|0.5/0.5"
+  check "sample core occupancy: every thread half busy -> lo 0.5, hi 1" "$(occ24 "$P24/stat-half" E24=1)" "-|0.5/1"
+  check "sample core occupancy: every thread 3/4 busy -> lo 0.75, hi 1 (the sum capped at 1)" "$(occ24 "$P24/stat-3q" E24=1)" "-|0.75/1"
+  check "sample core occupancy: a thread's busy fraction is clamped to 0..1" "$(OCC_BASE="$P24/stat0-io" occ24 "$P24/stat-io" E24=1)" "-|0.5/0.5"
+  occ24 "$P24/stat-half" E24=1 >/dev/null
+  with24=$OCC_L2
+  check "sample unchanged without E24: no core occupancy, even with per-CPU deltas" "$(occ24 "$P24/stat-half")" "-|-"
+  occ24 "$P24/stat-half" >/dev/null
+  check "sample unchanged without E24: the line is E24=1's without the two fields" \
+    "$OCC_L2" "$(printf '%s' "$with24" | sed -E 's/,"core_occ_lo":[0-9.]+,"core_occ_hi":[0-9.]+//')"
+  check "sample unchanged with E24=0 (anything but 1)" "$(occ24 "$P24/stat-half" E24=0)" "-|-"
+  check "sample unchanged without E24: the golden line is byte-identical" "$(s17 E15_SYS="$FS")" "$base}"
+  rm -f "$P24/meminfo" "$OUT24"
+fi
+
 # setup.sh: the volume's read throughput, measured once (dd direct I/O), kept in state
 if [ -f "$RIG/lib.sh" ]; then
   ddout='2147483648 bytes (2.1 GB, 2.0 GiB) copied, 10.7374 s, 200 MB/s'
@@ -3488,7 +3563,7 @@ test_sbx_arm_unchanged() {
 test_e17b_driver_builds_to_separate_binaries() {
   local blk="$TMP/e17b-driver-build.sh" rec="$TMP/e17b-driver-calls.log"
   awk '/^k=\$\(src_key driver\)$/{p=1} /^# E17b \(E17B=1\): the shipped worker runs/{exit} p{print}' "$RIG/setup.sh" >"$blk"
-  check "e17b driver build: the extracted setup.sh block holds the driver builds (sealed 2 + e17b 2)" "$(grep -c 'go build' "$blk")" "4"
+  check "e17b driver build: the extracted setup.sh block holds the driver builds (sealed 2 + e17b 2 + e24 1)" "$(grep -c 'go build' "$blk")" "5"
   mkdir -p "$TROOT/bin" "$TROOT/logs" "$TMP/driver"
   run_blk() { # E17B-value METAL: run the block with go builds simulated (each writes its -o file)
     : >"$rec"
@@ -3584,6 +3659,8 @@ if [ "\$1" = mint-key ]; then
   mkdir -p "\$3"; echo "FAKE-PEM" >"\$3/token.key"; echo "kid0123456789abcd:QUJD" >"\$3/token.pub"; exit 0
 fi
 echo driver >>"$SORD"
+# STUB_DRIVER_WAIT=FIFO: the run ends only once another process (the E24 perfsample.sh stub) has opened FIFO and closed it
+[ -z "\${STUB_DRIVER_WAIT:-}" ] || cat "\$STUB_DRIVER_WAIT" >/dev/null
 # what the driver saw of its key directory (the rung removes it after the run): token.pub and the dir's mode
 for a; do case "\$a" in */token.key) d=\${a%/token.key}; echo "pub \$(cat "\$d/token.pub") mode \$(stat -c %a "\$d" 2>/dev/null || stat -f %Lp "\$d")" >>"$RS/driver-saw.log" ;; esac; done
 # STUB_DRIVER_TERM=1: the rung is killed (SIGTERM) while the driver runs
@@ -3641,6 +3718,8 @@ systemd-run)
     dropoffc) b='2026/11/15 10:00:00 microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=0 guest=1024MiB budget=385024MiB slots=1792 standby_headroom=off mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/1h0m0s lease_max=8h0m0s/8h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=2048MiB lease_cache_drop=off/30m0s labels=map[]' ;;
     # a pin whose drop default is not 30s (final review M3: 5a's +45 s reading assumes the 30 s drop)
     drop45) b='2026/11/15 10:00:00 microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=0 guest=1024MiB budget=385024MiB slots=1792 standby_headroom=off mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/1h0m0s lease_max=8h0m0s/8h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=2048MiB lease_cache_drop=45s labels=map[]' ;;
+    # E24: the banner line in STUB_BANNER_TEXT, as given
+    custom) b=\${STUB_BANNER_TEXT:-} ;;
     esac
     for a; do case "\$a" in StandardOutput=file:*)
       { [ -z "\$b" ] || printf '%s\n' "\$b"; printf '2026/11/15 10:00:01 microvm-worker: attached, serving execs\n'; } >"\${a#StandardOutput=file:}" ;; esac; done ;;
@@ -3671,6 +3750,11 @@ srung() { # ARM [VAR=val ...]: a 1-session rung of ARM on the default point; E17
   touch "$RS/relay-up"
   rm -rf "$RS/runs"
   mkdir -p "$RS/runs"
+  # SRUNG_BASELINE=FILE: the arm's live N1/baseline.json, for a rung at SRUNG_N > 1
+  if [ -n "${SRUNG_BASELINE:-}" ]; then
+    mkdir -p "$RS/runs/${SRUNG_POINT:-default}/$arm/N1"
+    cp "$SRUNG_BASELINE" "$RS/runs/${SRUNG_POINT:-default}/$arm/N1/baseline.json"
+  fi
   printf 'MemoryMax=%s\nMemoryHigh=%s\n' "$SLICE_MAX0" "$SLICE_HIGH0" >"$RS/slice.state"
   env E17B=1 E15_TEST_PINS="$TMP/e17b-test-pins.sh" E15_HOST_PROFILE=fresh-metal E15_ROOT="$RS" E15_TEST_ROOT="$RS" E15_MANIFEST="$TMP/ship.md" \
     E15_WARMUP_S=1 E15_WINDOW_S=1 E15_MEMINFO="$RS/meminfo" PATH="$RSS:$STUB:$PATH" "$@" bash "$RIG/rung.sh" "$arm" "${SRUNG_N:-1}" "${SRUNG_POINT:-default}" >"$TMP/ship-rung.out" 2>&1
@@ -4419,6 +4503,530 @@ test_l2_rung() {
 test_l2_arm_known_under_e17d_only
 test_l2_worker_env_and_flags
 test_l2_rung
+
+# >>> E24 v0.2 Task 7 >>>
+# --- E24 (experiments/e24-density-model/SPEC.md §3, §5, §6; ruling R5): the E24 profile and its three arms ------------
+# E24=1 is E17B=1's lease plumbing (sandbox tokens, the relay's token keys, LeaseControl, the banner capture) at
+# E24_MOCA_PIN (experiments/e24-density-model/rig/e24-pins.sh), with its own checkout (moca-e24), binaries (-e24) and
+# stamps (go-stock-e24, go-driver-e24, node-e24). Points default and lowduty run e24-resident, e24-sbx, e24-lease and
+# control. With E24 unset nothing changes: golden/e24-off.txt was written by e24_off_dump below from the tree before
+# Task 7 touched the rig (e24/model at 4047f74).
+E24_FIXPIN=2424242424242424242424242424242424242424
+printf 'E17B_MOCA_PIN=%s\nE24_MOCA_PIN=%s\n' "$E17B_FIXPIN" "$E24_FIXPIN" >"$TMP/e24-test-pins.sh"
+e24_pin_file="$RIG/../../e24-density-model/rig/e24-pins.sh"
+t24() { t17m "$1" unset "$2" E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" "${@:3}"; } # PROFILE EXPR [VAR=val ...]: E24=1 alone
+e24_sha() { python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
+# A worker start banner in moca main's format (remote-worker/cmd/microvm-worker/main.go, leaseBanner, with #1314's
+# lease_fpr_order): e24b LEASE-FIELDS. E24_RES_LEASE is SPEC §5's resident, E24_DEF_LEASE main's lease defaults.
+E24_BANNER_HEAD='2026/12/17 10:00:00 microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=2 guest=1024MiB budget=4194304MiB slots=1024 standby_headroom=off mem_floor=1536MiB workspace_idle=24h0m0s lease=on'
+E24_RES_LEASE='lease_idle=24h0m0s/24h0m0s lease_max=8h0m0s/4h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=1MiB lease_cache_drop=off/30m0s lease_fpr_order=kernel'
+E24_DEF_LEASE='lease_idle=5m0s/30m0s lease_max=8h0m0s/4h0m0s lease_grace=30s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=2624MiB lease_cache_drop=30s/30m0s lease_fpr_order=4'
+e24b() { printf '%s %s labels=map[]' "$E24_BANNER_HEAD" "$1"; }
+
+# e24_off_dump: with E24 unset, the driver argv and the worker env of E17b's, E17c's and E17d's lease and sbx rungs,
+# run ids and the harness root normalised.
+e24_off_dump() {
+  local spec how arm banner
+  for spec in "srung sbx on" "srung ship-30 on" "srung ship-300 on" "crung ship-300 drop30c" "crung ship-300-nd dropoffc" \
+    "drung sbx drop30" "drung ship-300-l2 drop30"; do
+    read -r how arm banner <<<"$spec"
+    "$how" "$arm" STUB_BANNER="$banner"
+    echo "== $how $arm exit=$?"
+    grep -v '^mint-key' "$SARGS"
+    find "$RS/runs" -name worker.env -exec cat {} +
+  done | sed -E -e "s#$RS#<ROOT>#g" -e 's/-n1-[0-9]+/-n1-<TS>/g'
+}
+test_e24_off_unchanged() {
+  e24_off_dump >"$TMP/gold.out"
+  check "e24 off: with E24 unset the E17b/E17c/E17d rungs' driver argv and worker env equal the pre-Task-7 golden" \
+    "$(gsame "$GOLD/e24-off.txt")" "same"
+  check "e24 off: with E24 unset lib.sh defines no E24 variable and exports nothing new (E17B=1 / unset)" \
+    "$(t17m fresh-metal 1 'compgen -v E24 | wc -l | tr -d " "')/$(t17m fresh-metal unset 'compgen -v E24 | wc -l | tr -d " "')/$(env -u E17B -u E24 E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash -c 'b=$(env | cut -d= -f1 | sort); source "$1"; comm -13 <(echo "$b") <(env | cut -d= -f1 | sort) | tr "\n" " "' _ "$RIG/lib.sh" 2>&1)" "0/0/"
+  check "e24 off: with E24 unset no e24 arm exists (fresh-metal, E17B=1 or unset)" \
+    "$(t17m fresh-metal 1 'e15_is_arm e24-sbx || echo no')/$(t17m fresh-metal unset 'e15_is_arm e24-resident || echo no')/$(t17m fresh-metal 1 'e17b_lease_arm e24-resident || echo no')" "no/no/no"
+  check "e24 off: E24=0 or empty is E24 unset" \
+    "$(t17m fresh-metal 1 'echo $E15_MOCA_PIN $E15_MOCA ${E15_LADDER[-1]}' E24=0)/$(t17m fresh-metal 1 'echo $E15_MOCA_PIN $E15_MOCA ${E15_LADDER[-1]}' E24=)" \
+    "$E17B_FIXPIN $TROOT/moca-e17b 1024/$E17B_FIXPIN $TROOT/moca-e17b 1024"
+}
+
+test_e24_profile() {
+  local pin v
+  pin=$(grep -E '^E24_MOCA_PIN=' "$e24_pin_file" | cut -d= -f2)
+  check "e24: e24-pins.sh sets E24_MOCA_PIN to 40 hex digits and says to replace a placeholder before any rig run" \
+    "$(printf '%s' "$pin" | grep -cE '^[0-9a-f]{40}$')/$(grep -ci 'replace.*before any rig run' "$e24_pin_file")" "1/1"
+  check "e24: the pin file is not sourced with E24 unset (E17B=1 or unset)" \
+    "$(t17m fresh-metal 1 'echo "${E24_MOCA_PIN:-none}"')/$(t17m fresh-metal unset 'echo "${E24_MOCA_PIN:-none}"')" "none/none"
+  check "e24 on: E15_MOCA_PIN is E24_MOCA_PIN and the checkout moca-e24; E24=1 exports E17B=1 to child scripts" \
+    "$(t24 fresh-metal 'echo $E15_MOCA_PIN $E15_MOCA; bash -c "echo \$E17B"' | tr '\n' ' ')" "$E24_FIXPIN $TROOT/moca-e24 1 "
+  check "e24 on: E24=1 alone resolves exactly as E24=1 E17B=1" \
+    "$([ "$(t24 fresh-metal 'for v in $(compgen -v E15_; compgen -v E17B; compgen -v E24); do declare -p "$v"; done' | sha256sum)" = "$(t17m fresh-metal 1 'for v in $(compgen -v E15_; compgen -v E17B; compgen -v E24); do declare -p "$v"; done' E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" | sha256sum)" ] && echo same || echo differ)" "same"
+  check "e24 on: every pins.sh pin is unchanged; pins.sh and e17b-pins.sh do not name E24" \
+    "$([ "$(t17m fresh-metal unset 'for n in "${E15_PINS[@]}"; do echo "$n=${!n}"; done' | sha256sum)" = "$(t24 fresh-metal 'for n in "${E15_PINS[@]}"; do echo "$n=${!n}"; done' | sha256sum)" ] && echo same)/$(grep -c 'E24' "$RIG/pins.sh" "$RE17B/e17b-pins.sh" | cut -d: -f2 | tr '\n' ' ')" "same/0 0 "
+  for v in E17C E17D E20 E21_CONFIRM; do
+    check "e24: E24=1 with $v=1 is refused at source time (exit 3, names both)" \
+      "$(t24 fresh-metal 'echo reached' "$v=1" | grep -c "E24=1 and $v=1 are exclusive")/$(t24 fresh-metal 'echo reached' "$v=1" | grep -c reached)/$(env -u E17B E24=1 "$v=1" E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" bash -c 'source "$1"' _ "$RIG/lib.sh" >/dev/null 2>&1; echo $?)" "1/0/3"
+  done
+  check "e24: the pin-file-not-found error names both candidate paths" \
+    "$(grep -c "but no e24-pins.sh at.*e24-density-model/rig/e24-pins.sh.*e24/rig/e24-pins.sh" "$RIG/lib.sh")" "1"
+  printf 'E17B_MOCA_PIN=%s\nE24_MOCA_PIN=0000000000000000000000000000000000000000\n' "$E17B_FIXPIN" >"$TMP/e24-placeholder.sh"
+  printf 'E17B_MOCA_PIN=%s\nE24_MOCA_PIN=abc123\n' "$E17B_FIXPIN" >"$TMP/e24-bad.sh"
+  printf 'E17B_MOCA_PIN=%s\nunset E24_MOCA_PIN\n' "$E17B_FIXPIN" >"$TMP/e24-nopin.sh"
+  check "e24: a full sha passes e24_require_pin" "$(t24 fresh-metal 'e24_require_pin && echo ok')" "ok"
+  check "e24: the placeholder, a short sha and a missing pin are refused by e24_require_pin, naming e24-pins.sh" \
+    "$(t24 fresh-metal '(e24_require_pin)' E15_TEST_PINS="$TMP/e24-placeholder.sh" | grep -c 'E24_MOCA_PIN is still the placeholder (all zeros) in e24-pins.sh')/$(t24 fresh-metal '(e24_require_pin)' E15_TEST_PINS="$TMP/e24-bad.sh" | grep -c "E24_MOCA_PIN 'abc123' is not a full 40-hex sha (e24-pins.sh)")/$(t24 fresh-metal '(e24_require_pin)' E15_TEST_PINS="$TMP/e24-nopin.sh" | grep -c "E24_MOCA_PIN '' is not a full 40-hex sha (e24-pins.sh)")" "1/1/1"
+  check "e24: setup.sh and rung.sh call e24_require_pin under E24=1, before every other pin check" \
+    "$(for f in setup.sh rung.sh; do awk '/^\[ "\$\{E24:-\}" != 1 \] \|\| e24_require_pin$/{a=NR} /require_pin/&&!/e24_require_pin/&&!b{b=NR} END{printf "%s ", (a&&b&&a<b)?"first":"bad"}' "$RIG/$f"; done)" "first first "
+  : >"$CALLS"
+  check "e24: a rung with E24=1 and the placeholder pin refuses to start (exit 1, names the pin) before any host change" \
+    "$(env -u E17B E24=1 E15_HOST_PROFILE=fresh-metal E15_TEST_PINS="$TMP/e24-placeholder.sh" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" PATH="$SPATH" bash "$RIG/rung.sh" e24-sbx 1 default >"$TMP/e24-rung.out" 2>&1; echo $?)/$(grep -c 'E24_MOCA_PIN is still the placeholder' "$TMP/e24-rung.out")/$(grep -c . "$CALLS")" "1/1/0"
+  # binaries and stamps (ruling R5: E24 wins over E17b's -e17b names)
+  check "e24 on: the stock worker, null-responder and stamp are E24's; E17B=1 alone keeps E17b's" \
+    "$(t24 fresh-metal 'echo $(stock_worker_bin) $(null_bin) $(stock_stamp)' | sed "s#$TROOT/##g")/$(t17m fresh-metal 1 'echo $(stock_worker_bin) $(null_bin) $(stock_stamp)' | sed "s#$TROOT/##g")" \
+    "bin/microvm-worker-e24 bin/null-responder-e24 go-stock-e24/bin/microvm-worker-e17b bin/null-responder-e17b go-stock-e17b"
+  check "e24 on: every e24 arm runs microvm-worker-e24; with E24 unset an e24 arm has no worker" \
+    "$(t24 fresh-metal 'for a in e24-resident e24-sbx e24-lease; do worker_bin $a; done' | sed "s#$TROOT/##" | sort -u)/$(t17m fresh-metal 1 '(worker_bin e24-sbx) >/dev/null 2>&1; echo $?')" "bin/microvm-worker-e24/1"
+  check "e24 on: rung.sh's build check reads go-stock-e24 (an E17b stamp at the same pin does not pass it)" \
+    "$(t24 fresh-metal 'mkdir -p "$E15_STATE"; rm -f "$E15_STATE"/go-stock-*; echo "$E15_MOCA_PIN" >"$E15_STATE/go-stock-e17b"; (e17b_require_build) 2>&1 | grep -c "E24=1 but the go-stock-e24 build stamp"; echo "$E15_MOCA_PIN" >"$E15_STATE/go-stock-e24"; e17b_require_build && echo built' | tr '\n' ' ')" "1 built "
+  rm -rf "${TROOT:?}/state"
+  # arms, points, ladder
+  check "e24 on: E15_ARMS gains e24-resident e24-sbx e24-lease on fresh-metal (after E17b's), none on aws-prelim" \
+    "$(t24 fresh-metal 'echo ${E15_ARMS[*]}')/$(t24 aws-prelim 'echo ${E15_ARMS[*]}')" \
+    "sbx resident-inf resident-300 control lease-30 lease-120 ship-30 ship-120 ship-300 e24-resident e24-sbx e24-lease/sbx resident-inf resident-300 control"
+  check "e24 points: default and lowduty run e24-resident e24-sbx e24-lease control" \
+    "$(t24 fresh-metal 'e15_point_arms default; e15_point_arms lowduty' | tr '\n' '|')" "e24-resident e24-sbx e24-lease control|e24-resident e24-sbx e24-lease control|"
+  check "e24 points: default's and lowduty's signatures and fallbacks are E15's (the arm list is not in the settings)" \
+    "$([ "$(t24 fresh-metal 'for p in default lowduty; do e15_point_sig $p; e15_point $p; echo $E15_P_FALLBACK; done')" = "$(t17m fresh-metal unset 'for p in default lowduty; do e15_point_sig $p; e15_point $p; echo $E15_P_FALLBACK; done')" ] && echo same)" "same"
+  check "e24 points: v0.1's long handling is gone (long under E24=1 is long under E17B=1 alone)" \
+    "$(t24 fresh-metal 'e15_point long; echo "$E15_P_FALLBACK|$E15_P_ARMS"')" "1|sbx resident-inf resident-300"
+  check "e24 points: no other point lists an e24 arm; on aws-prelim default is E15's" \
+    "$(t24 fresh-metal 'for p in short long no-infra no-chains smoke mem512 pycache; do e15_point $p; case " $E15_P_ARMS " in *" e24-"*) printf "%s " $p ;; esac; done')/$(t24 aws-prelim 'e15_point_arms default')" "/sbx resident-inf resident-300 control"
+  check "e24 on: the fresh-metal ladder runs on to 3072 (E15_LADDER_EXTRA 1280 1536 1792 2048 2560 3072), cell C's rungs on it" \
+    "$(t24 fresh-metal 'echo "${E15_LADDER[*]}"; for n in 512 768 1024 1280 1536 1792 2048 2560 3072; do e15_on_ladder $n || echo "off $n"; done')" \
+    "1 8 16 24 32 40 48 56 64 80 96 128 160 192 256 320 384 448 512 576 640 704 768 896 1024 1280 1536 1792 2048 2560 3072"
+  check "e24 on: the arms warm up 1200 s; e24-resident and e24-lease are lease arms (idle 86400 s, 300 s), e24-sbx is not" \
+    "$(t24 fresh-metal 'for a in e24-resident e24-sbx e24-lease; do printf "%s:%s:" $a $(e15_default_warmup $a); if e17b_lease_arm $a; then printf "%s " $(e17b_idle_timeout_s $a); else printf "no "; fi; done')" \
+    "e24-resident:1200:86400 e24-sbx:1200:no e24-lease:1200:300 "
+  check "e24 on: not E17a arms (never refused as one)" \
+    "$(t24 fresh-metal 'for a in e24-resident e24-sbx e24-lease; do e15_e17a_arm_refused $a 2>/dev/null && printf "refused " || printf "ok "; done')" "ok ok ok "
+  check "e24 leaf: every arm boots e17b-<E24 pin8>-1024 (snapshot-e17b.sh's leaf at the E24 checkout); 256 MiB is refused" \
+    "$(t24 fresh-metal 'worker_snapimg')/$(t24 fresh-metal '(worker_snapimg) >/dev/null 2>&1; echo $?' E17B_GUEST_RAM_MB=256)" "e17b-${E24_FIXPIN:0:8}-1024/1"
+  check "e24 leaf: the missing-snapshot message names the E24 build (E24=1 E17B=1 snapshot-e17b.sh, the leaf)" \
+    "$(t24 fresh-metal '(e17b_require_snapshot)' | grep -c "E24=1 E17B=1 experiments/e17-lease/rig/snapshot-e17b.sh --ram-mb 1024 --leaf e17b-${E24_FIXPIN:0:8}-1024")" "1"
+  check "e24: record.py judges e24-resident's and e24-lease's footprint drift as the lease arms' (RESIDENT), not e24-sbx's" \
+    "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import record; print([a in record.RESIDENT for a in ("e24-resident", "e24-lease", "e24-sbx")])' "$RIG/../analysis" 2>&1)" "[True, True, False]"
+}
+
+test_e24_worker_env() {
+  local d="$TMP/e24-wenv" a
+  mkdir -p "$d"
+  for a in e24-resident e24-sbx e24-lease; do t24 fresh-metal "worker_env $a '$d/$a'" >/dev/null; done
+  local g='^(SH_MAX_RUNS|WORKER_MAX_CONCURRENT|SH_MAX_COMMITTED_MB|SH_HOST_MEM_FLOOR_MB|SH_STANDBY_DEPTH|SH_GUEST_RAM_MB|SH_SNAPSHOT_IMAGE|SH_LEASE_[A-Z_]*|E15_RESIDENT[A-Z_]*)='
+  check "e24 worker_env e24-resident: SPEC §3's worker settings, standby depth 2 and §5's lease knobs (lease-only memory steps off)" \
+    "$(grep -E "$g" "$d/e24-resident" | LC_ALL=C sort | tr '\n' ' ')" \
+    "SH_GUEST_RAM_MB=1024 SH_HOST_MEM_FLOOR_MB=1536 SH_LEASE_CACHE_DROP_S=0 SH_LEASE_FPR_ORDER=kernel SH_LEASE_IDLE_CEILING_S=86400 SH_LEASE_IDLE_DEFAULT_S=86400 SH_LEASE_RECLAIM_FREE_MB=1 SH_MAX_COMMITTED_MB=4194304 SH_MAX_RUNS=4096 SH_SNAPSHOT_IMAGE=e17b-${E24_FIXPIN:0:8}-1024 SH_STANDBY_DEPTH=2 WORKER_MAX_CONCURRENT=1024 "
+  check "e24 worker_env e24-lease: the real budget (MemTotal 393216 MiB - 8192), the worker's lease defaults (no SH_LEASE_ line)" \
+    "$(grep -E "$g" "$d/e24-lease" | LC_ALL=C sort | tr '\n' ' ')" \
+    "SH_GUEST_RAM_MB=1024 SH_HOST_MEM_FLOOR_MB=1536 SH_MAX_COMMITTED_MB=385024 SH_MAX_RUNS=4096 SH_SNAPSHOT_IMAGE=e17b-${E24_FIXPIN:0:8}-1024 SH_STANDBY_DEPTH=2 WORKER_MAX_CONCURRENT=1024 "
+  check "e24 worker_env e24-sbx: the never-binding budget, no SH_LEASE_ line" \
+    "$(grep -E "$g" "$d/e24-sbx" | LC_ALL=C sort | tr '\n' ' ')" \
+    "SH_GUEST_RAM_MB=1024 SH_HOST_MEM_FLOOR_MB=1536 SH_MAX_COMMITTED_MB=4194304 SH_MAX_RUNS=4096 SH_SNAPSHOT_IMAGE=e17b-${E24_FIXPIN:0:8}-1024 SH_STANDBY_DEPTH=2 WORKER_MAX_CONCURRENT=1024 "
+  check "e24 worker_env: e24-sbx and e24-lease differ in the budget only; e24-resident is e24-sbx plus the five lease knobs" \
+    "$(diff "$d/e24-sbx" "$d/e24-lease" | grep -c '^[<>]')/$(diff "$d/e24-sbx" "$d/e24-resident" | grep -c '^>')/$(diff "$d/e24-sbx" "$d/e24-resident" | grep -c '^<')" "2/5/0"
+  check "e24 worker_env: the rest is the sbx arm's env at the E24 leaf (SH_VMM, SH_WORKSPACE_IMAGE_MB, the diag stats)" \
+    "$(grep -cE '^(SH_VMM=firecracker|SH_WORKSPACE_IMAGE_MB=256|SH_DIAG_STATS_ADDR=127.0.0.1:9646|SH_DIAG_PHASES=1|SH_WORKSPACE_IDLE=24h|SANDBOX_ID=e15)$' "$d/e24-sbx")" "6"
+  check "e24 worker_env: refused with E24 unset; e24-lease refused without a readable MemTotal" \
+    "$(t17m fresh-metal 1 "(worker_env e24-sbx '$d/x') >/dev/null 2>&1; echo \$?")/$(t24 fresh-metal "(worker_env e24-lease '$d/x') >/dev/null 2>&1; echo \$?" E15_MEMINFO="$TMP/no-such-meminfo")" "1/1"
+}
+
+e24rung() { # ARM [VAR=val ...]: srung under E24=1 alone (E17B unset): the E24 pin's stamp, leaf, -e24 binaries, a perf stub
+  local arm=$1 rc
+  shift
+  printf '%s\n' "$E24_FIXPIN" >"$RS/state/go-stock-e24"
+  mkdir -p "$RS/snapshots/e17b-${E24_FIXPIN:0:8}-1024" "$RS/src/e16/rig"
+  printf '{"hash": "h24", "guest_ram_mb": 1024, "features": ["lease-v1", "balloon-fpr-v1"]}\n' >"$RS/snapshots/e17b-${E24_FIXPIN:0:8}-1024/manifest.json"
+  [ -n "${E24RUNG_NO_PERF:-}" ] || [ -f "$RS/src/e16/rig/perfsample.sh" ] || printf 'exit 0\n' >"$RS/src/e16/rig/perfsample.sh"
+  if [ ! -x "$RS/bin/e15-driver-e24" ]; then
+    { cat "$RS/bin/e15-driver-e17b"; echo '# the -e24 build'; } >"$RS/bin/e15-driver-e24"
+    printf '#!/bin/sh\n# the -e24 build\n' >"$RS/bin/microvm-worker-e24"
+    chmod +x "$RS/bin/e15-driver-e24" "$RS/bin/microvm-worker-e24"
+  fi
+  srung "$arm" E17B= E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" "$@"
+  rc=$?
+  rm -f "$RS/state/go-stock-e24"
+  return $rc
+}
+e24tail() { # the driver argv after --out DIR (its last fixed argument), the key path as <KEY>
+  grep -v '^mint-key' "$SARGS" | sed -E -e 's#^.* --out [^ ]+ ?##' -e "s#$RS/secrets/token-[^/ ]+/token.key#<KEY>#g"
+}
+test_e24_driver_flags() {
+  e24rung e24-resident STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_RES_LEASE")"
+  check "e24 driver: e24-resident runs (exit 0) with --lease-mode --lease-end-reset --idle-timeout-s 86400, --timeout-factor 1.5, --end-session-defer --end-session-rate 50" \
+    "$?/$(e24tail)" "0/--lease-mode --token-key <KEY> --idle-timeout-s 86400 --token-wrk e15 --token-iss e17b-driver --lease-end-reset --timeout-factor 1.5 --end-session-defer --end-session-rate 50"
+  check "e24 driver: e24-resident's run-end resets are staggered: --lease-end-reset and --end-session-defer on one command line (Task 2 review, SPEC §5)" \
+    "$(grep -v '^mint-key' "$SARGS" | grep -c -- '--lease-end-reset.* --end-session-defer')" "1"
+  check "e24 driver: e24-resident mints its key first, runs the -e24 driver (never the sealed one) and the -e24 worker" \
+    "$(head -1 "$SARGS" | cut -d' ' -f1)/$(grep -c SEALED-DRIVER-RAN "$SORD")/$([ "$(sparams e24-resident driver_bin_sha256)" = "$(e24_sha "$RS/bin/e15-driver-e24")" ] && echo e24-driver)/$([ "$(sparams e24-resident worker_bin_sha256)" = "$(e24_sha "$RS/bin/microvm-worker-e24")" ] && echo e24-worker)" \
+    "mint-key/0/e24-driver/e24-worker"
+  check "e24 driver: e24-resident's params.json: moca_commit the E24 pin, idle 86400, the E24 flags, the lease banner, the leaf" \
+    "$(sparams e24-resident moca_commit)/$(sparams e24-resident idle_timeout_s)/$(sparams e24-resident timeout_factor)/$(sparams e24-resident end_session_defer)/$(sparams e24-resident lease_end_reset)/$(sparams e24-resident lease_banner | grep -c 'lease_fpr_order=kernel')/$(sparams e24-resident snapshot_image)/$(sparams e24-resident token_issuer)" \
+    "$E24_FIXPIN/86400/1.5/True/True/1/e17b-${E24_FIXPIN:0:8}-1024/e17b-driver"
+  e24rung e24-lease STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 driver: e24-lease runs with --lease-mode --idle-timeout-s 300 (no reset: its leases end by idle timeout), --timeout-factor 1.5, --end-session-defer --end-session-rate 50" \
+    "$?/$(e24tail)/$(sparams e24-lease lease_end_reset)/$(sparams e24-lease idle_timeout_s)" \
+    "0/--lease-mode --token-key <KEY> --idle-timeout-s 300 --token-wrk e15 --token-iss e17b-driver --timeout-factor 1.5 --end-session-defer --end-session-rate 50/False/300"
+  e24rung e24-sbx STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 driver: e24-sbx runs with --timeout-factor 1.5 --end-session-defer --end-session-rate 50 and no lease flag, no key minted" \
+    "$?/$(e24tail)/$(grep -c '^mint-key' "$SARGS")/$(sparams e24-sbx idle_timeout_s | grep -c KeyError)/$(sparams e24-sbx timeout_factor)" \
+    "0/--timeout-factor 1.5 --end-session-defer --end-session-rate 50/0/1/1.5"
+  check "e24 driver: no e24 arm gets --end-session-exec or E17b's --record-stdout" \
+    "$(for a in e24-resident e24-lease e24-sbx; do e24rung $a STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$([ $a = e24-resident ] && echo "$E24_RES_LEASE" || echo "$E24_DEF_LEASE")")"; grep -c -- '--end-session-exec\|--record-stdout' "$SARGS"; done | tr '\n' ' ')" "0 0 0 "
+  srung e24-sbx
+  check "e24 driver: with E24 unset an e24 arm is an unknown ARM (exit 2, nothing started)" "$?/$(grep -c . "$SSYS")" "2/0"
+}
+# params.json's E24 driver settings come from the flags rung.sh passed (final review M1): e24_driver_flags verbatim, and
+# timeout_factor, end_session_defer, end_session_rate and lease_end_reset read from them, per arm.
+e24params() { # ARM: the recorded E24 driver settings, one line
+  local k
+  for k in e24_driver_flags timeout_factor end_session_defer end_session_rate lease_end_reset; do printf '%s|' "$(sparams "$1" "$k")"; done
+}
+test_e24_params_flags() {
+  local a
+  for a in e24-resident e24-sbx e24-lease; do
+    e24rung "$a" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$([ "$a" = e24-resident ] && echo "$E24_RES_LEASE" || echo "$E24_DEF_LEASE")")"
+    check "e24 params: $a's params.json records the E24 flags the driver got (e24_driver_flags is on its command line)" \
+      "$?/$(python3 -c 'import json,sys; f=json.load(open(sys.argv[1]))["e24_driver_flags"]; print(" ".join(f) in open(sys.argv[2]).read().replace("\n", " "))' "$RS/runs/default/$a/N1/params.json" "$SARGS")" "0/True"
+    case "$a" in
+    e24-resident) check "e24 params: e24-resident: rate 50 and the reset recorded" "$(e24params "$a")" \
+      "['--lease-end-reset', '--timeout-factor', '1.5', '--end-session-defer', '--end-session-rate', '50']|1.5|True|50|True|" ;;
+    *) check "e24 params: $a: rate 50, no reset" "$(e24params "$a")" \
+      "['--timeout-factor', '1.5', '--end-session-defer', '--end-session-rate', '50']|1.5|True|50|False|" ;;
+    esac
+  done
+  e24rung e24-sbx E15_END_SESSION_RATE=20 STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 params: an E15_END_SESSION_RATE the driver got is the rate recorded" \
+    "$(e24tail)/$(sparams e24-sbx end_session_rate)" "--timeout-factor 1.5 --end-session-defer --end-session-rate 20/20"
+  check "e24 params: no literal E24 driver settings left in rung.sh's params block" \
+    "$(grep -c '"timeout_factor": 1.5, "end_session_defer": True' "$RIG/rung.sh")" "0"
+}
+# E24 (final review I2, ruling R21): each N > 1 rung copies the N=1 baseline it is judged on into its own directory at
+# its start, so judge.py and results.py read it after later calibrations overwrite N1/baseline.json, and off the rig.
+e24base() { # OUT DRIVER: a class-matched baseline.json rung.sh's stale check accepts for the default point and DRIVER
+  python3 - "$1" "$(e24_sha "$RS/src/e15/commands/library.json")" "$(e24_sha "$2")" \
+    "$(e24_sha "$RS/corpora/default/corpus.jsonl")" "$(t24 fresh-metal 'e15_point_sig default')" <<'PY'
+import json, sys
+out, lib, drv, corpus, sig = sys.argv[1:]
+json.dump({"library_sha256": lib, "driver_bin_sha256": drv, "corpus_sha256": corpus, "point_sig": sig,
+           "class_medians": {}, "global_median_ms": 1.0, "excess_p95_ms": 2.0, "n1_median_pace": 0.0,
+           "from": "the live N1"}, open(out, "w"))
+PY
+}
+test_e24_rung_copies_baseline() {
+  local a d b="$TMP/e24-n1-base.json"
+  e24rung e24-sbx >/dev/null # the -e24 binaries exist from here on
+  e24base "$b" "$RS/bin/e15-driver-e24"
+  for a in e24-resident e24-sbx e24-lease; do
+    SRUNG_N=8 SRUNG_BASELINE="$b" e24rung "$a" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$([ "$a" = e24-resident ] && echo "$E24_RES_LEASE" || echo "$E24_DEF_LEASE")")"
+    d=$RS/runs/default/$a/N8
+    check "e24 baseline copy: an $a N=8 rung (exit 0) keeps the N=1 baseline it was judged on as baseline.json; baseline_path stays the live one" \
+      "$?/$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["from"])' "$d/baseline.json" 2>&1)/$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["baseline_path"])' "$d/params.json" | sed "s#$RS/##")" \
+      "0/the live N1/runs/default/$a/N1/baseline.json"
+  done
+  check "e24 baseline copy: the copy is made at the rung's start, before the worker starts" \
+    "$(awk '/E24: could not copy the N=1 baseline/{c=NR} /^bash "\$HERE\/sample.sh"/{s=NR} END{print (c && s && c < s) ? "before" : "after"}' "$RIG/rung.sh")" "before"
+  SRUNG_N=1 e24rung e24-sbx STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 baseline copy: an N=1 rung (no baseline) copies nothing" "$?/$([ -e "$RS/runs/default/e24-sbx/N1/baseline.json" ] && echo copy || echo none)" "0/none"
+  e24base "$b" "$RS/bin/e15-driver-e17b"
+  SRUNG_N=8 SRUNG_BASELINE="$b" srung sbx
+  check "e24 baseline copy: with E24 unset an N=8 rung keeps no baseline.json in its directory (E15/E17 unchanged)" \
+    "$?/$([ -e "$RS/runs/default/sbx/N8/baseline.json" ] && echo copy || echo none)" "0/none"
+  rm -f "$b"
+}
+test_e24_rung_banner() {
+  local pair old new
+  for pair in 'lease_reclaim_free=1MiB#lease_reclaim_free=5120MiB' 'lease_cache_drop=off/30m0s#lease_cache_drop=30s/30m0s' \
+    'lease_fpr_order=kernel#lease_fpr_order=4' 'lease_idle=24h0m0s/24h0m0s#lease_idle=30m0s/30m0s'; do
+    old=${pair%%#*} new=${pair#*#}
+    e24rung e24-resident STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "${E24_RES_LEASE/$old/$new}")"
+    check "e24 banner: e24-resident on $new is refused before the driver (exit 1), naming the field and the value it needs" \
+      "$?/$(grep -c '^driver$' "$SORD")/$(grep -cF "banner says $new but e24-resident needs ${old%%/*}" "$TMP/ship-rung.out")" "1/0/1"
+  done
+  e24rung e24-resident STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "${E24_RES_LEASE/ lease_fpr_order=kernel/}")"
+  check "e24 banner: e24-resident on a banner without lease_fpr_order (a worker before moca #1314) is refused before the driver" \
+    "$?/$(grep -c '^driver$' "$SORD")/$(grep -c 'no lease_fpr_order= field' "$TMP/ship-rung.out")" "1/0/1"
+  e24rung e24-resident STUB_BANNER=off
+  check "e24 banner: e24-resident on lease=off is refused before the driver (the E17b check)" \
+    "$?/$(grep -c '^driver$' "$SORD")/$(grep -c 'says lease=off' "$TMP/ship-rung.out")" "1/0/1"
+  e24rung e24-resident STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_RES_LEASE")"
+  check "e24 banner: the resident check passes before the relay attach probe, and is logged" \
+    "$?/$(awk '/worker banner: e24-resident lease settings as SPEC §5/{b=NR} /relay attach check passed/{p=NR} END{print (b && p && b < p) ? "before" : "after"}' "$TMP/ship-rung.out")" "0/before"
+  e24rung e24-lease STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 banner: e24-lease on main's lease defaults (lease_fpr_order=4, lease_cache_drop=30s/30m0s) runs" "$?/$(grep -c '^driver$' "$SORD")" "0/1"
+  for pair in 'lease_fpr_order=4#lease_fpr_order=kernel' 'lease_cache_drop=30s/30m0s#lease_cache_drop=off/30m0s'; do
+    old=${pair%%#*} new=${pair#*#}
+    e24rung e24-lease STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "${E24_DEF_LEASE/$old/$new}")"
+    check "e24 banner: e24-lease on $new is refused before the driver (it runs the shipped lease)" \
+      "$?/$(grep -c '^driver$' "$SORD")/$(grep -cF "banner says $new but e24-lease needs ${old%%/*}" "$TMP/ship-rung.out")" "1/0/1"
+  done
+  e24rung e24-sbx STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_RES_LEASE")"
+  check "e24 banner: e24-sbx checks lease=on only (it serves no lease)" "$?/$(grep -c '^driver$' "$SORD")" "0/1"
+}
+
+# Task 6 (SPEC §3): perf counters on every measured rung. Under E24=1 rung.sh starts E16's perfsample.sh ($E15_ROOT/src/
+# e16/rig, where sync.sh puts it) with the driver: OUT the rung's perf.jsonl, START_DELAY_S the warm-up, WINDOW_S the
+# window; it stops it at the rung's end. The stub records its pid and argv, writes one line, signals the driver stub
+# (STUB_DRIVER_WAIT) and waits an hour.
+test_e24_rung_starts_perfsample() {
+  local ps="$RS/src/e16/rig/perfsample.sh" plog="$RS/perf-args.log" pdir="$RS/runs/default/e24-sbx/N1" ppid pargs
+  mkdir -p "${ps%/*}"
+  cat >"$ps" <<SH
+echo "\$\$ \$*" >>"$plog"
+echo '{"t0": 1}' >>"\$1"
+: >"\$STUB_DRIVER_WAIT"
+exec sleep 3600 # timing: never fires; the rung stops the sampler at its end
+SH
+  rm -f "$plog" "$TMP/perf-wait"
+  mkfifo "$TMP/perf-wait"
+  e24rung e24-sbx E15_WARMUP_S=7 E15_WINDOW_S=11 STUB_DRIVER_WAIT="$TMP/perf-wait"
+  local rc=$?
+  read -r ppid pargs <"$plog"
+  check "rung starts perfsample under E24: OUT the rung's perf.jsonl, START_DELAY_S the warm-up, WINDOW_S the window" \
+    "$rc/$(grep -c . "$plog")/$pargs" "0/1/$pdir/perf.jsonl 7 11"
+  check "rung starts perfsample under E24: perf.jsonl in the rung dir, the sampler stopped at the rung's end" \
+    "$(grep -c '"t0"' "$pdir/perf.jsonl")/$(kill -0 "$ppid" 2>/dev/null && echo running || echo stopped)" "1/stopped"
+  rm -f "$plog"
+  srung sbx
+  check "rung without E24: no perfsample.sh, no perf.jsonl" "$?/$([ -e "$plog" ] && echo ran || echo none)/$([ -e "$RS/runs/default/sbx/N1/perf.jsonl" ] && echo perf || echo none)" "0/none/none"
+  rm -f "$ps"
+  E24RUNG_NO_PERF=1 e24rung e24-sbx
+  check "rung under E24 without perfsample.sh: refused before the worker or the driver starts" \
+    "$?/$(grep -c '^worker-start\|^driver$' "$SORD")/$(grep -c 'perfsample.sh' "$TMP/ship-rung.out")" "1/0/1"
+  rm -f "$TMP/perf-wait"
+}
+
+# setup.sh under E24=1: the -e24 driver, worker, null-responder and node stamp, the e2e stamp; nothing sealed or E17b's.
+test_e24_setup_builds() {
+  local blk="$TMP/e24-driver-build.sh" rec="$TMP/e24-build-calls.log"
+  awk '/^k=\$\(src_key driver\)$/{p=1} /^# E17b \(E17B=1\): the shipped worker runs/{exit} p{print}' "$RIG/setup.sh" >"$blk"
+  mkdir -p "$TROOT/bin" "$TROOT/logs" "$TMP/driver"
+  rm -f "$TROOT"/bin/.stamp-* "$TROOT"/bin/e15-driver*
+  printf 'sealed-driver' >"$TROOT/bin/e15-driver"
+  printf 'sealed-defer' >"$TROOT/bin/e15-driver-defer"
+  printf 'e17b-driver' >"$TROOT/bin/e15-driver-e17b"
+  chmod +x "$TROOT"/bin/e15-driver*
+  run_blk24() {
+    : >"$rec"
+    env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" REC="$rec" METAL=1 TMP_SRC="$TMP" bash -c '
+      source "$1"
+      GOENV_USER=()
+      E15_SRC=$TMP_SRC
+      src_key() { echo srckey; }
+      env() { while [ $# -gt 0 ]; do [ "$1" = -o ] && { echo built >"$2"; echo "build $2" >>"$REC"; }; shift; done; }
+      stamp_ok() { [ -e "$E15_BIN/.stamp-$1" ] && [ "$(cat "$E15_BIN/.stamp-$1")" = "$2" ]; }
+      stamp_set() { echo "stamp $1 $2" >>"$REC"; printf "%s" "$2" >"$E15_BIN/.stamp-$1"; }
+      sha256_of() { echo x; }
+      m_note() { :; }
+      source "$2"' _ "$RIG/lib.sh" "$blk" >"$TMP/e24-dbuild.out" 2>&1
+  }
+  run_blk24
+  check "e24 setup: under E24=1 the driver block builds e15-driver-e24 only, stamped go-driver-e24" \
+    "$(grep '^build' "$rec" | sed "s#$TROOT/##" | tr '\n' ' ')/$(grep -c '^stamp go-driver-e24 srckey$' "$rec")/$(grep -c '^stamp' "$rec")" "build bin/e15-driver-e24 /1/1"
+  check "e24 setup: the sealed and E17b drivers are untouched" \
+    "$(cat "$TROOT/bin/e15-driver")/$(cat "$TROOT/bin/e15-driver-defer")/$(cat "$TROOT/bin/e15-driver-e17b")" "sealed-driver/sealed-defer/e17b-driver"
+  run_blk24
+  check "e24 setup: a second run with the stamp set builds nothing" "$(grep -c . "$rec")" "0"
+  rm -rf "${TROOT:?}/bin" "${TROOT:?}/logs"
+  blk="$TMP/e24-stock-build.sh"
+  awk '/^if ! stamp_ok "\$\(stock_stamp\)"/{p=1} p{print} p&&/^fi$/{exit}' "$RIG/setup.sh" >"$blk"
+  : >"$rec"
+  mkdir -p "$TROOT/moca-e24/remote-worker" "$TROOT/logs" "$TROOT/bin"
+  env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" REC="$rec" bash -c '
+    source "$1"
+    GOENV_USER=()
+    env() { echo "build $*" >>"$REC"; }
+    stamp_ok() { return 1; }
+    stamp_set() { echo "stamp $*" >>"$REC"; }
+    sha256_of() { echo x; }
+    m_note() { :; }
+    log() { :; }
+    source "$2"' _ "$RIG/lib.sh" "$blk" >"$TMP/e24-build.out" 2>&1
+  check "e24 setup: the stock build writes microvm-worker-e24 and null-responder-e24 in moca-e24, stamped go-stock-e24 at the E24 pin" \
+    "$(grep -c "go build -o $TROOT/bin/microvm-worker-e24 " "$rec")/$(grep -c "go build -o $TROOT/bin/null-responder-e24 " "$rec")/$(grep -cE "go build -o $TROOT/bin/(microvm-worker|null-responder)(-e17b)? " "$rec")/$(grep -c "^stamp go-stock-e24 $E24_FIXPIN\$" "$rec")" "1/1/0/1"
+  rm -rf "${TROOT:?}/moca-e24" "${TROOT:?}/logs" "${TROOT:?}/bin"
+  check "e24 setup: the relay's node deps in moca-e24 get their own stamp (NODE_STAMP=node-e24 under E24=1)" \
+    "$(grep -c '^\[ "\${E24:-}" != 1 \] || NODE_STAMP=node-e24' "$RIG/setup.sh")/$(awk '/NODE_STAMP=node-e17b/{a=NR} /NODE_STAMP=node-e24/{b=NR} END{print (a&&b&&a<b)?"after":"bad"}' "$RIG/setup.sh")" "1/after"
+  # the end-to-end check (step 10) under E24=1: the E24 leaf, its own stamp e2e-e24
+  local snip="$TMP/e24-e2estep.sh" calls="$TMP/e24-e2e-calls.log" out
+  awk '/^# --- 10. end-to-end check/{p=1} p&&/^log "setup: done/{exit} p{print}' "$RIG/setup.sh" >"$snip"
+  run_e2e24() {
+    : >"$calls"
+    env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" CALLS="$calls" bash -c '
+      source "$1"
+      sudo() { :; }
+      stamp_ok() { return 1; }
+      stamp_set() { echo "stamp_set $1" >>"$CALLS"; }
+      sha256_of() { echo 0123456789abcdef0123; }
+      start_worker() { echo "start_worker $1" >>"$CALLS"; }
+      start_relay() { echo "start_relay ${1:-}" >>"$CALLS"; }
+      stop_e15_unit() { echo "stop $1" >>"$CALLS"; }
+      stop_rung_units() { :; }
+      gexec() { echo ok; }
+      m_note() { :; }
+      workspace_cp_flag() { echo --reflink=always; }
+      workspace_copy_mode() { echo reflink; }
+      E15_STATE=$(mktemp -d); echo tkey >"$E15_STATE/template"
+      source "$2"; echo "reached-end e2e_pending=${e2e_pending:-0}"' _ "$RIG/lib.sh" "$snip" 2>&1
+  }
+  rm -rf "$TROOT/snapshots"
+  out=$(run_e2e24)
+  check "e24 setup e2e: no E24 leaf -> skipped, naming the leaf and the E24 snapshot build" \
+    "$(printf '%s' "$out" | grep -c "no E17b snapshot $TROOT/snapshots/e17b-${E24_FIXPIN:0:8}-1024: the end-to-end check is skipped.*E24=1 E17B=1 experiments/e17-lease/rig/snapshot-e17b.sh --ram-mb 1024")/$(grep -c . "$calls")" "1/0"
+  mkdir -p "$TROOT/snapshots/e17b-${E24_FIXPIN:0:8}-1024"
+  echo '{}' >"$TROOT/snapshots/e17b-${E24_FIXPIN:0:8}-1024/manifest.json"
+  out=$(run_e2e24)
+  check "e24 setup e2e: with the leaf -> the relay restarts from moca-e24, the check runs, stamped e2e-e24" \
+    "$(tr '\n' ';' <"$calls")/$(printf '%s' "$out" | grep -c 'reached-end e2e_pending=0')" "stop e15-relay.service;start_relay ;start_worker sbx;stamp_set e2e-e24;/1"
+  rm -rf "${TROOT:?}/snapshots"
+}
+
+test_e24_off_unchanged
+test_e24_profile
+test_e24_worker_env
+test_e24_driver_flags
+test_e24_params_flags
+test_e24_rung_copies_baseline
+test_e24_rung_banner
+test_e24_rung_starts_perfsample
+test_e24_setup_builds
+# <<< E24 v0.2 Task 7 <<<
+
+# >>> E24 v0.2 Task 8 >>>
+# --- E24 ladder (experiments/e24-density-model/SPEC.md §4, §7): under E24=1 the climb stops on judge.py's verdict ----
+# ladder.sh against a stub rung.sh (record.json: E15's holds break from N=192; E24R_REPEAT_N / E24R_UNSEEDED_N make
+# that N's first run need a repeat / a k2 re-run) and a stub judge.py staged at $E15_ROOT/src/e24/analysis: it logs
+# each rung dir it judges and writes e24-verdict.json from E24J_VERDICTS ("N256=fail:cpu N320=exit3", keyed by the
+# rung dir's name; hold otherwise), exiting with the code an exitK entry names.
+test_e24_ladder() {
+  local EL="$TMP/e15-rig-test.e24l" ER="$TMP/e24-rung.sh"
+  rm -rf "$EL"
+  mkdir -p "$EL/src/e24/analysis"
+  cat >"$EL/src/e24/analysis/judge.py" <<'PY'
+import json, os, sys
+d, arm = sys.argv[1], sys.argv[2]
+name = os.path.basename(d)
+with open(os.environ["E24J_LOG"], "a") as f:
+    f.write("judge %s %s\n" % (name, arm))
+spec = dict(x.split("=", 1) for x in os.environ.get("E24J_VERDICTS", "").split())
+v = spec.get(name, "hold")
+n = int(name.split("-")[0][1:])
+out = {"holds": None, "rule": None, "label": None, "guard": None, "rig_error": None}
+code = 0
+if v.startswith("exit"):
+    code = int(v[4:])
+    out["rig_error"] = "stub rig error"
+elif v == "hold":
+    out.update(holds=True, rule={"holds": True, "worst_tail_p95": n / 1000.0})
+else:
+    out.update(holds=False, rule={"holds": False, "worst_tail_p95": n / 100.0},
+               label={"label": v.split(":", 1)[1], "evidence": {}})
+json.dump(out, open(os.path.join(d, "e24-verdict.json"), "w"))
+sys.exit(code)
+PY
+  cat >"$ER" <<'SH'
+#!/usr/bin/env bash
+arm=$1 n=$2 point=$3
+echo "rung $arm $n $point ${E15_TAG:-}" >>"$E24R_LOG"
+d=$E15_ROOT/runs/$point/$arm/N$n${E15_TAG:+-$E15_TAG}
+mkdir -p "$d"
+h=true rr=false un=0
+[ "$n" -lt 192 ] || h=false
+[ "$n" != "${E24R_REPEAT_N:-}" ] || [ -n "${E15_TAG:-}" ] || rr=true
+[ "$n" != "${E24R_UNSEEDED_N:-}" ] || [ -n "${E15_TAG:-}" ] || un=1
+printf '{"holds": %s, "holds_abs": %s, "aborted": false, "unseeded_sessions": %s, "repeat_required": %s, "median_class_pace": 1.0}\n' "$h" "$h" "$un" "$rr" >"$d/record.json"
+SH
+  chmod +x "$ER"
+  e24l() { # ARM [VAR=val ...]: ladder.sh at point default, E24=1 alone, rungs 128 192 256 320; rc, output in $TMP/e24l.out
+    local arm=$1
+    shift
+    : >"$TMP/e24l-rungs.log"
+    : >"$TMP/e24l-judge.log"
+    rm -rf "$EL/runs"
+    env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_HOST_PROFILE=fresh-metal E15_ROOT="$EL" E15_TEST_ROOT="$EL" \
+      E15_MANIFEST="$TMP/e24l.md" E15_RUNG="$ER" E24R_LOG="$TMP/e24l-rungs.log" E24J_LOG="$TMP/e24l-judge.log" \
+      E15_LADDER_RUNGS="128 192 256 320" PATH="$STUB:$PATH" "$@" bash "$RIG/ladder.sh" default "$arm" >"$TMP/e24l.out" 2>&1
+  }
+  e24j() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps(eval(sys.argv[2], {"d": d})))' "$EL/runs/default/${2:-e24-sbx}/ladder.json" "$1" 2>&1; }
+  e24ns() { cut -d' ' -f3 "$TMP/e24l-rungs.log" | tr '\n' ' '; }
+
+  e24l e24-sbx E24J_VERDICTS="N256=fail:cpu"
+  check "e24 climb stops at first fail: hold, hold, fail(cpu) -> exit 0, climbs past E15's break (192) and stops at 256" \
+    "$?/$(e24ns)/$(cut -d' ' -f2 "$TMP/e24l-judge.log" | tr '\n' ' ')" "0/128 192 256 /N128 N192 N256 "
+  check "e24 climb stops at first fail: e24 n_max is the second N, stopped_at 256, stopped_by fail, label cpu" \
+    "$(e24j '[d["e24"][k] for k in ("n_max", "stopped_at", "stopped_by", "label")]')" '[192, 256, "fail", "cpu"]'
+  check "e24 climb stops at first fail: one row per judged rung (n, holds, label, worst_tail_p95, dir)" \
+    "$(e24j '[[r["n"], r["holds"], r["label"], r["worst_tail_p95"], r["dir"].rsplit("/", 1)[1], sorted(r)] for r in d["e24"]["rungs"]]')" \
+    '[[128, true, null, 0.128, "N128", ["dir", "holds", "label", "n", "worst_tail_p95"]], [192, true, null, 0.192, "N192", ["dir", "holds", "label", "n", "worst_tail_p95"]], [256, false, "cpu", 2.56, "N256", ["dir", "holds", "label", "n", "worst_tail_p95"]]]'
+  check "e24 climb stops at first fail: E15's holds and n_max are still recorded beside it (n_max 128, stopped at 192)" \
+    "$(e24j '[d["n_max"], d["stopped_at"], [r["holds"] for r in d["rungs"]]]')" '[128, 192, [true, false, false]]'
+  check "e24 climb stops at first fail: the judge is called with the rung dir and the arm" "$(cut -d' ' -f3 "$TMP/e24l-judge.log" | sort -u)" "e24-sbx"
+
+  e24l e24-lease E24J_VERDICTS="N192=fail:none"
+  check "e24 none-label halts chain: hold, fail(none) -> ladder.json written, stopped_by none, exit 4" \
+    "$?/$(e24ns)/$(e24j '[d["e24"][k] for k in ("n_max", "stopped_at", "stopped_by", "label")]' e24-lease)" '4/128 192 /[128, 192, "none", "none"]'
+  check "e24 none-label halts chain: the log says no host resource ran out (SPEC §2)" "$(grep -c 'no host resource ran out' "$TMP/e24l.out")" "1"
+
+  e24l e24-resident
+  check "e24 top of ladder censored: every rung holds -> exit 0, all four climbed, stopped_by top_of_ladder, n_max the top" \
+    "$?/$(e24ns)/$(e24j '[d["e24"][k] for k in ("n_max", "stopped_at", "stopped_by", "label")]' e24-resident)" '0/128 192 256 320 /[320, null, "top_of_ladder", null]'
+
+  e24l e24-sbx E24J_VERDICTS="N192=exit3"
+  check "e24 judge rig error kills ladder: judge exit 3 -> the ladder dies (exit 1) at that rung, no ladder.json, no e24.n_max" \
+    "$?/$(e24ns)/$([ -e "$EL/runs/default/e24-sbx/ladder.json" ] && echo written || echo none)/$(grep -c 'judge.py failed (exit 3) on .*N192: rig error, ladder stopped' "$TMP/e24l.out")" "1/128 192 /none/1"
+  local c
+  for c in 1 2; do
+    e24l e24-sbx E24J_VERDICTS="N128=exit$c"
+    check "e24 judge rig error kills ladder: any non-zero judge exit ($c) is a rig error too" \
+      "$?/$(e24ns)/$([ -e "$EL/runs/default/e24-sbx/ladder.json" ] && echo written || echo none)/$(grep -c "judge.py failed (exit $c) on .*N128: rig error, ladder stopped" "$TMP/e24l.out")" "1/128 /none/1"
+  done
+
+  e24l e24-sbx E24R_REPEAT_N=192 E24J_VERDICTS="N192=fail:cpu N256=fail:cpu"
+  check "e24 repeat rule still applies: repeat_required re-runs the rung, and only the repeat is judged (it holds; 256 fails)" \
+    "$?/$(awk '{printf "%s%s ", $3, ($5 ? "-" $5 : "")}' "$TMP/e24l-rungs.log")/$(cut -d' ' -f2 "$TMP/e24l-judge.log" | tr '\n' ' ')" "0/128 192 192-repeat 256 /N128 N192-repeat N256 "
+  check "e24 repeat rule still applies: the e24 row is the repeat's, n_max 192" \
+    "$(e24j '[d["e24"]["rungs"][1]["dir"].rsplit("/", 1)[1], d["e24"]["n_max"]]')" '["N192-repeat", 192]'
+  e24l e24-sbx E24R_UNSEEDED_N=128
+  check "e24 repeat rule still applies: an unseeded rung's k2 re-run is the one judged" \
+    "$(cut -d' ' -f2 "$TMP/e24l-judge.log" | head -1)/$(e24j 'd["e24"]["rungs"][0]["dir"].rsplit("/", 1)[1]')" 'N128-k2/"N128-k2"'
+
+  e24l sbx
+  check "e24 ladder: under E24=1 an arm judge.py does not judge is refused (exit 2, no rung)" \
+    "$?/$(grep -c . "$TMP/e24l-rungs.log")/$(grep -c 'E24=1 climbs an e24 arm' "$TMP/e24l.out")" "2/0/1"
+  : >"$TMP/e24l-rungs.log"
+  mkdir -p "$EL/src/e17/analysis"
+  : >"$EL/src/e17/analysis/squeeze_rule.py"
+  env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_HOST_PROFILE=fresh-metal E15_ROOT="$EL" E15_TEST_ROOT="$EL" \
+    E15_MANIFEST="$TMP/e24l.md" E15_RUNG="$ER" E24R_LOG="$TMP/e24l-rungs.log" E15_SQUEEZE_MEMMAX_MB=16384 PATH="$STUB:$PATH" \
+    bash "$RIG/ladder.sh" squeeze e24-resident >"$TMP/e24l.out" 2>&1
+  check "e24 ladder: under E24=1 the squeeze point is refused, even for a lease arm (exit 2, no rung)" \
+    "$?/$(grep -c . "$TMP/e24l-rungs.log")/$(grep -c 'E24=1 never climbs the E17b squeeze point' "$TMP/e24l.out")" "2/0/1"
+  mv "$EL/src/e24/analysis/judge.py" "$EL/judge.py.aside"
+  e24l e24-sbx
+  check "e24 ladder: a missing staged judge.py dies before any rung, naming sync.sh" \
+    "$?/$(grep -c . "$TMP/e24l-rungs.log")/$(grep -c "no $EL/src/e24/analysis/judge.py (experiments/e24-density-model/rig/sync.sh stages it)" "$TMP/e24l.out")" "1/0/1"
+  mv "$EL/judge.py.aside" "$EL/src/e24/analysis/judge.py"
+
+  # E24 unset: the sealed ladder (no judge call, no e24 key, E15's stop rule)
+  : >"$TMP/e24l-rungs.log"
+  : >"$TMP/e24l-judge.log"
+  rm -rf "$EL/runs"
+  env -u E17B -u E24 E15_HOST_PROFILE=fresh-metal E15_ROOT="$EL" E15_TEST_ROOT="$EL" E15_MANIFEST="$TMP/e24l.md" E15_RUNG="$ER" \
+    E24R_LOG="$TMP/e24l-rungs.log" E24J_LOG="$TMP/e24l-judge.log" E15_LADDER_RUNGS="128 192 256 320" PATH="$STUB:$PATH" \
+    bash "$RIG/ladder.sh" default sbx >"$TMP/e24l.out" 2>&1
+  check "e24 off: with E24 unset the ladder never calls judge.py, stops on E15's rule (192), and ladder.json has no e24 key" \
+    "$?/$(e24ns)/$(grep -c . "$TMP/e24l-judge.log")/$(e24j '"e24" in d' sbx)" "0/128 192 /0/false"
+  rm -rf "$EL" "$ER"
+}
+test_e24_ladder
+# <<< E24 v0.2 Task 8 <<<
 check "ship-300-l2: record.py judges its footprint drift as the other lease arms (RESIDENT)" \
   "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import record; print("ship-300-l2" in record.RESIDENT)' "$RIG/../analysis" 2>&1)" "True"
 rm -rf "$RS" "$RSS"

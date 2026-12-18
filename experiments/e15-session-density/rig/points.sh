@@ -75,6 +75,9 @@
 # exactly (its corpus, the E17 library, D=256, the 120000 ms probe cap, its arms) on the template whose venv is a
 # symlink to the rootfs's /opt/venv (template-pycache-d256-baked, built by experiments/e20-pmem-dax-rootfs/rig), with
 # the baked rootfs fixture (E15_P_FIXTURE=baked). The template is in the settings, so its point_sig is its own.
+#
+# E24 (E24=1 and fresh-metal; experiments/e24-density-model/SPEC.md §6): default and lowduty run e24-resident, e24-sbx,
+# e24-lease and control; their settings, and so their point_sig, are E15's and E16's.
 
 E15_MEM512_SCAN_CLASSES=read,shell_read,search,test,interpreter,lint_check
 E15_MEM512_SCAN_CMD='cat /workspace/data.bin >/dev/null'
@@ -189,6 +192,12 @@ e15_point() {
   # E22 (E22=1 on E20's profile, fresh-metal): ship-1800 runs E19's and E22's point (E22's long pauses).
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E22:-}" = 1 ] && [ "${E20:-}" = 1 ]; then
     case "$1" in pycache-baked) E15_P_ARMS+=" ship-1800" ;; esac
+  fi
+  # E24 (E24=1, fresh-metal; experiments/e24-density-model/SPEC.md §5, §6): default and lowduty run E24's three arms and
+  # control, and only those (the ship-* arms E24's implied E17B=1 adds above are not E24's). Both points keep their own
+  # baselines (E15_P_FALLBACK=0 already). The arm list is not in E15_P_SETTINGS, so point_sig is unchanged.
+  if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E24:-}" = 1 ]; then
+    case "$1" in default | lowduty) E15_P_ARMS="e24-resident e24-sbx e24-lease control" ;; esac
   fi
   # E17d (E17D=1, fresh-metal): ship-300-l2 runs E17d's two points only (rung.sh refuses an arm its point does not list).
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17D:-}" = 1 ]; then

@@ -1,0 +1,7 @@
+{
+ "arm": "e24-sbx",
+ "n": 1,
+ "point": "lowduty",
+ "warmup_s": 100,
+ "window_s": 25
+}

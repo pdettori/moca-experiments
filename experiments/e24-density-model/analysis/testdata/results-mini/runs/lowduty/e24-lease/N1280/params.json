@@ -1,0 +1,8 @@
+{
+ "arm": "e24-lease",
+ "floor_mb": 1536,
+ "n": 1280,
+ "point": "lowduty",
+ "warmup_s": 100,
+ "window_s": 100
+}

@@ -1,0 +1,10 @@
+{
+ "distinct_trace_share": 0.93,
+ "n": 192,
+ "refusals_by_reason": {},
+ "replayed_duty": {
+  "mean": 0.095,
+  "median": 0.095,
+  "sessions": 192
+ }
+}
