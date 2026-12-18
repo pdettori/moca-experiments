@@ -1,0 +1,19 @@
+{
+  "spec": "experiments/e24-density-model/SPEC.md §10.2",
+  "status": "m_vm_mib and standby_mib are null until the calibration fills them; resource.py refuses any null",
+  "c_cpu": 48,
+  "floor_mib": 1536,
+  "reserve_mib": 8192,
+  "standby_depth": 2,
+  "standby_mib": null,
+  "life_core_s": {
+    "e24-sbx": 0.031,
+    "e24-lease": 0.031,
+    "e24-resident": 0
+  },
+  "m_vm_mib": {
+    "e24-resident": null,
+    "e24-sbx": null,
+    "e24-lease": null
+  }
+}

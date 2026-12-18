@@ -62,6 +62,37 @@ python3 -m pytest -q . && (cd schedule && go test ./...)
 
 `fit.py` caches plans under `out/plan-cache/` (about 300 MB, not committed).
 
+## The resource model (E24 v0.2)
+
+`resource.py` is E24's resource-level model (`experiments/e24-density-model/SPEC.md` §10.2), separate from the
+tail model above, which it leaves unchanged. Per cell (A: full host, default point; C: capped host, lowduty point)
+and arm (`e24-resident`, `e24-lease`, `e24-sbx`), `N = min(N_cpu, N_mem)`:
+
+- **`N_cpu = c_cpu / c_session`.** `c_session` is a session's replayed work share (`population.evaluate`'s planned
+  CPU at the library's class ratios, after the cell's warm-up) plus lifecycle CPU per call × calls per second. The
+  per-command arm pays it on every call, the lease on its cold restarts (a call sent more than 300 s after the
+  session's previous call ended), resident never. `c_cpu` is 48, the host's physical cores.
+- **`N_mem = (MemTotal - reserve - floor - standby_depth × standby_mib) / (m_vm × h_arm)`.** `h_arm`, the held
+  fraction, is 1 for resident, alive inside a call or within 300 s after one for the lease (`held_vms`), inside a
+  call for per-command (`running`).
+
+Both come from one probe schedule at N = 256, seed 1. The prediction is the largest ladder rung at or below `N` and
+the next one (the top rung alone at the top; the first two rungs, flagged `below_ladder`, under the first). The label
+is `memory_host` when `N_mem < N_cpu`, else `cpu`. The crossover is the duty at which resident's two terms meet on
+the capped host, from the default point's work share scaled by `d / 0.0954`, as a fraction.
+
+The sealed parameters are in `resource-params.json`. The per-arm VM footprint `m_vm_mib` and `standby_mib` stay
+`null` until the calibration, and the CLI refuses a null. It also refuses a corpus whose sha256 is not its point's
+(SPEC §6). Its output is the `"model"` block of E24's `predictions.json`, in the shape
+`experiments/e24-density-model/analysis/check_predictions.py` checks, with `n_cpu`, `n_mem` and each arm's demand
+terms kept beside it:
+
+```bash
+cd analysis/density-model
+python3 -I resource.py --params resource-params.json --corpus-default <default corpus.jsonl.gz> \
+    --corpus-lowduty <lowduty corpus.jsonl> --mem-full <MemTotal MiB> --mem-capped <MemTotal MiB> --out model.json
+```
+
 ## What it does not model
 
 - **The per-Exec overhead grows with the host's call rate.** Short-call p90 rises +36–62 ms at 11–17 calls/s in
