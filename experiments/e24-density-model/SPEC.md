@@ -1,9 +1,10 @@
 # E24 — how many coding-agent sessions does the host really hold, and what runs out first?
 
 Version: 0.2, 2026-12-17
-Status: **Design, for the user's review.** Replaces v0.1 (2026-12-16, `dd818a3`: a prospective test of the density
-model at the `long` point). v0.1's purpose, points and code choice are withdrawn (§14); its rig scripts are reused.
-`PLAN.md` is v0.1's and is rewritten after this spec is approved.
+Status: **Approved by the user 2026-12-17; code for PLAN Tasks 1–11a built, rig stages pending.** Replaces v0.1
+(2026-12-16, `dd818a3`: a prospective test of the density model at the `long` point). v0.1's purpose, points and code
+choice are withdrawn (§14); its rig scripts are reused, and its records are under `results/v0.1/`. `PLAN.md` is the
+v0.2 plan.
 Parents: E15 (`experiments/e15-session-density/`; metal procedure in its SPEC §13), E16 (`experiments/e16-low-duty/`),
 E17b (`experiments/e17-lease/`), E21 (lease free-page-reporting order). "E15 §n" refers to E15's spec.
 Rig: the E15 metal host, an AWS m7i.metal-24xl (96 vCPU = 48 cores × 2 threads, 377 GiB, bare metal, 1-vCPU guests).
@@ -91,7 +92,10 @@ The host **holds** N sessions in an arm when, over the rung's window, all of the
    no OOM kill.
 3. **Sessions keep their pace** (E15 §8.3 unchanged): median class pace ≤ 10%.
 4. **Long commands, at most 25% slow in the tail.** Per call planned at ≥ 1 s, slowdown = observed ÷ (planned +
-   m_class), where m_class is the class's median added latency in the arm's N = 1 probe (E15 §8.4). For each class
+   m_class), where m_class is the class's median added latency in the arm's N = 1 probe (E15 §8.4). "Planned" is the
+   call's planned duration less its idle tail, `planned_dur_ms − tail_ms`, as E15's `added_ms` computes it.
+   `tail_ms` is 0 in every record since one recorded call became one Exec (E15's Task 8a), so this is the planned
+   duration. For each class
    with at least 20 such calls in the window, the **p95 of slowdown is at most 1.25**. Classes with fewer than 20
    are pooled into one group, judged the same way.
 5. **Short commands, at most 250 ms added in the tail.** Over all calls planned under 1 s, the p95 of (observed −
