@@ -1,99 +1,349 @@
 #!/usr/bin/env bash
-# experiments/e24-density-model/rig/chain.sh STAGE [ARM...] -- E24's run chain on the E15 metal host (PLAN Tasks 3-6).
+# shellcheck disable=SC2086 # RUNG, LADDER, BASELINE, SETUP, SNAPSHOT, CAP, TURBO and CL are command lines, split on purpose
+# experiments/e24-density-model/rig/chain.sh STAGE [ARM...] -- E24's run chain on the E15 metal host (SPEC §8; PLAN Task 10).
 #
 # Run by the controller only, detached, from the staged copy:
-#   cd /srv/e15 && nohup bash /srv/e15/src/e24/rig/chain.sh cal >>/srv/e15/e24/cal.out 2>&1 &
+#   cd /srv/e15 && nohup bash /srv/e15/src/e24/rig/chain.sh A >>/srv/e15/e24/A.out 2>&1 &
 #
-# Stages (before the seal only smoke and cal run; every later stage needs predictions.json "sealed": true):
-#   smoke   rung.sh ARM 8 default, tag e24smoke, per arm: the bring-up check against E15's N = 8 records (SPEC §11)
-#   cal     baseline.sh long ARM per arm: N = 1 seeds and per-class probes at the long point (SPEC §9 step 2)
-# ARMs default to all four: sbx resident-inf resident-300 ship-300.
+# Stages, in SPEC §8's order (the cap and the uncap between them are manual steps: this chain never reboots and never
+# runs cap.sh apply or undo):
+#   bringup     full    refuse the placeholder E24_MOCA_PIN (e24-pins.sh: the controller sets it by hand); check that
+#                       `sudo -n perf stat -a -e msr/aperf/ sleep 1` works (§9 needs it); setup.sh (E24=1); the leaf
+#                       e17b-<pin8>-1024 (snapshot-e17b.sh, when missing) and setup.sh again for its end-to-end check;
+#                       $OUT/binaries.sha256 of the three -e24 binaries; one short e24-resident N = 1 rung (tag
+#                       e24banner) whose start banner rung.sh checks against SPEC §5's settings
+#   cal-full    full    baseline.sh default ARM, per arm
+#   smoke       full    rung.sh ARM 8 default, tag e24smoke, per arm (after cal-full: N = 8 needs the baseline)
+#   A           full    cell A: default ladders, three arms, with seeds; then control
+#   freq        full    turbo.sh off; baseline.sh default e24-resident; rungs 160 and 256 (tag noturbo, seed 1); turbo.sh
+#                       on (also on a failed step: EXIT trap); turbo.sh status must show the no_turbo the manifest recorded
+#   cal-capped  capped  baseline.sh default e24-resident; baseline.sh lowduty ARM, three arms
+#   B           capped  cell B: default ladder, e24-resident only, tag prefix b (cell A's directories stay), with seeds
+#   C           capped  cell C: lowduty ladders, three arms, warm-up 3600 (ladder.sh's repeat: 7200, K doubled); control
+# ARMs: a subset of the stage's (default all: e24-resident e24-sbx e24-lease; freq and B e24-resident).
 #
-# Code per arm (SPEC §5, option A): ship-300 runs under E17B=1 (worker microvm-worker-e17b, driver e15-driver-e17b),
-# the E15 arms with E17B unset (microvm-worker, microvm-worker-resident, e15-driver). Before each arm the chain checks
-# the binaries' sha256 against SPEC §5 and refuses on any mismatch. E24=1 and E15_HOST_PROFILE=fresh-metal always.
-# Output: one "E24 <stage> <arm> ..." line per step; a .done file per (stage, arm) in /srv/e15/e24/, so a rerun skips
-# what finished. E24_RUNG and E24_BASELINE override the commands (tests), E24_BIN the binary directory.
-set -euo pipefail
-STAGE=${1:?usage: chain.sh smoke|cal [ARM...]}
-shift
-ARMS=("$@")
-[ "${#ARMS[@]}" -gt 0 ] || ARMS=(sbx resident-inf resident-300 ship-300)
+# Guards, each a refusal (exit 2) before anything runs: a HALT left by a none label; binaries.sha256 (every stage after
+# bringup); host shape: bringup, smoke, cal-full, A and freq need MemTotal > 300 GiB, cal-capped, B and C need `cap.sh
+# verify` and MemAvailable at idle above SH_HOST_MEM_FLOOR_MB (1536) + 2048 MiB (SPEC §6, recorded in capped-host.txt);
+# predictions.json "sealed" for A and freq, "capped_sealed" for B and C (ruling R1). Before a step runs, the N = 1
+# baseline it is judged on must be live ($OUT/baseline-POINT-ARM.live: full, noturbo or capped, written by the
+# baseline steps; freq and cal-capped replace default/e24-resident's).
+#
+# Cells (SPEC §7): ladder A/B 128 192 256 320 384 448 512 576 640 768 896 1024, warm-up 1200 s; C 512 768 1024 1280 1536
+# 1792 2048 2560 3072, warm-up 3600 s. Start: two rungs below predictions.json cells[CELL][ARM].range[0], clamped to the
+# first rung. Each ladder rung is one ladder.sh call (E15_LADDER_RUNGS=<n>, E15_RUNG=rung-grace.sh: the grace-end
+# re-run), so a rerun after a rig error resumes at the rung that failed; chainlib.py plan decides the next call: seed 1
+# up to the first failure, then seed 2 (E15_LADDER_TAG s2) at the last hold and the first failure, seed 3 (s3) where
+# they disagree, majority decides (v0.1 D4 (b)); a failure the seeds overturn climbs on. Each call's ladder.json moves
+# to $OUT/STAGE-ARM/ladder-N<n>-s<seed>.json and its row to N<n>-s<seed>.json; the result is $OUT/STAGE-ARM-seeds.json.
+# A ladder exit other than 0 or 4 is a rig error (its ladder.json is never read: it may be stale). Exit 4 (label none,
+# SPEC §2) writes $OUT/HALT, prints "E24 STAGE ARM HALT none" and runs nothing after it (rm HALT after the
+# investigation). Control (A2): A and C end, once every arm of the cell is done, with rung.sh control TOP POINT (tag
+# a2, the cell's warm-up), TOP the highest rung any arm ran.
+#
+# Output: "E24 <stage> <arm> ..." lines (arm "-" for the stage); a .done file per (stage, step) in $OUT, so a rerun skips
+# finished steps. Exit 0 done, 1 a failed step or rig error, 2 refused or usage, 4 halted (none).
+# Test hooks: E24_RUNG E24_LADDER E24_BASELINE E24_SETUP E24_SNAPSHOT E24_CAP E24_TURBO replace the commands (command
+# lines); E24_OUT E24_BIN E24_RUNS E24_PROC E24_SNAPDIR E24_PINS E24_PREDICTIONS E24_MANIFEST the paths.
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STAGE=${1:-}
+[ $# -eq 0 ] || shift
 SRC=${E24_SRC:-/srv/e15/src}
 OUT=${E24_OUT:-/srv/e15/e24}
 BIN=${E24_BIN:-/srv/e15/bin}
+RUNS=${E24_RUNS:-/srv/e15/runs}
+PROC=${E24_PROC:-/proc}
+SNAPDIR=${E24_SNAPDIR:-/srv/e15/snapshots}
+PINS=${E24_PINS:-$HERE/e24-pins.sh}
+PRED=${E24_PREDICTIONS:-$SRC/e24/predictions.json}
+MANIFEST=${E24_MANIFEST:-${E15_MANIFEST:-$HOME/e15-manifest.md}}
 RUNG=${E24_RUNG:-bash $SRC/e15/rig/rung.sh}
+LADDER=${E24_LADDER:-bash $SRC/e15/rig/ladder.sh}
 BASELINE=${E24_BASELINE:-bash $SRC/e15/rig/baseline.sh}
-mkdir -p "$OUT"
+SETUP=${E24_SETUP:-bash $SRC/e15/rig/setup.sh}
+SNAPSHOT=${E24_SNAPSHOT:-bash $SRC/e17/rig/snapshot-e17b.sh}
+CAP=${E24_CAP:-bash $HERE/cap.sh}
+TURBO=${E24_TURBO:-bash $HERE/turbo.sh}
+CL="python3 $HERE/chainlib.py"
+LADDER_AB=(128 192 256 320 384 448 512 576 640 768 896 1024)
+LADDER_C=(512 768 1024 1280 1536 1792 2048 2560 3072)
+ARMS3=(e24-resident e24-sbx e24-lease)
+FLOOR_MB=1536 # lib.sh E15_FLOOR_MB, the worker's SH_HOST_MEM_FLOOR_MB
+BINS=("$BIN/microvm-worker-e24" "$BIN/null-responder-e24" "$BIN/e15-driver-e24")
+export E24=1 E15_HOST_PROFILE=fresh-metal
+unset E15_TAG E15_SEED E15_WARMUP_S E15_WINDOW_S E15_SPREAD_S E15_GRACE_S E15_K_MULT E15_LADDER_RUNGS E15_LADDER_TAG \
+  E15_RUNG E15_MAX_SESSIONS E15_START_ZERO
 
-# want_sha ARM: "binary sha256-prefix" lines the arm must run (SPEC §5).
-want_sha() {
-  case "$1" in
-  sbx) printf '%s\n' "microvm-worker 904f7322a6e1b96d" "e15-driver 4971f732ec037686" ;;
-  resident-inf | resident-300) printf '%s\n' "microvm-worker-resident 47a3a7f07e231e1c" "e15-driver 4971f732ec037686" ;;
-  ship-300) printf '%s\n' "microvm-worker-e17b 83b00169c41d060b" "e15-driver-e17b af058bb0f4710769" ;;
-  *) return 1 ;;
-  esac
+utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+say() { echo "E24 $STAGE $*"; }
+refuse() {
+  say "$1 REFUSED: $2"
+  exit 2
 }
-
-check_bins() {
-  local arm=$1 b want got
-  want_sha "$arm" >/dev/null || { echo "E24 $STAGE $arm REFUSED unknown arm"; return 1; }
-  while read -r b want; do
-    got=$(sha256sum "$BIN/$b" 2>/dev/null | cut -c1-16)
-    if [ "$got" != "$want" ]; then
-      echo "E24 $STAGE $arm REFUSED $b sha256 ${got:-missing}, want $want"
-      return 1
-    fi
-  done < <(want_sha "$arm")
-}
-
-# with_profile ARM CMD...: run CMD under the arm's profile.
-with_profile() {
-  local arm=$1
-  shift
-  if [ "$arm" = ship-300 ]; then
-    env E17B=1 E24=1 E15_HOST_PROFILE=fresh-metal "$@"
-  else
-    env -u E17B E24=1 E15_HOST_PROFILE=fresh-metal "$@"
-  fi
+usage() {
+  echo "usage: chain.sh bringup|cal-full|smoke|A|freq|cal-capped|B|C [ARM...]" >&2
+  exit 2
 }
 
 case "$STAGE" in
-smoke | cal) ;;
-*)
-  echo "E24 $STAGE REFUSED: only smoke and cal run before the seal (SPEC §9)"
-  exit 2
-  ;;
+bringup | cal-full | smoke | A) HOST=full STAGE_ARMS=("${ARMS3[@]}") ;;
+freq) HOST=full STAGE_ARMS=(e24-resident) ;;
+cal-capped | C) HOST=capped STAGE_ARMS=("${ARMS3[@]}") ;;
+B) HOST=capped STAGE_ARMS=(e24-resident) ;;
+*) usage ;;
 esac
+ARMS=("$@")
+[ $# -gt 0 ] || ARMS=("${STAGE_ARMS[@]}")
+for a in "${ARMS[@]}"; do
+  case " ${STAGE_ARMS[*]} " in *" $a "*) ;; *)
+    echo "chain.sh: stage $STAGE runs ${STAGE_ARMS[*]}, not '$a'" >&2
+    usage
+    ;;
+  esac
+done
+mkdir -p "$OUT"
+
+# --- guards (exit 2, before anything runs) ------------------------------------------------------------------------
+[ ! -e "$OUT/HALT" ] || refuse - "HALT present ($(cat "$OUT/HALT")): a none label stopped the chain (SPEC §2); investigate, report, then rm $OUT/HALT"
+if [ "$STAGE" = bringup ]; then
+  pin=$(sed -n 's/^E24_MOCA_PIN=//p' "$PINS" 2>/dev/null | tail -1)
+  [[ "$pin" =~ ^[0-9a-f]{40}$ ]] && [ "$pin" != 0000000000000000000000000000000000000000 ] ||
+    refuse - "E24_MOCA_PIN '${pin:-missing}' in $PINS is the placeholder or not a full sha: the controller sets it by hand before bring-up"
+else
+  [ -f "$OUT/binaries.sha256" ] || refuse - "no $OUT/binaries.sha256 (chain.sh bringup writes it)"
+  bad=$($CL sha-check "$OUT/binaries.sha256") || refuse - "binaries changed since bring-up: $(echo "$bad" | tr '\n' ' ')"
+fi
+mem_kb() { awk -v k="$1:" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }' "$PROC/meminfo" 2>/dev/null; }
+gib() { awk -v kb="$1" 'BEGIN { printf "%.1f", kb / 1048576 }'; }
+total=$(mem_kb MemTotal)
+[ -n "$total" ] || refuse - "no parseable MemTotal in $PROC/meminfo"
+if [ "$HOST" = full ]; then
+  [ "$total" -gt $((300 * 1048576)) ] || refuse - "the full host (SPEC §6) needs MemTotal > 300 GiB, this one has $(gib "$total") GiB"
+else
+  # shellcheck disable=SC2086 # CAP is a command line
+  capout=$($CAP verify 2>&1) || refuse - "cap.sh verify failed: the capped host (SPEC §6) is not booted: $(echo "$capout" | tr '\n' ' ')"
+  avail=$(mem_kb MemAvailable)
+  need=$((FLOOR_MB + 2048))
+  line="$(utc) $STAGE MemTotal $(gib "$total") GiB, MemAvailable $((${avail:-0} / 1024)) MiB at idle, floor $FLOOR_MB MiB, need > $need MiB"
+  if [ -z "$avail" ] || [ $((avail / 1024)) -le "$need" ]; then
+    echo "$line: FAIL" >>"$OUT/capped-host.txt"
+    refuse - "MemAvailable at idle $((${avail:-0} / 1024)) MiB is not above the floor $FLOOR_MB MiB + 2048 MiB (SPEC §6)"
+  fi
+  echo "$line: ok" >>"$OUT/capped-host.txt"
+  say "- capped host: $line: ok"
+fi
+case "$STAGE" in
+A | freq) $CL sealed "$PRED" sealed || refuse - "predictions.json ($PRED) is not \"sealed\": true (SPEC §10)" ;;
+B | C) $CL sealed "$PRED" capped_sealed || refuse - "predictions.json ($PRED) is not \"capped_sealed\": true (SPEC §10)" ;;
+esac
+if [ "$STAGE" = bringup ]; then
+  # shellcheck disable=SC2024 # the log is the login user's on purpose; sudo runs perf only
+  sudo -n perf stat -a -e msr/aperf/ sleep 1 >"$OUT/bringup-perf.log" 2>&1 || # timing: perf stat's own 1 s sample
+    refuse - "sudo -n perf stat -a -e msr/aperf/ sleep 1 failed (perf must work for SPEC §9; $OUT/bringup-perf.log)"
+fi
+
+# --- steps -----------------------------------------------------------------------------------------------------------
+is_done() { [ -f "$OUT/$STAGE-$1.done" ]; }
+skip_line() { say "$1 SKIP (done $(cat "$OUT/$STAGE-$2.done"))"; }
+# step LABEL KEY CMD...: CMD once, its output in $OUT/STAGE-KEY.log; skipped when STAGE-KEY.done exists.
+step() {
+  local label=$1 key=$2 st=0 log=$OUT/$STAGE-$2.log
+  shift 2
+  if is_done "$key"; then
+    skip_line "$label" "$key"
+    return 0
+  fi
+  say "$label START $(utc) log $log"
+  "$@" >"$log" 2>&1 || st=$?
+  if [ "$st" = 0 ]; then
+    utc >"$OUT/$STAGE-$key.done"
+    say "$label OK $(utc)"
+  else
+    say "$label FAILED exit $st (log $log)"
+  fi
+  return "$st"
+}
+# need_live POINT ARM WANT: the N = 1 baseline live for POINT/ARM must be WANT, else refuse.
+need_live() {
+  local got
+  got=$(cat "$OUT/baseline-$1-$2.live" 2>/dev/null || echo none)
+  [ "$got" = "$3" ] || refuse "$2" "the live $1 N = 1 baseline is '$got', this step needs '$3' (run the stage that calibrates it)"
+}
+# shellcheck disable=SC2329 # baseline and banner run through step "$@"
+# baseline POINT ARM LIVE: baseline.sh POINT ARM; keep a copy in $OUT and mark it live (unmarked while it runs: baseline.sh
+# removes the old baseline.json first).
+baseline() {
+  rm -f "$OUT/baseline-$1-$2.live"
+  $BASELINE "$1" "$2" || return
+  cp -p "$RUNS/$1/$2/N1/baseline.json" "$OUT/$STAGE-$1-$2-baseline.json" && echo "$3" >"$OUT/baseline-$1-$2.live"
+}
+# shellcheck disable=SC2329
+banner() {
+  env E15_TAG=e24banner E15_WARMUP_S=0 E15_WINDOW_S=60 E15_SPREAD_S=0 E15_MAX_SESSIONS=1 E15_START_ZERO=1 \
+    $RUNG e24-resident 1 default || return
+  local b
+  b=$(grep -m1 'microvm-worker: relay=' "$RUNS/default/e24-resident/N1-e24banner/worker.log" 2>/dev/null)
+  [ -n "$b" ] || {
+    echo "chain.sh: no start banner in $RUNS/default/e24-resident/N1-e24banner/worker.log"
+    return 1
+  }
+  echo "banner: $b"
+}
+
+# ladder_call POINT ARM N SEED WARMUP TAGP DIR: one ladder.sh call; its row into DIR. 0, 1 rig error, 4 halted.
+ladder_call() {
+  local point=$1 arm=$2 n=$3 seed=$4 wu=$5 tag=$6 rd=$7 lrc=0 res
+  [ "$seed" = 1 ] || tag=${tag:+$tag-}s$seed
+  local log=$rd/N$n-s$seed.ladder.log inv=$rd/ladder-N$n-s$seed.json
+  local envs=(E15_LADDER_RUNGS="$n" E15_SEED="$seed" E15_WARMUP_S="$wu" E15_RUNG="$HERE/rung-grace.sh")
+  [ -z "$tag" ] || envs+=(E15_LADDER_TAG="$tag")
+  say "$arm N=$n seed=$seed START $(utc)${tag:+ tag $tag} log $log"
+  env "${envs[@]}" $LADDER "$point" "$arm" >"$log" 2>&1 || lrc=$?
+  if [ "$lrc" != 0 ] && [ "$lrc" != 4 ]; then
+    say "$arm N=$n seed=$seed RIG_ERROR ladder.sh exit $lrc ($(tail -1 "$log")); its ladder.json is not read"
+    return 1
+  fi
+  if ! mv "$RUNS/$point/$arm/ladder.json" "$inv" 2>/dev/null || ! res=$($CL row "$inv" "$rd/N$n-s$seed.json" "$n" "$seed"); then
+    say "$arm N=$n seed=$seed RIG_ERROR no e24 row for N=$n in $RUNS/$point/$arm/ladder.json"
+    return 1
+  fi
+  say "$arm N=$n seed=$seed holds=${res% *} label=${res#* }"
+  if [ "$lrc" = 4 ]; then
+    echo "$STAGE $arm N=$n seed=$seed $(utc)" >"$OUT/HALT"
+    say "$arm HALT none (N=$n seed=$seed: no host resource ran out, SPEC §2; investigate and report before the next cell, then rm $OUT/HALT)"
+    return 4
+  fi
+}
+
+# cell_arm CELL POINT ARM WARMUP TAGP LIVE RUNG...: one cell x arm, seeds and all, into $OUT/STAGE-ARM-seeds.json.
+cell_arm() {
+  local cell=$1 point=$2 arm=$3 wu=$4 tagp=$5 live=$6 start nx rc sum
+  shift 6
+  local lad=("$@") rd=$OUT/$STAGE-$arm climb=()
+  if is_done "$arm"; then
+    skip_line "$arm" "$arm"
+    return 0
+  fi
+  need_live "$point" "$arm" "$live"
+  start=$($CL start "$PRED" "$cell" "$arm" "${lad[@]}") || refuse "$arm" "no start rung from $PRED (cells.$cell.$arm.range)"
+  for n in "${lad[@]}"; do [ "$n" -lt "$start" ] || climb+=("$n"); done
+  mkdir -p "$rd"
+  say "$arm START $(utc) cell $cell point $point start N=$start warm-up ${wu}s"
+  while :; do
+    nx=$($CL next "$rd" "${climb[@]}") || return 1
+    [ "$nx" != "done" ] || break
+    rc=0
+    ladder_call "$point" "$arm" "${nx% *}" "${nx#* }" "$wu" "$tagp" "$rd" || rc=$?
+    [ "$rc" = 0 ] || return "$rc"
+  done
+  sum=$($CL assemble "$rd" "$OUT/$STAGE-$arm-seeds.json" "$STAGE" "$point" "$arm" "${climb[@]}") || return 1
+  utc >"$OUT/$STAGE-$arm.done"
+  say "$arm DONE $(utc) $sum ($OUT/$STAGE-$arm-seeds.json)"
+}
+
+# control POINT WARMUP: rung.sh control TOP POINT once every arm of the cell is done (A2).
+control() {
+  local a top dirs=() missing=()
+  for a in "${ARMS3[@]}"; do
+    is_done "$a" || missing+=("$a")
+    dirs+=("$OUT/$STAGE-$a")
+  done
+  if [ ${#missing[@]} -gt 0 ]; then
+    say "control WAIT (arms not done: ${missing[*]})"
+    return 0
+  fi
+  if is_done control; then
+    skip_line control control
+    return 0
+  fi
+  top=$($CL top "${dirs[@]}") || return 1
+  step "control N=$top" control env E15_TAG=a2 E15_WARMUP_S="$2" $RUNG control "$top" "$1"
+}
+
+# freq: turbo back on and checked against the manifest's recorded no_turbo (also from the EXIT trap).
+TURBO_OFF=0
+# shellcheck disable=SC2329 # turbo_back and on_exit run from the EXIT trap
+turbo_back() {
+  [ "$TURBO_OFF" = 1 ] || return 0
+  TURBO_OFF=0
+  local got want
+  $TURBO on >>"$OUT/freq-turbo.log" 2>&1 || {
+    say "e24-resident TURBO turbo.sh on FAILED ($OUT/freq-turbo.log): restore by hand"
+    return 1
+  }
+  got=$($TURBO status 2>>"$OUT/freq-turbo.log" | awk '$1 == "no_turbo" { print $2 }')
+  want=$(sed -n 's/.* e24 turbo.sh off: no_turbo \([^ ]*\) -> 1 .*/\1/p' "$MANIFEST" 2>/dev/null | tail -1)
+  if [ -z "$want" ] || [ "$got" != "$want" ]; then
+    say "e24-resident TURBO MISMATCH no_turbo ${got:-unknown}, the manifest recorded ${want:-nothing}"
+    return 1
+  fi
+  say "e24-resident TURBO on: no_turbo $got, matches the manifest"
+}
+# shellcheck disable=SC2329
+on_exit() {
+  local st=$?
+  turbo_back || st=1
+  exit "$st"
+}
+trap on_exit EXIT
+trap 'exit 1' INT TERM
 
 rc=0
-for arm in "${ARMS[@]}"; do
-  done_f=$OUT/$STAGE-$arm.done
-  if [ -f "$done_f" ]; then
-    echo "E24 $STAGE $arm SKIP (done $(cat "$done_f"))"
-    continue
+case "$STAGE" in
+bringup)
+  leaf=e17b-${pin:0:8}-1024
+  step setup setup $SETUP || exit 1
+  if [ -f "$SNAPDIR/$leaf/manifest.json" ] && ! is_done snapshot; then
+    say "snapshot leaf $leaf exists" && utc >"$OUT/$STAGE-snapshot.done"
   fi
-  check_bins "$arm" || {
-    rc=1
-    break
+  step "snapshot $leaf" snapshot env E17B=1 $SNAPSHOT --ram-mb 1024 --leaf "$leaf" || exit 1
+  step "setup (end-to-end check)" setup-e2e $SETUP || exit 1
+  step binaries.sha256 sha256 $CL sha-write "$OUT/binaries.sha256" "${BINS[@]}" || exit 1
+  step "e24-resident banner" banner banner || exit 1
+  say "- banner: $(grep -m1 '^banner: ' "$OUT/$STAGE-banner.log" 2>/dev/null | cut -c9-)"
+  ;;
+cal-full)
+  for arm in "${ARMS[@]}"; do step "$arm default" "default-$arm" baseline default "$arm" full || exit 1; done
+  ;;
+smoke)
+  for arm in "${ARMS[@]}"; do
+    is_done "$arm" || need_live default "$arm" full
+    step "$arm N=8" "$arm" env E15_TAG=e24smoke $RUNG "$arm" 8 default || exit 1
+  done
+  ;;
+A | C)
+  if [ "$STAGE" = A ]; then set -- A default 1200 full "${LADDER_AB[@]}"; else set -- C lowduty 3600 capped "${LADDER_C[@]}"; fi
+  for arm in "${ARMS[@]}"; do
+    cell_arm "$1" "$2" "$arm" "$3" "" "$4" "${@:5}" || exit $?
+  done
+  control "$2" "$3" || rc=1
+  ;;
+B)
+  cell_arm B default e24-resident 1200 b capped "${LADDER_AB[@]}" || exit $?
+  ;;
+freq)
+  if is_done baseline && is_done N160 && is_done N256; then
+    for k in baseline N160 N256; do skip_line "e24-resident $k" "$k"; done
+    exit 0
+  fi
+  $TURBO off >>"$OUT/freq-turbo.log" 2>&1 || {
+    say "e24-resident TURBO turbo.sh off FAILED ($OUT/freq-turbo.log; exit 5: no intel_pstate, pin with cpupower, SPEC §9)"
+    exit 1
   }
-  log=$OUT/$STAGE-$arm.log
-  echo "E24 $STAGE $arm START $(date -u +%FT%TZ) log $log"
-  if [ "$STAGE" = smoke ]; then
-    # shellcheck disable=SC2086 # RUNG is a command line
-    with_profile "$arm" E15_TAG=e24smoke $RUNG "$arm" 8 default >"$log" 2>&1 && st=0 || st=$?
-  else
-    # shellcheck disable=SC2086 # BASELINE is a command line
-    with_profile "$arm" $BASELINE long "$arm" >"$log" 2>&1 && st=0 || st=$?
-  fi
-  if [ "$st" = 0 ]; then
-    date -u +%FT%TZ >"$done_f"
-    echo "E24 $STAGE $arm OK $(date -u +%FT%TZ)"
-  else
-    echo "E24 $STAGE $arm FAILED exit $st (log $log)"
-    rc=1
-    break
-  fi
-done
+  TURBO_OFF=1
+  say "e24-resident TURBO off"
+  step "e24-resident baseline (turbo off)" baseline baseline default e24-resident noturbo || exit 1
+  for n in 160 256; do
+    is_done "N$n" || need_live default e24-resident noturbo
+    step "e24-resident N=$n (turbo off)" "N$n" env E15_TAG=noturbo E15_SEED=1 E15_WARMUP_S=1200 $RUNG e24-resident "$n" default || exit 1
+  done
+  ;;
+cal-capped)
+  for arm in "${ARMS[@]}"; do
+    [ "$arm" != e24-resident ] || step "$arm default" "default-$arm" baseline default "$arm" capped || exit 1
+  done
+  for arm in "${ARMS[@]}"; do step "$arm lowduty" "lowduty-$arm" baseline lowduty "$arm" capped || exit 1; done
+  ;;
+esac
 exit "$rc"

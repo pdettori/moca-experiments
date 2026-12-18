@@ -1,0 +1,205 @@
+"""chainlib.py -- the JSON reads and decisions of experiments/e24-density-model/rig/chain.sh (PLAN Task 10).
+
+  python3 chainlib.py start PRED CELL ARM RUNG...
+      -> the start rung (SPEC §7): two rungs of the cell's ladder (RUNG...) below the low end of
+         PRED's cells[CELL][ARM].range, clamped to the first rung. Exit 2 when the range is missing or off the ladder.
+  python3 chainlib.py sealed PRED KEY
+      -> exit 0 when PRED's KEY ("sealed" or "capped_sealed", ruling R1) is true, else 1
+  python3 chainlib.py row LADDER_JSON ROW N SEED
+      -> one ladder.sh call's e24 row for N (the counted record's verdict) into ROW; prints "holds label".
+         A rung re-run by rung-grace.sh carries its grace-rerun.json (grace_rerun, first_dir). Exit 1 without a row.
+  python3 chainlib.py next DIR RUNG...
+      -> the next ladder call for this cell x arm as "N SEED", or "done" (see plan())
+  python3 chainlib.py assemble DIR OUT STAGE POINT ARM RUNG...
+      -> writes OUT (the cell x arm's seeds.json) from DIR's rows; prints its summary
+  python3 chainlib.py top DIR...
+      -> the highest N with a row in any DIR (the control rung's N, A2)
+  python3 chainlib.py sha-write FILE PATH... / sha-check FILE
+      -> "sha256  path" lines; sha-check prints each mismatch and exits 1 on any
+
+DIR holds one row per ladder call, N<n>-s<seed>.json. Seeds (v0.1's D4 (b), SPEC §4.1): the last hold and the first
+failure each also run seed 2, a third seed runs where the two disagree, and the majority decides.
+"""
+import collections
+import glob
+import hashlib
+import json
+import os
+import re
+import sys
+
+
+def load(p):
+    with open(p) as f:
+        return json.load(f)
+
+
+def dump(obj, p):
+    with open(p, "w") as f:
+        json.dump(obj, f, indent=2)
+        f.write("\n")
+
+
+def rows(d):
+    """{n: [row, ...] sorted by seed} from DIR's N<n>-s<seed>.json files."""
+    out = collections.defaultdict(list)
+    for p in glob.glob(os.path.join(d, "N*-s*.json")):
+        if re.search(r"/N\d+-s\d+\.json$", p):
+            r = load(p)
+            out[r["n"]].append(r)
+    for rs in out.values():
+        rs.sort(key=lambda r: r["seed"])
+    return out
+
+
+def verdict(rs):
+    """The majority over a rung's seeds: True, False, or None while two seeds disagree (a third decides)."""
+    hs = [r["holds"] is True for r in rs[:3]]
+    if len(hs) == 2 and hs[0] != hs[1]:
+        return None
+    return sum(hs) * 2 > len(hs)
+
+
+def plan(rs, ladder):
+    """(N, SEED) of the next ladder call, or None when the cell x arm is decided.
+
+    Walk the run rungs up from the start: a rung whose seeds disagree gets its third seed; at the first failure (by
+    majority) the last hold, then that failure, get seed 2; with no failure yet the climb goes on with seed 1, and at
+    the top the last hold gets seed 2. A failure that the seeds overturn lets the climb go on above it."""
+    last = None
+    for n in ladder:
+        got = rs.get(n)
+        if not got:
+            return n, 1
+        v = verdict(got)
+        if v is None:
+            return n, len(got) + 1
+        if v is False:
+            if last is not None and len(rs[last]) == 1:
+                return last, 2
+            if len(got) == 1:
+                return n, 2
+            return None
+        last = n
+    if last is not None and len(rs[last]) == 1:
+        return last, 2
+    return None
+
+
+def cmd_start(pred, cell, arm, *ladder):
+    lad = [int(x) for x in ladder]
+    try:
+        lo = int(load(pred)["cells"][cell][arm]["range"][0])
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+        sys.exit("chainlib: no cells.%s.%s.range[0] in %s (%s)" % (cell, arm, pred, e))
+    if lo not in lad:
+        print("chainlib: cells.%s.%s.range[0] = %d is not on the ladder %s" % (cell, arm, lo, lad), file=sys.stderr)
+        sys.exit(2)
+    print(lad[max(0, lad.index(lo) - 2)])
+
+
+def cmd_sealed(pred, key):
+    try:
+        ok = load(pred).get(key) is True
+    except (OSError, ValueError):
+        ok = False
+    sys.exit(0 if ok else 1)
+
+
+def cmd_row(inv, out, n, seed):
+    n, seed = int(n), int(seed)
+    got = [r for r in (load(inv).get("e24") or {}).get("rungs") or [] if r.get("n") == n]
+    if not got or not isinstance(got[-1].get("holds"), bool):
+        sys.exit("chainlib: no e24 row for N=%d in %s" % (n, inv))
+    r = got[-1]
+    g = os.path.join(r.get("dir") or "", "grace-rerun.json")
+    grace = load(g) if os.path.isfile(g) else None
+    dump({"n": n, "seed": seed, "holds": r["holds"], "label": None if r["holds"] else r.get("label"),
+          "worst_tail_p95": r.get("worst_tail_p95"), "dir": r.get("dir"),
+          "grace_rerun": grace is not None, "first_dir": grace["first_dir"] if grace else None,
+          "ladder_json": inv}, out)
+    print(json.dumps(r["holds"]), (None if r["holds"] else r.get("label")) or "-")
+
+
+def cmd_next(d, *ladder):
+    nx = plan(rows(d), [int(x) for x in ladder])
+    print("done" if nx is None else "%d %d" % nx)
+
+
+def fail_label(rs):
+    """The most common label among a rung's failing seeds (the first seed's on a tie)."""
+    labs = [r.get("label") for r in rs[:3] if r["holds"] is not True]
+    if not labs:
+        return None
+    c = collections.Counter(labs)
+    return max(labs, key=lambda x: (c[x], -labs.index(x)))
+
+
+def cmd_assemble(d, out, stage, point, arm, *ladder):
+    lad = [int(x) for x in ladder]
+    rs = rows(d)
+    rungs, n_max, stop = [], None, None
+    for n in lad:
+        if n not in rs:
+            break
+        v = verdict(rs[n])
+        rungs.append({"n": n, "holds": v, "label": None if v else fail_label(rs[n]),
+                      "seeds": [{k: r.get(k) for k in ("seed", "holds", "label", "dir", "grace_rerun", "first_dir")}
+                                for r in rs[n]]})
+        if v is False and stop is None:
+            stop = n
+        elif stop is None:
+            n_max = n
+    lab = fail_label(rs[stop]) if stop is not None else None
+    res = {"stage": stage, "point": point, "arm": arm, "ladder": lad, "start_n": lad[0],
+           "rule": "SPEC §4.1, v0.1 D4 (b): the last hold and the first failure each also run seed 2, a third seed "
+                   "where they disagree, the majority decides; N_max is the largest rung holding with every rung "
+                   "run below it holding",
+           "n_max": n_max, "stopped_at": stop, "stopped_by": "fail" if stop is not None else "top_of_ladder",
+           "censored": stop is None, "below_start": n_max is None, "label": lab, "rungs": rungs}
+    dump(res, out)
+    print("n_max=%s stopped_at=%s stopped_by=%s label=%s%s" % (n_max, stop, res["stopped_by"], lab,
+                                                                " (censored)" if stop is None else ""))
+
+
+def cmd_top(*dirs):
+    ns = [n for d in dirs for n in rows(d)]
+    if not ns:
+        sys.exit("chainlib: no rows in %s" % " ".join(dirs))
+    print(max(ns))
+
+
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def cmd_sha_write(out, *paths):
+    with open(out, "w") as f:
+        for p in paths:
+            f.write("%s  %s\n" % (sha(p), p))
+
+
+def cmd_sha_check(path):
+    bad = 0
+    for line in open(path):
+        if not line.strip():
+            continue
+        want, p = line.rstrip("\n").split("  ", 1)
+        got = sha(p) if os.path.isfile(p) else "missing"
+        if got != want:
+            print("%s: sha256 %s, binaries.sha256 has %s" % (p, got[:16], want[:16]))
+            bad += 1
+    sys.exit(1 if bad else 0)
+
+
+CMDS = {"start": cmd_start, "sealed": cmd_sealed, "row": cmd_row, "next": cmd_next, "assemble": cmd_assemble,
+        "top": cmd_top, "sha-write": cmd_sha_write, "sha-check": cmd_sha_check}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in CMDS:
+        sys.exit("usage: chainlib.py %s ..." % "|".join(CMDS))
+    CMDS[sys.argv[1]](*sys.argv[2:])

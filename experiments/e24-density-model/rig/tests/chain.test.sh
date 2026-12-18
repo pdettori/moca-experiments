@@ -1,53 +1,356 @@
 #!/usr/bin/env bash
-# experiments/e24-density-model/rig/tests/chain.test.sh: chain.sh's stage dispatch, profiles, binary checks and
-# idempotence, with stub commands and a stub sha256sum. Run: bash experiments/e24-density-model/rig/tests/chain.test.sh
+# experiments/e24-density-model/rig/tests/chain.test.sh: chain.sh's stages, guards, seeds, halts and idempotence, and
+# rung-grace.sh's grace-end re-run, with stub commands (E24_RUNG, E24_LADDER, E24_BASELINE, E24_SETUP, E24_SNAPSHOT),
+# cap.sh and turbo.sh on fake /proc and /sys roots, a fake predictions.json and a sudo stub. Nothing waits on a clock.
+# Run: bash experiments/e24-density-model/rig/tests/chain.test.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CHAIN=$HERE/../chain.sh
+RIG=$HERE/..
+CHAIN=$RIG/chain.sh
 fails=0
 check() { if [ "$2" = "$3" ]; then echo "  ok: $1"; else echo "  FAIL: $1 (want '$3', got '$2')"; fails=$((fails + 1)); fi; }
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-mkdir -p "$T/bin" "$T/out" "$T/path"
-cat >"$T/path/sha256sum" <<'S'
-#!/usr/bin/env bash
-case "$(basename "$1")" in
-microvm-worker) echo "904f7322a6e1b96d0000  $1" ;;
-microvm-worker-resident) echo "47a3a7f07e231e1c0000  $1" ;;
-e15-driver) echo "4971f732ec0376860000  $1" ;;
-microvm-worker-e17b) echo "${BAD_WORKER:-83b00169c41d060b}0000  $1" ;;
-e15-driver-e17b) echo "af058bb0f47107690000  $1" ;;
-esac
-S
-cat >"$T/stub" <<'S'
-#!/usr/bin/env bash
-echo "$(basename "$0") $* E17B=${E17B:-unset} E24=$E24 TAG=${E15_TAG:-}" >>"$STUB_CALLS"
-S
-chmod +x "$T/path/sha256sum" "$T/stub"
-cp "$T/stub" "$T/rung"
-cp "$T/stub" "$T/baseline"
-for b in microvm-worker microvm-worker-resident e15-driver microvm-worker-e17b e15-driver-e17b; do : >"$T/bin/$b"; done
-: >"$T/calls"
-run() { env PATH="$T/path:$PATH" STUB_CALLS="$T/calls" E24_BIN="$T/bin" E24_OUT="$T/out" E24_RUNG="$T/rung" E24_BASELINE="$T/baseline" bash "$CHAIN" "$@"; }
+mkdir -p "$T/bin" "$T/out" "$T/runs" "$T/path" "$T/proc" "$T/snap" "$T/state" \
+  "$T/sys/devices/system/cpu/cpu0/cpufreq" "$T/sys/devices/system/cpu/intel_pstate"
+echo intel_pstate >"$T/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver"
+NT=$T/sys/devices/system/cpu/intel_pstate/no_turbo
+echo 0 >"$NT"
+for b in microvm-worker-e24 null-responder-e24 e15-driver-e24; do echo "$b v1" >"$T/bin/$b"; done
+PIN=0123456789abcdef0123456789abcdef01234567
+pins() { printf 'E24_MOCA_PIN=%s\n' "$1" >"$T/pins.sh"; }
+pins 0000000000000000000000000000000000000000
+# host FULL|CAPPED [MEMAVAILABLE_KB]: the fake /proc (MemTotal 377 or 188 GiB; mem=192G on the capped command line).
+host() {
+  local kb=395316224 cmd="ro quiet"
+  [ "$1" = full ] || { kb=197132288; cmd="ro quiet mem=192G"; }
+  printf 'MemTotal:       %s kB\nMemFree:        1000 kB\nMemAvailable:   %s kB\n' "$kb" "${2:-150000000}" >"$T/proc/meminfo"
+  echo "BOOT_IMAGE=/vmlinuz $cmd" >"$T/proc/cmdline"
+}
+# pred SEALED CAPPED_SEALED: the fake predictions.json (ruling R1's schema).
+pred() {
+  cat >"$T/pred.json" <<J
+{"sealed": $1, "capped_sealed": $2,
+ "cells": {"A": {"e24-resident": {"range": [448, 512], "label": "cpu"}, "e24-sbx": {"range": [128, 192], "label": "cpu"},
+                 "e24-lease": {"range": [256, 320], "label": "cpu"}},
+           "B": {"e24-resident": {"range": [448, 512], "label": "cpu"}},
+           "C": {"e24-resident": {"range": [1024, 1280], "label": "memory_host"},
+                 "e24-sbx": {"range": [1280, 1536], "label": "cpu"}, "e24-lease": {"range": [1280, 1536], "label": "cpu"}}},
+ "freq": {}, "claims": {}, "model": {"cells": {}, "crossover_duty": 0.04}}
+J
+}
+pred false false
 
-out=$(run smoke)
-check "smoke: four arms, each under its profile" "$(tr '\n' ';' <"$T/calls")" \
-  "rung sbx 8 default E17B=unset E24=1 TAG=e24smoke;rung resident-inf 8 default E17B=unset E24=1 TAG=e24smoke;rung resident-300 8 default E17B=unset E24=1 TAG=e24smoke;rung ship-300 8 default E17B=1 E24=1 TAG=e24smoke;"
-check "smoke: one OK line per arm" "$(grep -c '^E24 smoke .* OK ' <<<"$out")" "4"
+# Stubs. Every call is a line in $STUB_CALLS.
+cat >"$T/rung" <<'S'
+#!/usr/bin/env bash
+echo "rung $1 $2 $3 tag=${E15_TAG:-} seed=${E15_SEED:-} wu=${E15_WARMUP_S:-} grace=${E15_GRACE_S:-} E24=${E24:-}" >>"$STUB_CALLS"
+d=$E24_RUNS/$3/$1/N$2${E15_TAG:+-$E15_TAG}
+mkdir -p "$d"
+echo "2026-12-18T00:00:00Z microvm-worker: relay=127.0.0.1:9643 lease=on lease_fpr_order=kernel" >"$d/worker.log"
+[ "$1 $2 $3" != "${RUNG_FAIL:-}" ] || exit 1
+S
+cat >"$T/baseline" <<'S'
+#!/usr/bin/env bash
+echo "baseline $1 $2 E24=${E24:-}" >>"$STUB_CALLS"
+mkdir -p "$E24_RUNS/$1/$2/N1"
+echo "{\"from\": \"$1 $2 no_turbo=$(cat "$NT_FILE")\"}" >"$E24_RUNS/$1/$2/N1/baseline.json"
+S
+# The ladder stub: one ladder.sh call (E15_LADDER_RUNGS is one rung). Its verdict is the last line of $SCEN matching
+# "ARM N SEED VERDICT", else "ARM * * upto:M" (holds up to M, cpu above), else hold. VERDICT: hold | fail:LABEL | none
+# (exit 4) | rigerr (exit 1, no ladder.json) | stale (exit 1 after writing a ladder.json that says the rung held).
+cat >"$T/ladder" <<'S'
+#!/usr/bin/env bash
+point=$1 arm=$2 n=$E15_LADDER_RUNGS seed=${E15_SEED:-1} tag=${E15_LADDER_TAG:-}
+echo "ladder $point $arm $n s$seed tag=$tag wu=${E15_WARMUP_S:-} rung=$(basename "${E15_RUNG:-}") E24=${E24:-}" >>"$STUB_CALLS"
+v=$(awk -v a="$arm" -v n="$n" -v s="$seed" '$1 == a && $2 == n && $3 == s { v = $4 } END { print v }' "$SCEN")
+if [ -z "$v" ]; then
+  m=$(awk -v a="$arm" '$1 == a && $2 == "*" { sub("upto:", "", $4); v = $4 } END { print v }' "$SCEN")
+  v=hold
+  [ -z "$m" ] || [ "$n" -le "$m" ] || v=fail:cpu
+fi
+holds=false lab=null by=fail rc=0
+case "$v" in
+hold | stale) holds=true by=top_of_ladder ;;
+fail:*) lab="\"${v#fail:}\"" ;;
+none) lab='"none"' by=none rc=4 ;;
+rigerr) exit 1 ;;
+esac
+dir=$E24_RUNS/$point/$arm/N$n${tag:+-$tag}
+mkdir -p "$dir"
+printf '{"point": "%s", "arm": "%s", "e24": {"stopped_by": "%s", "rungs": [{"n": %s, "holds": %s, "label": %s, "dir": "%s"}]}}\n' \
+  "$point" "$arm" "$by" "$n" "$holds" "$lab" "$dir" >"$E24_RUNS/$point/$arm/ladder.json"
+[ "$v" != stale ] || exit 1
+exit "$rc"
+S
+cat >"$T/setup" <<'S'
+#!/usr/bin/env bash
+echo "setup E24=${E24:-} profile=${E15_HOST_PROFILE:-}" >>"$STUB_CALLS"
+S
+cat >"$T/snapshot" <<'S'
+#!/usr/bin/env bash
+echo "snapshot $* E24=${E24:-} E17B=${E17B:-}" >>"$STUB_CALLS"
+mkdir -p "$E24_SNAPDIR/$4" && echo '{}' >"$E24_SNAPDIR/$4/manifest.json"
+S
+cat >"$T/cap" <<'S'
+#!/usr/bin/env bash
+echo "cap $*" >>"$STUB_CALLS"
+exec bash "$REAL_CAP" "$@"
+S
+cat >"$T/turbo" <<'S'
+#!/usr/bin/env bash
+echo "turbo $*" >>"$STUB_CALLS"
+exec bash "$REAL_TURBO" "$@"
+S
+for c in sudo reboot; do
+  # shellcheck disable=SC2016 # the stub's body, expanded when it runs
+  printf '#!/usr/bin/env bash\necho "%s $*" >>"$STUB_CALLS"\n[ "$1 ${SUDO_FAIL:-}" != "-n 1" ] || exit 1\n' "$c" >"$T/path/$c"
+done
+chmod +x "$T"/rung "$T"/baseline "$T"/ladder "$T"/setup "$T"/snapshot "$T"/cap "$T"/turbo "$T"/path/*
 : >"$T/calls"
-out=$(run smoke)
-check "smoke again: every arm skipped, nothing run" "$(grep -c SKIP <<<"$out")/$(wc -l <"$T/calls" | tr -d ' ')" "4/0"
-out=$(run cal sbx ship-300)
-check "cal: baseline.sh long ARM under each arm's profile" "$(tr '\n' ';' <"$T/calls")" \
-  "baseline long sbx E17B=unset E24=1 TAG=;baseline long ship-300 E17B=1 E24=1 TAG=;"
-: >"$T/calls"
-rm -f "$T/out"/cal-*.done
-out=$(BAD_WORKER=94fab348526fa4d4 run cal ship-300)
-check "cal: a wrong lease worker is refused and nothing runs" "$?/$(grep -c 'REFUSED microvm-worker-e17b' <<<"$out")/$(wc -l <"$T/calls" | tr -d ' ')" "1/1/0"
-out=$(run ladder)
-check "ladder before the seal: refused" "$?/$(grep -c REFUSED <<<"$out")" "2/1"
-out=$(run cal bogus)
-check "unknown arm: refused" "$?/$(grep -c 'REFUSED unknown arm' <<<"$out")" "1/1"
+: >"$T/scen"
+run() {
+  env PATH="$T/path:$PATH" STUB_CALLS="$T/calls" SCEN="$T/scen" NT_FILE="$NT" REAL_CAP="$RIG/cap.sh" REAL_TURBO="$RIG/turbo.sh" \
+    E24_OUT="$T/out" E24_BIN="$T/bin" E24_RUNS="$T/runs" E24_PROC="$T/proc" E24_SYS="$T/sys" E24_SNAPDIR="$T/snap" \
+    E24_PINS="$T/pins.sh" E24_PREDICTIONS="$T/pred.json" E24_MANIFEST="$T/state/manifest.md" \
+    E24_RUNG="$T/rung" E24_LADDER="$T/ladder" E24_BASELINE="$T/baseline" E24_SETUP="$T/setup" E24_SNAPSHOT="$T/snapshot" \
+    E24_CAP="$T/cap" E24_TURBO="$T/turbo" bash "$CHAIN" "$@"
+}
+calls() { tr '\n' ';' <"$T/calls"; }
+ncalls() { grep -c "$1" "$T/calls"; }
+reset() { : >"$T/calls"; }
+# jget FILE EXPR: a value from a JSON file (python expression over d).
+jget() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$1" "$2"; }
+host full
+
+echo "usage and bring-up"
+out=$(run bogus 2>&1)
+check "unknown stage: usage, exit 2" "$?/$(calls)" "2/"
+out=$(run smoke e24-bogus 2>&1)
+check "unknown arm: exit 2, nothing run" "$?/$(calls)" "2/"
+out=$(run bringup 2>&1)
+check "bringup refuses the placeholder pin, nothing run" "$?/$(grep -c 'REFUSED.*placeholder' <<<"$out")/$(calls)" "2/1/"
+pins "$PIN"
+out=$(SUDO_FAIL=1 run bringup 2>&1)
+check "bringup refuses when sudo -n perf stat fails, nothing built" "$?/$(grep -c 'REFUSED.*perf' <<<"$out")/$(calls)" \
+  "2/1/sudo -n perf stat -a -e msr/aperf/ sleep 1;"
+reset
+host capped
+out=$(run bringup 2>&1)
+check "bringup on the capped host: refused (host shape), nothing run" "$?/$(grep -c 'REFUSED.*MemTotal' <<<"$out")/$(calls)" "2/1/"
+host full
+out=$(run bringup 2>&1)
+check "bringup: exit 0" "$?" "0"
+check "bringup: perf, setup, the leaf, setup again, the banner rung" "$(calls)" \
+  "sudo -n perf stat -a -e msr/aperf/ sleep 1;setup E24=1 profile=fresh-metal;snapshot --ram-mb 1024 --leaf e17b-01234567-1024 E24=1 E17B=1;setup E24=1 profile=fresh-metal;rung e24-resident 1 default tag=e24banner seed= wu=0 grace= E24=1;"
+check "bringup prints the worker's banner" "$(grep -c 'banner.*lease_fpr_order=kernel' <<<"$out")" "1"
+check "bringup writes binaries.sha256 (three -e24 binaries)" "$(wc -l <"$T/out/binaries.sha256" | tr -d ' ')/$(grep -c e15-driver-e24 "$T/out/binaries.sha256")" "3/1"
+reset
+out=$(run bringup 2>&1)
+check "bringup again: every step skipped (the perf check only)" "$?/$(grep -c SKIP <<<"$out")/$(calls)" "0/5/sudo -n perf stat -a -e msr/aperf/ sleep 1;"
+reset
+
+echo "sha guard"
+echo "e15-driver-e24 v2" >"$T/bin/e15-driver-e24"
+out=$(run smoke 2>&1)
+check "sha guard: a changed binary refuses the stage, nothing run" "$?/$(grep -c 'REFUSED.*e15-driver-e24' <<<"$out")/$(calls)" "2/1/"
+echo "e15-driver-e24 v1" >"$T/bin/e15-driver-e24"
+mv "$T/out/binaries.sha256" "$T/sha.keep"
+out=$(run cal-full 2>&1)
+check "sha guard: no binaries.sha256 refuses the stage" "$?/$(grep -c 'REFUSED.*binaries.sha256' <<<"$out")/$(calls)" "2/1/"
+mv "$T/sha.keep" "$T/out/binaries.sha256"
+
+echo "calibration and smoke"
+out=$(run smoke 2>&1)
+check "smoke before cal-full: refused (no full-host baseline live)" "$?/$(grep -c 'REFUSED.*baseline' <<<"$out")/$(calls)" "2/1/"
+host capped
+out=$(run cal-full 2>&1)
+check "host shape: cal-full on 188 GiB refused" "$?/$(calls)" "2/"
+host full
+out=$(run cal-full 2>&1)
+check "cal-full: baseline.sh default ARM, three arms" "$?/$(calls)" \
+  "0/baseline default e24-resident E24=1;baseline default e24-sbx E24=1;baseline default e24-lease E24=1;"
+check "cal-full keeps a copy of each baseline" "$(jget "$T/out/cal-full-default-e24-sbx-baseline.json" 'd["from"]')" "default e24-sbx no_turbo=0"
+reset
+out=$(run smoke 2>&1)
+check "smoke: rung.sh ARM 8 default, tag e24smoke" "$?/$(calls)" \
+  "0/rung e24-resident 8 default tag=e24smoke seed= wu= grace= E24=1;rung e24-sbx 8 default tag=e24smoke seed= wu= grace= E24=1;rung e24-lease 8 default tag=e24smoke seed= wu= grace= E24=1;"
+check "smoke: one OK line per arm" "$(grep -c '^E24 smoke e24-.* OK ' <<<"$out")" "3"
+reset
+
+echo "cell A"
+out=$(run A 2>&1)
+check "seal guard: A refused while unsealed, nothing run" "$?/$(grep -c 'REFUSED.*sealed' <<<"$out")/$(calls)" "2/1/"
+out=$(run freq 2>&1)
+check "seal guard: freq refused while unsealed" "$?/$(calls)" "2/"
+pred true false
+host capped
+out=$(run A 2>&1)
+check "host shape: A on 188 GiB refused, nothing run" "$?/$(grep -c 'REFUSED.*MemTotal' <<<"$out")/$(calls)" "2/1/"
+host full
+# resident: holds to 448, cpu at 512, seeds agree. sbx: 192 s2 fails, s3 holds (majority hold); 256 fails. lease: the top.
+cat >"$T/scen" <<'X'
+e24-resident * * upto:448
+e24-sbx * * upto:192
+e24-sbx 192 2 fail:cpu
+e24-lease * * upto:1024
+X
+out=$(run A 2>&1)
+check "A: exit 0" "$?" "0"
+check "start two rungs below the sealed range (448-512 -> 320)" "$(grep -m1 'ladder default e24-resident' "$T/calls" | cut -d' ' -f4)" "320"
+check "start clamped to the ladder's first rung (sbx 128-192 -> 128)" "$(grep -m1 'ladder default e24-sbx' "$T/calls" | cut -d' ' -f4)" "128"
+check "A ladders: E24=1, rung-grace.sh as the rung, warm-up 1200" \
+  "$(grep '^ladder' "$T/calls" | grep -vc 'wu=1200 rung=rung-grace.sh E24=1')" "0"
+check "resident: one rung per call, seed 1 up to the failure, then seed 2 at the last hold and the first failure" \
+  "$(grep 'ladder default e24-resident' "$T/calls" | cut -d' ' -f4,5,6 | tr '\n' ';')" \
+  "320 s1 tag=;384 s1 tag=;448 s1 tag=;512 s1 tag=;448 s2 tag=s2;512 s2 tag=s2;"
+check "resident: seeds.json n_max 448, stopped at 512, cpu" \
+  "$(jget "$T/out/A-e24-resident-seeds.json" '(d["n_max"], d["stopped_at"], d["stopped_by"], d["label"])')" "(448, 512, 'fail', 'cpu')"
+check "seed majority: sbx 192 s1 hold, s2 fail, s3 hold -> hold" \
+  "$(grep 'ladder default e24-sbx' "$T/calls" | cut -d' ' -f4,5,6 | tr '\n' ';')" \
+  "128 s1 tag=;192 s1 tag=;256 s1 tag=;192 s2 tag=s2;192 s3 tag=s3;256 s2 tag=s2;"
+check "seed majority: sbx n_max 192" "$(jget "$T/out/A-e24-sbx-seeds.json" '(d["n_max"], [r["holds"] for r in d["rungs"] if r["n"] == 192][0])')" "(192, True)"
+check "lease: the ladder's top, seed 2 there, censored" \
+  "$(jget "$T/out/A-e24-lease-seeds.json" '(d["n_max"], d["stopped_by"], d["censored"], [len(r["seeds"]) for r in d["rungs"]][-1])')" \
+  "(1024, 'top_of_ladder', True, 2)"
+check "control at the top: rung.sh control 1024 default, after every arm" "$(tail -1 "$T/calls")" \
+  "rung control 1024 default tag=a2 seed= wu=1200 grace= E24=1"
+check "A: one DONE line per arm" "$(grep -c '^E24 A e24-[a-z]* DONE' <<<"$out")" "3"
+reset
+out=$(run A 2>&1)
+check "rerun skips done: A again runs nothing" "$?/$(calls)/$(grep -c SKIP <<<"$out")" "0//4"
+check "the chain never touched cap apply/undo or reboot" "$(grep -cE 'cap (apply|undo)|^reboot' "$T/calls")" "0"
+
+echo "frequency check"
+reset
+out=$(RUNG_FAIL="e24-resident 160 default" run freq 2>&1)
+check "freq: a failed rung exits 1" "$?/$(grep -c 'FAILED' <<<"$out")" "1/1"
+check "freq: turbo back on after the failed step" "$(cat "$NT")/$(ncalls 'turbo on')" "0/1"
+check "freq: the turbo-off baseline ran with no_turbo 1" "$(jget "$T/out/freq-default-e24-resident-baseline.json" 'd["from"]')" \
+  "default e24-resident no_turbo=1"
+reset
+out=$(run freq 2>&1)
+check "freq rerun: exit 0" "$?" "0"
+check "freq rerun: turbo off, baseline skipped, rungs 160 and 256 (tag noturbo, seed 1), turbo on, status" "$(calls)" \
+  "turbo off;rung e24-resident 160 default tag=noturbo seed=1 wu=1200 grace= E24=1;rung e24-resident 256 default tag=noturbo seed=1 wu=1200 grace= E24=1;turbo on;turbo status;"
+check "freq: no_turbo restored and matches the manifest" "$(cat "$NT")/$(grep -c 'TURBO .*no_turbo 0.*matches the manifest' <<<"$out")" "0/1"
+reset
+out=$(run freq 2>&1)
+check "freq again: all done, turbo untouched" "$?/$(calls)" "0/"
+
+echo "capped host"
+pred true true
+out=$(run cal-capped 2>&1)
+check "host shape: cal-capped on 377 GiB refused (cap.sh verify)" "$?/$(calls)" "2/cap verify;"
+host capped
+out=$(run B 2>&1)
+check "B before cal-capped: refused (the capped default baseline is not live)" "$?/$(grep -c 'REFUSED.*baseline' <<<"$out")" "2/1"
+host capped 3000000
+reset
+out=$(run cal-capped 2>&1)
+check "cal-capped: MemAvailable at idle under floor + 2048 MiB refused" "$?/$(grep -c 'REFUSED.*floor' <<<"$out")/$(calls)" "2/1/cap verify;"
+host capped
+reset
+out=$(run cal-capped 2>&1)
+check "cal-capped: default e24-resident, then lowduty for three arms" "$?/$(calls)" \
+  "0/cap verify;baseline default e24-resident E24=1;baseline lowduty e24-resident E24=1;baseline lowduty e24-sbx E24=1;baseline lowduty e24-lease E24=1;"
+check "cal-capped records the floor check" "$(tail -1 "$T/out/capped-host.txt" | grep -c 'cal-capped .*floor 1536 MiB, need > 3584 MiB: ok')" "1"
+reset
+pred true false
+out=$(run B 2>&1)
+check "seal guard: B refused without capped_sealed" "$?/$(grep -c 'REFUSED.*capped_sealed' <<<"$out")/$(calls)" "2/1/cap verify;"
+pred true true
+host full
+reset
+out=$(run C 2>&1)
+check "host shape: C on 377 GiB refused" "$?/$(calls)" "2/cap verify;"
+host capped
+reset
+out=$(run B 2>&1)
+check "B: exit 0, e24-resident only, tag b, b-s2 for seed 2" "$?/$(grep 'ladder default' "$T/calls" | cut -d' ' -f3-6 | tr '\n' ';')" \
+  "0/e24-resident 320 s1 tag=b;e24-resident 384 s1 tag=b;e24-resident 448 s1 tag=b;e24-resident 512 s1 tag=b;e24-resident 448 s2 tag=b-s2;e24-resident 512 s2 tag=b-s2;"
+check "B: no control rung" "$(ncalls 'rung control')" "0"
+
+echo "cell C: rig error, rerun, halt"
+printf 'e24-sbx 1024 1 stale\n' >"$T/scen"
+reset
+out=$(run C e24-sbx 2>&1)
+check "a ladder rig error stops the stage, exit 1" "$?/$(grep -c 'RIG_ERROR' <<<"$out")" "1/1"
+check "C ladders: lowduty, warm-up 3600, from two below 1280" "$(grep '^ladder' "$T/calls" | cut -d' ' -f2,4,7 | tr '\n' ';')" \
+  "lowduty 768 wu=3600;lowduty 1024 wu=3600;"
+check "a stale ladder.json after a rig error is never read (no row)" "$([ -e "$T/out/C-e24-sbx/N1024-s1.json" ] && echo row)" ""
+: >"$T/scen"
+reset
+out=$(run C e24-sbx 2>&1)
+check "rerun skips done rungs: resumes at 1024" "$?/$(grep '^ladder' "$T/calls" | head -1 | cut -d' ' -f4,5)" "0/1024 s1"
+check "no control while the cell's arms are not done" "$(ncalls 'rung control')/$(grep -c 'control WAIT' <<<"$out")" "0/1"
+cat >>"$T/scen" <<'X'
+e24-resident 768 1 none
+X
+reset
+out=$(run C 2>&1)
+check "none halts chain: exit 4 and a HALT line" "$?/$(grep -c '^E24 C e24-resident HALT none' <<<"$out")" "4/1"
+check "none halts chain: nothing after the none rung" "$(tail -1 "$T/calls")/$(ncalls 'e24-lease')/$(ncalls 'rung control')" \
+  "ladder lowduty e24-resident 768 s1 tag= wu=3600 rung=rung-grace.sh E24=1/0/0"
+reset
+out=$(run C 2>&1)
+check "after a halt every stage is refused until HALT is cleared" "$?/$(grep -c 'REFUSED.*HALT' <<<"$out")/$(calls)" "2/1/"
+
+echo "rung-grace.sh"
+G=$RIG/rung-grace.sh
+mkdir -p "$T/g"
+cat >"$T/g/rung" <<'S'
+#!/usr/bin/env bash
+echo "rung $* tag=${E15_TAG:-} grace=${E15_GRACE_S:-}" >>"$STUB_CALLS"
+[ -z "${RUNG_RC:-}" ] || exit "$RUNG_RC"
+d=$E24_RUNS/$3/$1/N$2${E15_TAG:+-$E15_TAG}
+[ ! -e "$d" ] || mv "$d" "$d.prev-x"
+mkdir -p "$d"
+echo "{\"unseeded_sessions\": ${UNSEEDED:-0}, \"repeat_required\": ${REPEAT:-false}, \"grace\": ${E15_GRACE_S:-300}}" >"$d/record.json"
+echo "{\"grace_s\": ${E15_GRACE_S:-300}}" >"$d/params.json"
+S
+cat >"$T/g/art.py" <<'P'
+import sys
+print("yes" if '"grace": 300' in open(sys.argv[1] + "/record.json").read() else "no")
+P
+chmod +x "$T/g/rung"
+grun() { env STUB_CALLS="$T/calls" E24_RUNS="$T/runs" E24_RUNG="$T/g/rung" E24_GRACE_ARTEFACT="$T/g/art.py" bash "$G" "$@"; }
+printf 'import sys\nprint("no")\n' >"$T/g/no.py"
+reset
+E15_TAG=s2 E24_GRACE_ARTEFACT="$T/g/no.py" env STUB_CALLS="$T/calls" E24_RUNS="$T/runs" E24_RUNG="$T/g/rung" bash "$G" e24-sbx 256 default
+check "no grace-end artefact: one rung, the directory as rung.sh left it" "$?/$(calls)/$([ -L "$T/runs/default/e24-sbx/N256-s2" ] && echo link)" \
+  "0/rung e24-sbx 256 default tag=s2 grace=;/"
+reset
+E15_TAG=s2 grun e24-sbx 320 default
+rc=$?
+D=$T/runs/default/e24-sbx/N320-s2
+check "grace-end artefact: re-run once with E15_GRACE_S=900, tag s2-g900" "$rc/$(calls)" \
+  "0/rung e24-sbx 320 default tag=s2 grace=;rung e24-sbx 320 default tag=s2-g900 grace=900;"
+check "the re-run's record is the one ladder.sh reads" "$(jget "$D/record.json" 'd["grace"]')/$(readlink "$D")" "900/N320-s2-g900"
+check "the first record is kept as N320-s2-g300" "$(jget "$D-g300/record.json" 'd["grace"]')" "300"
+check "grace-rerun.json names both records" "$(jget "$D-g900/grace-rerun.json" '(d["first_dir"].endswith("N320-s2-g300"), d["rerun_dir"].endswith("N320-s2-g900"))')" "(True, True)"
+reset
+grun e24-sbx 384 default
+check "seed 1 (no tag): the re-run is tag g900, the first N384-g300" \
+  "$(calls)/$(readlink "$T/runs/default/e24-sbx/N384")/$([ -d "$T/runs/default/e24-sbx/N384-g300" ] && echo kept)" \
+  "rung e24-sbx 384 default tag= grace=;rung e24-sbx 384 default tag=g900 grace=900;/N384-g900/kept"
+reset
+REPEAT=true grun e24-sbx 448 default
+check "a record ladder.sh will repeat is not counted: no re-run" "$(calls)" "rung e24-sbx 448 default tag= grace=;"
+reset
+REPEAT=true E15_TAG=s2-repeat grun e24-sbx 448 default
+check "the repeat's record counts: re-run" "$(ncalls 'tag=s2-repeat-g900 grace=900')" "1"
+reset
+UNSEEDED=3 grun e24-sbx 512 default
+check "an unseeded record (ladder.sh re-runs it with K doubled) is not counted: no re-run" "$(calls)" "rung e24-sbx 512 default tag= grace=;"
+reset
+RUNG_RC=1 grun e24-sbx 576 default
+check "a rung.sh failure: exit 1, no re-run" "$?/$(calls)" "1/rung e24-sbx 576 default tag= grace=;"
+reset
+grun e24-sbx 384 default
+check "a second artefact at the same tag moves the older first record aside" \
+  "$(readlink "$T/runs/default/e24-sbx/N384")/$(find "$T/runs/default/e24-sbx" -maxdepth 1 -name 'N384-g300.prev-*' | wc -l | tr -d ' ')" "N384-g900/1"
+
 if [ "$fails" = 0 ]; then
   echo "chain.test.sh: all checks passed"
 else
