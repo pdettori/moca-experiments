@@ -3,22 +3,31 @@
   "spec": "experiments/e24-density-model/SPEC.md",
   "section": "§10",
   "version": "0.2",
-  "status": "TEMPLATE, not predictions: every range and label is null until the rig calibration (PLAN Task 13); analysis/check_predictions.py rejects it until then. The user approves, then sealed and capped_sealed are set (SPEC §10).",
+  "status": "UNSEALED DRAFT 2026-12-19 for the user's approval (PLAN Task 13). Hand-written cell A from E15 metal's measured tail (pooled p95 slowdown of calls >= 1 s: resident 1.20 at N = 384, 1.28 at 448; SBX 1.25 at 320, 1.30 at 384) and E24's calibration and smoke; the model's cell A from analysis/density-model/resource.py with resource-params.json as committed. Cells B and C (both sets) and the crossover duty follow the capped calibration (rulings R24, R25) and seal as capped_sealed.",
   "sealed": false,
   "capped_sealed": false,
   "cells": {
     "A": {
       "e24-resident": {
-        "range": null,
-        "label": null
+        "range": [
+          384,
+          448
+        ],
+        "label": "cpu"
       },
       "e24-sbx": {
-        "range": null,
-        "label": null
+        "range": [
+          256,
+          320
+        ],
+        "label": "cpu"
       },
       "e24-lease": {
-        "range": null,
-        "label": null
+        "range": [
+          320,
+          384
+        ],
+        "label": "cpu"
       }
     },
     "B": {
@@ -57,16 +66,34 @@
     "cells": {
       "A": {
         "e24-resident": {
-          "range": null,
-          "label": null
-        },
-        "e24-sbx": {
-          "range": null,
-          "label": null
+          "n_cpu": 559.222814849249,
+          "n_mem": 2770.345588235294,
+          "range": [
+            512,
+            576
+          ],
+          "label": "cpu",
+          "below_ladder": false
         },
         "e24-lease": {
-          "range": null,
-          "label": null
+          "n_cpu": 559.1272803914153,
+          "n_mem": 5753.138238638438,
+          "range": [
+            512,
+            576
+          ],
+          "label": "cpu",
+          "below_ladder": false
+        },
+        "e24-sbx": {
+          "n_cpu": 554.840181627643,
+          "n_mem": 147550.75858888682,
+          "range": [
+            512,
+            576
+          ],
+          "label": "cpu",
+          "below_ladder": false
         }
       },
       "C": {
@@ -84,6 +111,61 @@
         }
       }
     },
-    "crossover_duty": null
+    "crossover_duty": null,
+    "inputs": {
+      "corpus_sha256": {
+        "default": "24050ae8ac96b4cd25e211ebaa961333009bdc6fa083b667909f1ae3ce8a3132",
+        "lowduty": "0790d748aff79df6fc0f60897b41bbaabb238131d6b1cafb84b6cffce36a0588"
+      },
+      "mem_total_mib": {
+        "full": 386535.0,
+        "capped": 192512.0
+      },
+      "n_probe": 256,
+      "seed": 1,
+      "window_s": 900.0,
+      "point_duty": {
+        "default": 0.0954,
+        "lowduty": 0.0149
+      },
+      "cells": {
+        "A": {
+          "point": "default",
+          "host": "full",
+          "warmup_s": 1200.0
+        },
+        "C": {
+          "point": "lowduty",
+          "host": "capped",
+          "warmup_s": 3600.0
+        }
+      },
+      "params": {
+        "spec": "experiments/e24-density-model/SPEC.md §10.2",
+        "status": "filled 2026-12-19 from the E24 smoke (N = 8, window 1200-2100 s) and E16, for the v0.2 seal (PLAN Task 13 step 1b)",
+        "c_cpu": 48,
+        "floor_mib": 1536,
+        "reserve_mib": 8192,
+        "standby_depth": 2,
+        "standby_mib": 20,
+        "life_core_s": {
+          "e24-sbx": 0.031,
+          "e24-lease": 0.031,
+          "e24-resident": 0
+        },
+        "m_vm_mib": {
+          "e24-resident": 136,
+          "e24-sbx": 20,
+          "e24-lease": 109
+        },
+        "sources": {
+          "e24-resident": "smoke N8-e24smoke: 104.8 MiB per VM at ages <= 35 min; x 1.30 to steady state = E16 long-rung plateau 148 MiB / E15 resident at the same ages 114 MiB (E15 metal vm-age, same corpus) -> 136",
+          "e24-lease": "smoke N8-e24smoke: 83.9 MiB per live lease VM; the same x 1.30 age factor -> 109",
+          "e24-sbx": "smoke N8-e24smoke: 20.3 MiB per live per-command VM (they live for one call; no ageing)",
+          "standby_mib": "a standby is a restored idle snapshot, the same as a per-command VM before its command: 20 MiB"
+        }
+      }
+    },
+    "params": "analysis/density-model/resource-params.json"
   }
 }

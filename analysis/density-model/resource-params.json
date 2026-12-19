@@ -1,19 +1,25 @@
 {
-  "spec": "experiments/e24-density-model/SPEC.md §10.2",
-  "status": "m_vm_mib and standby_mib are null until the calibration fills them; resource.py refuses any null",
+  "spec": "experiments/e24-density-model/SPEC.md \u00a710.2",
+  "status": "filled 2026-12-19 from the E24 smoke (N = 8, window 1200-2100 s) and E16, for the v0.2 seal (PLAN Task 13 step 1b)",
   "c_cpu": 48,
   "floor_mib": 1536,
   "reserve_mib": 8192,
   "standby_depth": 2,
-  "standby_mib": null,
+  "standby_mib": 20,
   "life_core_s": {
     "e24-sbx": 0.031,
     "e24-lease": 0.031,
     "e24-resident": 0
   },
   "m_vm_mib": {
-    "e24-resident": null,
-    "e24-sbx": null,
-    "e24-lease": null
+    "e24-resident": 136,
+    "e24-sbx": 20,
+    "e24-lease": 109
+  },
+  "sources": {
+    "e24-resident": "smoke N8-e24smoke: 104.8 MiB per VM at ages <= 35 min; x 1.30 to steady state = E16 long-rung plateau 148 MiB / E15 resident at the same ages 114 MiB (E15 metal vm-age, same corpus) -> 136",
+    "e24-lease": "smoke N8-e24smoke: 83.9 MiB per live lease VM; the same x 1.30 age factor -> 109",
+    "e24-sbx": "smoke N8-e24smoke: 20.3 MiB per live per-command VM (they live for one call; no ageing)",
+    "standby_mib": "a standby is a restored idle snapshot, the same as a per-command VM before its command: 20 MiB"
   }
 }
