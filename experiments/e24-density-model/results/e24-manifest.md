@@ -8,3 +8,7 @@
 - 2026-12-17T04:59:02Z installed E17b's driver (built from moca-experiments 651b9e65 driver/ at /srv/e15/src/e15/driver, sha256 af058bb0f4710769 = the E17b record) as /srv/e15/bin/e15-driver-e17b over setup's 7b591a42 build; worker microvm-worker-e17b 83b00169c41d060b = the E17b record | UNDO: cp -p /srv/e15/bin/e15-driver-e17b.pre-e24 /srv/e15/bin/e15-driver-e17b
 - 2026-12-17T05:00:36Z chain.sh smoke then cal (src 8865b1772a7aa5407bae73e158e53c9ea1d05e31); rungs under /srv/e15/runs/{default,long}/<arm>/ | UNDO: n/a (run outputs; teardown.sh stops rung units)
 - 2026-12-17T05:01:08Z copied the default-point N=1 baselines for the smoke rungs: E15 sbx/resident-inf/resident-300 from runs-pre-e17b-20261116 (sha256 9b2c23f8/7a34aec7/aa181a14 = committed E15 baselines), ship-300 from runs-e17b (14c23478) into /srv/e15/runs/default/<arm>/N1/baseline.json | UNDO: rm -rf /srv/e15/runs/default
+- 2026-12-18T19:32:50Z moved v0.1 chain output /srv/e15/e24 to /srv/e15/e24-v0.1 before the v0.2 chain (its .done files must not skip v0.2 steps) | UNDO: mv /srv/e15/e24-v0.1 /srv/e15/e24
+- 2026-12-18T19:32:50Z v0.2 chain.sh bringup (src ca25d71d4b5359d8fa409e6dfb331e7a8e3f048f, E24_MOCA_PIN 55236bf142387dcb6990775ef3f20f26f990cf10) | UNDO: see ~/e15-manifest.md (setup.sh logs its own undo lines)
+- 2026-12-18T19:40:46Z v0.2 chain.sh cal-full (src ca25d71d4b5359d8fa409e6dfb331e7a8e3f048f) | UNDO: n/a (run outputs under /srv/e15/runs/default/e24-*/)
+- 2026-12-19T20:41:55Z v0.2 chain.sh smoke (src 63aa323e4003047edfc274508a79c5af65c7e771, F1 delta) | UNDO: n/a (run outputs)

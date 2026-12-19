@@ -1,0 +1,40 @@
+{
+  "guard": {
+    "backwards": [],
+    "blind": false,
+    "budget_evictions_delta": 0,
+    "lease_ends": {},
+    "ok": true,
+    "resets_failed": 0
+  },
+  "holds": true,
+  "label": null,
+  "rig_error": null,
+  "rule": {
+    "e15_condition4": {
+      "limit_ms": 347.74199999999996,
+      "p95_excess_ms": 114.78550000000094,
+      "pass": true
+    },
+    "holds": true,
+    "rules": {
+      "no_failures": true,
+      "no_refusals": true,
+      "pace": true,
+      "short_added": true,
+      "tail_slowdown": true
+    },
+    "short": {
+      "n": 80,
+      "p95_ms": 107.487
+    },
+    "tail": {
+      "pooled": {
+        "n": 20,
+        "p95": 1.0122553836344501
+      }
+    },
+    "unjudged": [],
+    "worst_tail_p95": 1.0122553836344501
+  }
+}
