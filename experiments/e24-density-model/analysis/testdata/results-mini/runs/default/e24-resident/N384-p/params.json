@@ -1,0 +1,8 @@
+{
+ "arm": "e24-resident",
+ "floor_mb": 1536,
+ "n": 384,
+ "point": "default",
+ "warmup_s": 100,
+ "window_s": 100
+}

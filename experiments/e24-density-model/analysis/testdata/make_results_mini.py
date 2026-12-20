@@ -38,9 +38,19 @@ RUNGS = [
     ("C", "lowduty", "e24-sbx", 3072, "", True, None, 36.0, 0.70, 0.84, 110.0, 1.18, 0.15, 0.015, 0, 1.06),
     ("C", "lowduty", "e24-lease", 1024, "", True, None, 12.0, 0.25, 0.35, 80.0, 1.08, 0.40, 0.015, 2, 1.03),
     ("C", "lowduty", "e24-lease", 1280, "", False, "cpu", 25.0, 0.81, 0.90, 40.0, 1.27, 0.33, 0.015, 7, 1.08),
+    # cell A′ (turbo off): tag prefix p, cell A's directories stay
+    ("Ap", "default", "e24-resident", 256, "p", True, None, 33.0, 0.66, 0.80, 338.0, 1.08, 0.92, 0.095, 0, 1.03),
+    ("Ap", "default", "e24-resident", 320, "p", True, None, 41.0, 0.82, 0.92, 334.0, 1.18, 0.91, 0.095, 0, 1.06),
+    ("Ap", "default", "e24-resident", 384, "p", False, "cpu", 49.0, 0.97, 0.99, 330.0, 1.34, 0.90, 0.095, 0, 1.15),
+    ("Ap", "default", "e24-sbx", 128, "p", True, None, 18.0, 0.36, 0.50, 354.0, 1.09, 0.95, 0.094, 0, 1.09),
+    ("Ap", "default", "e24-sbx", 192, "p", True, None, 26.0, 0.52, 0.66, 351.0, 1.21, 0.93, 0.095, 0, 1.18),
+    ("Ap", "default", "e24-sbx", 256, "p", False, "none", 31.0, 0.62, 0.75, 348.0, 1.29, 0.92, 0.095, 0, 1.26),
+    ("Ap", "default", "e24-lease", 256, "p", True, None, 34.0, 0.68, 0.82, 320.0, 1.10, 0.92, 0.095, 1, 1.04),
+    ("Ap", "default", "e24-lease", 320, "p", False, "cpu", 47.0, 0.95, 0.99, 312.0, 1.30, 0.91, 0.095, 2, 1.12),
 ]
 START = {("A", "e24-resident"): 128, ("A", "e24-sbx"): 128, ("A", "e24-lease"): 896, ("B", "e24-resident"): 128,
-         ("C", "e24-resident"): 512, ("C", "e24-sbx"): 2560, ("C", "e24-lease"): 1024}
+         ("C", "e24-resident"): 512, ("C", "e24-sbx"): 2560, ("C", "e24-lease"): 1024,
+         ("Ap", "e24-resident"): 256, ("Ap", "e24-sbx"): 128, ("Ap", "e24-lease"): 256}
 
 
 def stamp(t):
@@ -203,12 +213,14 @@ def main():
     freq_rung(160, 1.005)
     freq_rung(256, 1.05)
     rng = lambda lo, hi, lab: {"range": [lo, hi], "label": lab}  # noqa: E731
-    jdump({"sealed": True, "capped_sealed": True,
+    jdump({"sealed": True, "capped_sealed": True, "ap_sealed": True,
            "cells": {"A": {"e24-resident": rng(256, 320, "cpu"), "e24-sbx": rng(128, 192, "cpu"),
                            "e24-lease": rng(896, 1024, "cpu")},
                      "B": {"e24-resident": rng(128, 192, "cpu")},
                      "C": {"e24-resident": rng(512, 768, "memory_host"), "e24-sbx": rng(2048, 2560, "cpu"),
-                           "e24-lease": rng(1024, 1280, "cpu")}},
+                           "e24-lease": rng(1024, 1280, "cpu")},
+                     "Ap": {"e24-resident": rng(320, 384, "cpu"), "e24-sbx": rng(256, 320, "none"),
+                            "e24-lease": rng(384, 448, "cpu")}},
            "freq": {"n160_max": 1.01, "n256_max": 1.03},
            "claims": {"c_resident_memory": True, "c_others_plus2": True, "b_within_one_of_a": True,
                       "a_resident_lease_cpu": True},

@@ -1,0 +1,75 @@
+{
+ "arm": "e24-resident",
+ "below_ladder": false,
+ "censored": false,
+ "label": "cpu",
+ "ladder": [
+  128,
+  192,
+  256,
+  320,
+  384,
+  448,
+  512,
+  576,
+  640,
+  768,
+  896,
+  1024
+ ],
+ "n_max": 320,
+ "point": "default",
+ "rungs": [
+  {
+   "holds": true,
+   "label": null,
+   "n": 256,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/default/e24-resident/N256-p",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  },
+  {
+   "holds": true,
+   "label": null,
+   "n": 320,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/default/e24-resident/N320-p",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": true,
+     "label": null,
+     "seed": 1
+    }
+   ]
+  },
+  {
+   "holds": false,
+   "label": "cpu",
+   "n": 384,
+   "seeds": [
+    {
+     "dir": "/srv/e15/runs/default/e24-resident/N384-p",
+     "first_dir": null,
+     "grace_rerun": false,
+     "holds": false,
+     "label": "cpu",
+     "seed": 1
+    }
+   ]
+  }
+ ],
+ "sealed_start_n": 256,
+ "stage": "Ap",
+ "start_n": 256,
+ "stepped_down": false,
+ "stopped_at": 384,
+ "stopped_by": "fail"
+}

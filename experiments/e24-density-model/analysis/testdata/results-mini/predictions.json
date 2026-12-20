@@ -1,4 +1,5 @@
 {
+ "ap_sealed": true,
  "capped_sealed": true,
  "cells": {
   "A": {
@@ -21,6 +22,29 @@
     "range": [
      128,
      192
+    ]
+   }
+  },
+  "Ap": {
+   "e24-lease": {
+    "label": "cpu",
+    "range": [
+     384,
+     448
+    ]
+   },
+   "e24-resident": {
+    "label": "cpu",
+    "range": [
+     320,
+     384
+    ]
+   },
+   "e24-sbx": {
+    "label": "none",
+    "range": [
+     256,
+     320
     ]
    }
   },

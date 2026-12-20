@@ -285,9 +285,9 @@ def test_figures_skipped_without_matplotlib(tmp_path, monkeypatch, capsys):
 @pytest.mark.skipif(not HAVE_MPL, reason="matplotlib is not installed: the skip path is tested instead")
 def test_figures_one_per_cell(report):
     out, md = report
-    for c in "ABC":
+    for c in ("A", "B", "C", "Ap"):
         assert os.path.getsize(os.path.join(out, "fig-cell-%s.png" % c)) > 0
-        assert "fig-cell-%s.png" % c in md
+        assert "![cell %s](fig-cell-%s.png)" % (c, c) in md
 
 
 def test_no_chain_output_is_an_error(tmp_path):
@@ -331,3 +331,72 @@ def test_cell_a_claim_counts_resident_and_lease_only():
     a["e24-lease"] = {"n_max": 320, "censored": False, "label": "none"}
     assert R.score_claims({"A": a})["a_resident_lease_cpu"] == "fails"
     assert R.score_claims({"A": {"e24-sbx": a["e24-sbx"]}})["a_resident_lease_cpu"] == "not tested"
+
+
+def test_cell_ap_in_the_headline_and_rung_tables(report):
+    _, md = report
+    head = section(md, "Headline")
+    r = row(head, "Ap", "e24-resident")
+    assert r[2] == "320" and r[3] == "cpu" and r[4] == "384"  # N_max, what ran out, at the first failure N
+    assert r[5] == "49.0" and r[6] == "0.97" and r[7] == "0.99" and r[8] == "330.0"
+    assert row(head, "Ap", "e24-sbx")[3].startswith("none: no host resource ran out")
+    assert row(head, "A", "e24-resident")[2] == "192"  # cell A's own rows unchanged
+    rungs = section(md, "Rungs")
+    r = row(rungs, "Ap", "e24-sbx", "256", "1")
+    assert r[4] == "no (none)" and r[-1] == "default/e24-sbx/N256-p"  # the p tag: cell A's N256 stays
+    assert row(rungs, "A", "e24-resident", "256", "1")[-1] == "default/e24-resident/N256"
+
+
+def test_cell_ap_predictions_scored_and_model_a_against_ap(report):
+    _, md = report
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    r = row(hand, "Ap", "e24-resident")
+    assert r[2] == "320-384" and r[3] == "320" and r[4] == "in" and r[6] == "in"
+    r = row(hand, "Ap", "e24-sbx")
+    assert r[4] == "out, -1" and r[5] == "none" and r[6] == "in"
+    assert row(hand, "Ap", "e24-lease")[4] == "out, -2"
+    model = section(md, "Predictions, resource model (SPEC §10.2)")
+    assert "Ap" not in [l.split("|")[1].strip() for l in model.splitlines() if l.startswith("| ")]
+    # the sealed model cell A set, scored against A′ as information, in its own row group after cell A's score
+    assert row(model, "model cell A vs A′ (information)")
+    assert model.index("model cell A vs A′ (information)") > model.index("| A | e24-resident |")
+    r = row(model, "A vs A′", "e24-resident")
+    assert r[2] == "128-192" and r[3] == "320" and r[4] == "out, +2" and r[6] == "in"
+    assert row(model, "A vs A′", "e24-sbx")[4] == "out, -4" and row(model, "A vs A′", "e24-sbx")[6] == "out"
+    assert row(model, "A vs A′", "e24-lease")[4] == "out, -9"
+    assert row(model, "A", "e24-resident")[4] == "in"  # the sealed score against cell A is unchanged
+
+
+def test_ap_not_predicted_yet_before_ap_sealed(tmp_path):
+    """The committed shape before ap_sealed: cells.Ap null. A′'s rows say not predicted yet; the rest is scored."""
+    pred = json.load(open(os.path.join(MINI, "predictions.json")))
+    pred["ap_sealed"] = False
+    pred["cells"]["Ap"] = {a: {"range": None, "label": None} for a in pred["cells"]["Ap"]}
+    pf = tmp_path / "pred.json"
+    pf.write_text(json.dumps(pred))
+    assert R.main([RUNS, str(tmp_path / "out"), "--predictions", str(pf)]) == 0
+    md = open(tmp_path / "out" / "RESULTS.md").read()
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    assert row(hand, "Ap", "e24-sbx")[2] == "not predicted yet" and row(hand, "Ap", "e24-sbx")[3] == "192"
+    assert row(hand, "A", "e24-resident")[4] == "out, -1"
+    model = section(md, "Predictions, resource model (SPEC §10.2)")
+    assert row(model, "A vs A′", "e24-resident")[4] == "out, +2"  # information: needs no A′ seal
+
+
+def test_ap_not_run_reads_not_run(tmp_path):
+    import shutil
+    shutil.copytree(os.path.join(MINI, "chain"), tmp_path / "chain")
+    for a in ("e24-resident", "e24-sbx", "e24-lease"):
+        os.remove(tmp_path / "chain" / ("Ap-%s-seeds.json" % a))
+    out = tmp_path / "out"
+    assert R.main([RUNS, str(out), "--chain", str(tmp_path / "chain"),
+                   "--predictions", os.path.join(MINI, "predictions.json")]) == 0
+    md = open(out / "RESULTS.md").read()
+    assert "| Ap |" not in section(md, "Headline")
+    assert row(section(md, "Predictions, hand-written (SPEC §10.1)"), "Ap", "e24-resident")[3] == "not run"
+    assert row(section(md, "Predictions, resource model (SPEC §10.2)"), "A vs A′", "e24-lease")[3] == "not run"
+
+
+def test_figure_lines_name_the_cell():
+    assert R.figure_line("/x/fig-cell-Ap.png") == "![cell Ap](fig-cell-Ap.png)"
+    assert R.figure_line("fig-cell-C.png") == "![cell C](fig-cell-C.png)"

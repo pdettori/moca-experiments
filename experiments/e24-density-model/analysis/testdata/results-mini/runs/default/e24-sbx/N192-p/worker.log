@@ -1,0 +1,6 @@
+microvm-worker: attached, serving execs
+2027-01-15T07:59:30Z vmpool: restore phases id=vm-1 prep_us=1 wsimg_us=1 spawn_us=1
+2027-01-15T07:59:30Z vmpool: restore phases id=vm-2 prep_us=1 wsimg_us=1 spawn_us=1
+2027-01-15T07:59:30Z vmpool: restore phases id=vm-3 prep_us=1 wsimg_us=1 spawn_us=1
+2027-01-15T07:59:40Z vmpool: exec req=1 workspace_key="k1" kind=command vm=vm-1 cold="" exit=0 err=<nil> start_ms=1799999975000 dur_ms=1000.0
+2027-01-15T07:59:40Z vmpool: exec req=1 workspace_key="k2" kind=command vm=vm-2 cold="" exit=0 err=<nil> start_ms=1799999975000 dur_ms=1000.0

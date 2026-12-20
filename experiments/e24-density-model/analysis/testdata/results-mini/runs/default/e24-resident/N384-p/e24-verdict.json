@@ -1,0 +1,27 @@
+{
+ "guard": {
+  "budget_evictions_delta": 0,
+  "lease_ends": {
+   "reset": 48
+  },
+  "ok": true,
+  "resets_failed": 0
+ },
+ "holds": false,
+ "label": {
+  "evidence": {
+   "host_cpu_mean": 49.0
+  },
+  "label": "cpu"
+ },
+ "rig_error": null,
+ "rule": {
+  "e15_condition4": {
+   "limit_ms": 379.0,
+   "p95_excess_ms": 434.0,
+   "pass": false
+  },
+  "holds": false,
+  "worst_tail_p95": 1.34
+ }
+}

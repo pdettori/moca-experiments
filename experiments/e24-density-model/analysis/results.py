@@ -14,14 +14,19 @@ OUT_DIR gets:
                       MemAvailable); the per-rung table (results_tables.rung_row); cell A's long-call slowdown, e24-sbx
                       against e24-resident at equal host CPU; cell C's VM memory against age; the two prediction sets
                       scored separately (hand-written §10.1 with the §9 frequency check and the claims; the resource
-                      model §10.2 with its crossover duty)
+                      model §10.2 with its crossover duty, and, as information, the model's sealed cell A set
+                      scored against cell A′ in its own row group, "model cell A vs A′ (information)", SPEC §10.1)
   vm-age/             E16 vm_age.py's json and md per cell C rung
-  fig-cell-{A,B,C}.png  p95 tail slowdown (with the 1.25 line), host CPU, physical-core occupancy and MemAvailable
+  fig-cell-{A,B,C,Ap}.png  p95 tail slowdown (with the 1.25 line), host CPU, physical-core occupancy and MemAvailable
                       against N; skipped with a warning when matplotlib is not installed (it is used for figures only)
 
 A range scores in when the measured N_max is on it; out, with the signed number of ladder steps to the nearer end. A
 censored N_max (>= the top) above a range is out by at least that many steps. A null N_max (the ladder's first rung
 failed) counts as one step below the first rung.
+
+Cell A′ (SPEC §6, added 2026-12-20: cell A's point, arms and ladder with turbo off) is "Ap" in every table, as in the
+chain's file names (Ap-ARM-seeds.json) and predictions.json (cells.Ap); its rung dirs carry the tag p. The §9 rows read
+the noturbo rungs (N160-noturbo, N256-noturbo), which the chain's Ap or freq stage ran, whichever came first.
 """
 import argparse
 import json
@@ -33,8 +38,10 @@ import results_tables as T
 from check_predictions import CELL_ARMS, LADDERS, MODEL_CELLS, check_predictions
 from rule import TAIL_MAX
 
-CELLS = ("A", "B", "C")
-CELL_TITLE = {"A": "full host, default point", "B": "capped host, default point", "C": "capped host, lowduty point"}
+CELLS = ("A", "B", "C", "Ap")
+CELL_TITLE = {"A": "full host, default point", "B": "capped host, default point", "C": "capped host, lowduty point",
+              "Ap": "A′: full host, turbo off, default point"}
+MODEL_ON_AP = "model cell A vs A′ (information)"  # SPEC §10.1: the model's sealed cell A set scored against A′
 FREQ_DIRS = {"n160_max": "default/e24-resident/N160-noturbo", "n256_max": "default/e24-resident/N256-noturbo"}
 DUTY = {"B": 0.0954, "C": 0.0149}  # SPEC §6: the default and lowduty points' duty
 ARM_COLOR = {"e24-resident": "#2a78d6", "e24-sbx": "#eb6834", "e24-lease": "#1baf7a"}  # dataviz slots 1-3
@@ -144,25 +151,33 @@ def score_crossover(d, b_label, c_label):
     return ("consistent" if all(ok for _, ok in cons) else "inconsistent"), "; ".join(w for w, _ in cons)
 
 
+def score_rows(name, arms_pred, arms_meas, arms, ladder):
+    """score_table's rows for one cell: arms_pred {arm: {range, label}} against arms_meas {arm: measured()}, the rows'
+    first cell name."""
+    lines = []
+    for a in arms:
+        p, m = (arms_pred or {}).get(a), (arms_meas or {}).get(a)
+        if not p or p.get("range") is None:  # a cell before its seal (capped_sealed, ap_sealed: check_predictions)
+            lines.append("| %s | %s | not predicted yet | %s | - | - | - | %s |" % (
+                name, a, "not run" if m is None else nmax_text(m), "-" if m is None else m["label"] or "-"))
+            continue
+        rng = "%d-%d" % tuple(p["range"]) if p["range"][0] != p["range"][1] else str(p["range"][0])
+        if m is None:
+            lines.append("| %s | %s | %s | not run | - | %s | - | - |" % (name, a, rng, p["label"]))
+            continue
+        s = score_range(p["range"], m["n_max"], ladder)
+        lab = ("not tested (censored: no failure to label)" if m["censored"] else
+               "in" if m["label"] == p["label"] else "out")
+        lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
+            name, a, rng, nmax_text(m), fmt_score(s, m["censored"]), p["label"], lab, m["label"] or "-"))
+    return lines
+
+
 def score_table(cells_pred, meas, cell_names):
     lines = ["| cell | arm | predicted N_max | measured N_max | N_max | predicted label | label | measured label |",
              "|---|---|---|---|---|---|---|---|"]
     for c in cell_names:
-        for a in CELL_ARMS[c]:
-            p, m = (cells_pred.get(c) or {}).get(a), meas.get(c, {}).get(a)
-            if not p or p.get("range") is None:  # a capped cell before capped_sealed (check_predictions)
-                lines.append("| %s | %s | not predicted yet | %s | - | - | - | %s |" % (
-                    c, a, "not run" if m is None else nmax_text(m), "-" if m is None else m["label"] or "-"))
-                continue
-            rng = "%d-%d" % tuple(p["range"]) if p["range"][0] != p["range"][1] else str(p["range"][0])
-            if m is None:
-                lines.append("| %s | %s | %s | not run | - | %s | - | - |" % (c, a, rng, p["label"]))
-                continue
-            s = score_range(p["range"], m["n_max"], LADDERS[c])
-            lab = ("not tested (censored: no failure to label)" if m["censored"] else
-                   "in" if m["label"] == p["label"] else "out")
-            lines.append("| %s | %s | %s | %s | %s | %s | %s | %s |" % (
-                c, a, rng, nmax_text(m), fmt_score(s, m["censored"]), p["label"], lab, m["label"] or "-"))
+        lines += score_rows(c, cells_pred.get(c), meas.get(c), CELL_ARMS[c], LADDERS[c])
     return lines
 
 
@@ -277,6 +292,10 @@ def hand_section(pred, meas, runs):
 def model_section(pred, meas):
     m = pred["model"]
     lines = score_table(m["cells"], meas, MODEL_CELLS)
+    # SPEC §10.1: the model's cell A set assumes the 48 physical cores bind, the fixed-clock host A′ runs; scored
+    # against A′ as information, beside its sealed score against cell A
+    lines += ["| %s |%s" % (MODEL_ON_AP, " |" * 7)]
+    lines += score_rows("A vs A′", m["cells"].get("A"), meas.get("Ap"), CELL_ARMS["Ap"], LADDERS["Ap"])
     lab = lambda c: (meas.get(c, {}).get("e24-resident") or {}).get("label")  # noqa: E731
     lines += ["", "| check | prediction | score | against |", "|---|---|---|---|"]
     if m.get("crossover_duty") is None:  # the capped host's, sealed with capped_sealed
@@ -334,7 +353,7 @@ def figures(cells, out):
             for side in ("left", "bottom"):
                 ax.spines[side].set_color(GRID)
         axs[0].legend(frameon=False, fontsize=8, labelcolor=INK, loc="best")
-        axs[0].set_title("Cell %s, %s" % (c, CELL_TITLE[c]), color=INK, loc="left", fontsize=11)
+        axs[0].set_title("Cell %s, %s" % ("A′" if c == "Ap" else c, CELL_TITLE[c]), color=INK, loc="left", fontsize=11)
         axs[-1].set_xlabel("concurrent sessions N", color=INK2, fontsize=9)
         fig.tight_layout()
         p = os.path.join(out, "fig-cell-%s.png" % c)
@@ -342,6 +361,12 @@ def figures(cells, out):
         plt.close(fig)
         paths.append(p)
     return paths
+
+
+def figure_line(p):
+    """RESULTS.md's image line for fig-cell-<C>.png."""
+    name = os.path.basename(p)
+    return "![cell %s](%s)" % (name[len("fig-cell-"):-len(".png")], name)
 
 
 def _by_n(rows, key):
@@ -373,7 +398,8 @@ def main(argv=None):
     md = ["# E24 results", "",
           "Generated by `analysis/results.py` from the rung directories and the chain's seeds.json files "
           "(SPEC §10, §11). Predictions %s." % ("sealed" if pred.get("sealed") else "NOT sealed"), "",
-          "## Headline", ""] + headline(cells, meas)
+          "## Headline", "", "Cell Ap is cell A′: cell A's point, arms and ladder with turbo off (SPEC §6).", ""] + \
+        headline(cells, meas)
     md += ["", "## Rungs", "", "Memory per session: the window median of the summed session-VM memory ÷ N; standby "
            "VMs (never leased or exec'd yet) separately, not ÷ N. VM mapping: E17's VM identity replay (vm_age_lease.mapping, "
            "same-second restores reordered when the samples need it); when it is not valid the MiB columns are empty.",
@@ -390,7 +416,7 @@ def main(argv=None):
     md += ["", "## Predictions, resource model (SPEC §10.2)", ""] + (bad or model_section(pred, meas))
     md += ["", "## Figures", ""]
     md += (["figures skipped (matplotlib not installed)"] if figs is None else
-           ["![cell %s](%s)" % (os.path.basename(p)[9], os.path.basename(p)) for p in figs])
+           [figure_line(p) for p in figs])
     with open(os.path.join(a.out, "RESULTS.md"), "w") as fh:
         fh.write("\n".join(md) + "\n")
     return 0
