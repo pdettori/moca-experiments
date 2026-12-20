@@ -19,19 +19,29 @@
 #   A           full    cell A: default ladders, three arms, with seeds; then control
 #   freq        full    turbo.sh off; baseline.sh default e24-resident; rungs 160 and 256 (tag noturbo, seed 1); turbo.sh
 #                       on (also on a failed step: EXIT trap); turbo.sh status must show the no_turbo the manifest recorded
+#   Ap          full    cell A′ (SPEC §6, added 2026-12-20), turbo off for the whole cell, as freq: turbo.sh off;
+#                       baseline.sh default ARM per arm, each live as noturbo (Ap's resident one also counts as freq's
+#                       baseline step); the ap_sealed check (below); with e24-resident, freq's two rungs (§9: the same
+#                       steps, judged as freq judges them, their .done freq's, freq-N160.done and freq-N256.done, so each
+#                       runs once, in whichever stage comes first); cell A's default ladders, three arms, with seeds,
+#                       tag prefix p (cell A's directories stay), no control rung (A2 is cell A's); turbo.sh on and its
+#                       status (EXIT trap)
 #   cal-capped  capped  baseline.sh default e24-resident; baseline.sh lowduty ARM, three arms
 #   B           capped  cell B: default ladder, e24-resident only, tag prefix b (cell A's directories stay), with seeds
 #   C           capped  cell C: lowduty ladders, three arms, warm-up 3600 (ladder.sh's repeat: 7200, K doubled); control
-# ARMs: a subset of the stage's (default all: e24-resident e24-sbx e24-lease; freq and B e24-resident).
+# ARMs: a subset of the stage's (default all: e24-resident e24-sbx e24-lease; freq and B e24-resident; Ap runs freq's
+# rungs only when e24-resident is one).
 #
 # Guards, each a refusal (exit 2) before anything runs: a HALT left by a none label; binaries.sha256 (every stage after
-# bringup); host shape: bringup, smoke, cal-full, A and freq need MemTotal > 300 GiB, cal-capped, B and C need `cap.sh
-# verify` and MemAvailable at idle above SH_HOST_MEM_FLOOR_MB (1536) + 2048 MiB (SPEC §6, recorded in capped-host.txt);
-# predictions.json "sealed" for A and freq, "capped_sealed" for B and C (ruling R1). Before a step runs, the N = 1
-# baseline it is judged on must be live ($OUT/baseline-POINT-ARM.live: full, noturbo or capped, written by the
-# baseline steps; freq and cal-capped replace default/e24-resident's).
+# bringup); host shape: bringup, smoke, cal-full, A, freq and Ap need MemTotal > 300 GiB, cal-capped, B and C need
+# `cap.sh verify` and MemAvailable at idle above SH_HOST_MEM_FLOOR_MB (1536) + 2048 MiB (SPEC §6, recorded in
+# capped-host.txt); predictions.json "sealed" for A, freq and Ap, "capped_sealed" for B and C (ruling R1). Ap's own
+# "ap_sealed" (cells.Ap) is checked after its calibrations, before its first measured rung: SPEC §10.1 writes cells.Ap
+# from A′'s turbo-off calibration, so an unsealed Ap calibrates, then refuses (exit 2, turbo back on). Before a step runs,
+# the N = 1 baseline it is judged on must be live ($OUT/baseline-POINT-ARM.live: full, noturbo or capped, written by
+# the baseline steps; freq and cal-capped replace default/e24-resident's, Ap every default one).
 #
-# Cells (SPEC §7): ladder A/B 128 192 256 320 384 448 512 576 640 768 896 1024, warm-up 1200 s; C 512 768 1024 1280 1536
+# Cells (SPEC §7): ladder A/B/A′ 128 192 256 320 384 448 512 576 640 768 896 1024, warm-up 1200 s; C 512 768 1024 1280 1536
 # 1792 2048 2560 3072, warm-up 3600 s. Start: two rungs below predictions.json cells[CELL][ARM].range[0], clamped to the
 # first rung; a start rung that fails steps down one rung at a time until a rung holds (E16's rule, ruling R9; N_max
 # null, below_ladder, when the ladder's first rung fails). C's rungs run with E15_K_MULT=2 from the start (ruling R10,
@@ -48,7 +58,7 @@
 # then removes HALT. That (stage, arm)'s later exit 4s write no HALT: each is a failed rung for the climb, the step-down
 # and the seeds, label none kept in its row, ladder.json and seeds.json, with one line "E24 STAGE ARM N=<n> seed=<s>
 # none ACKED (<reason>)"; with no ladder.json row it is a rig error. Any other (stage, arm) still halts. A freq rerun
-# with every step done still checks turbo.sh status against the manifest (R12). Control (A2): A and C end, once every
+# (or Ap rerun) with every step done still checks turbo.sh status against the manifest (R12), without switching turbo. Control (A2): A and C end, once every
 # arm of the cell is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up and K: C's x2), TOP the highest
 # rung any arm ran.
 #
@@ -113,12 +123,12 @@ refuse() {
   exit 2
 }
 usage() {
-  echo "usage: chain.sh bringup|cal-full|smoke|A|freq|cal-capped|B|C [ARM...]" >&2
+  echo "usage: chain.sh bringup|cal-full|smoke|A|freq|Ap|cal-capped|B|C [ARM...]" >&2
   exit 2
 }
 
 case "$STAGE" in
-bringup | cal-full | smoke | A) HOST=full STAGE_ARMS=("${ARMS3[@]}") ;;
+bringup | cal-full | smoke | A | Ap) HOST=full STAGE_ARMS=("${ARMS3[@]}") ;;
 freq) HOST=full STAGE_ARMS=(e24-resident) ;;
 cal-capped | C) HOST=capped STAGE_ARMS=("${ARMS3[@]}") ;;
 B) HOST=capped STAGE_ARMS=(e24-resident) ;;
@@ -166,6 +176,7 @@ fi
 case "$STAGE" in
 A | freq) $CL sealed "$PRED" sealed || refuse - "predictions.json ($PRED) is not \"sealed\": true (SPEC §10)" ;;
 B | C) $CL sealed "$PRED" capped_sealed || refuse - "predictions.json ($PRED) is not \"capped_sealed\": true (SPEC §10)" ;;
+Ap) $CL sealed "$PRED" sealed || refuse - "predictions.json ($PRED) is not \"sealed\": true (SPEC §10)" ;; # ap_sealed: below
 esac
 if [ "$STAGE" = bringup ]; then
   # perfsample.sh's event list, as it runs on every rung: one unknown event fails its whole perf stat call, and every
@@ -180,10 +191,11 @@ if [ "$STAGE" = bringup ]; then
 fi
 
 # --- steps -----------------------------------------------------------------------------------------------------------
-is_done() { [ -f "$OUT/$STAGE-$1.done" ]; }
-skip_line() { say "$1 SKIP (done $(cat "$OUT/$STAGE-$2.done"))"; }
-# step LABEL KEY CMD...: CMD once, its output in $OUT/STAGE-KEY.log; skipped when STAGE-KEY.done exists. STEP_NOTE, when
-# set, goes on the START line.
+# DONE_AS, when set (for one call), names the stage whose .done a step reads and writes: freq's rungs, which Ap runs too.
+is_done() { [ -f "$OUT/${DONE_AS:-$STAGE}-$1.done" ]; }
+skip_line() { say "$1 SKIP (done $(cat "$OUT/${DONE_AS:-$STAGE}-$2.done"))"; }
+# step LABEL KEY CMD...: CMD once, its output in $OUT/STAGE-KEY.log; skipped when STAGE-KEY.done exists (DONE_AS-KEY.done
+# when DONE_AS is set). STEP_NOTE, when set, goes on the START line.
 step() {
   local label=$1 key=$2 st=0 log=$OUT/$STAGE-$2.log
   shift 2
@@ -194,7 +206,7 @@ step() {
   say "$label START $(utc)${STEP_NOTE:+ $STEP_NOTE} log $log"
   "$@" >"$log" 2>&1 || st=$?
   if [ "$st" = 0 ]; then
-    utc >"$OUT/$STAGE-$key.done"
+    utc >"$OUT/${DONE_AS:-$STAGE}-$key.done"
     say "$label OK $(utc)"
   else
     say "$label FAILED exit $st (log $log)"
@@ -371,14 +383,26 @@ control() {
     env E15_TAG=a2 E15_WARMUP_S="$2" "${km[@]}" E15_WS_DELTA_MB="$dl" $RUNG control "$top" "$1"
 }
 
-# freq: turbo back on and checked against the manifest's recorded no_turbo (also from the EXIT trap).
+# freq and Ap: turbo off for the stage (turbo_off), back on and checked against the manifest's recorded no_turbo (also
+# from the EXIT trap). Their lines name the arm e24-resident in freq, "-" (the stage) in Ap; the log is STAGE-turbo.log.
 TURBO_OFF=0
+TURBO_LOG=$OUT/$STAGE-turbo.log
+TURBO_WHO=-
+[ "$STAGE" != freq ] || TURBO_WHO=e24-resident
+turbo_off() {
+  $TURBO off >>"$TURBO_LOG" 2>&1 || {
+    say "$TURBO_WHO TURBO turbo.sh off FAILED ($TURBO_LOG; exit 5: no intel_pstate, pin with cpupower, SPEC §9)"
+    exit 1
+  }
+  TURBO_OFF=1
+  say "$TURBO_WHO TURBO off"
+}
 # shellcheck disable=SC2329 # turbo_back and on_exit run from the EXIT trap
 turbo_back() {
   [ "$TURBO_OFF" = 1 ] || return 0
   TURBO_OFF=0
-  $TURBO on >>"$OUT/freq-turbo.log" 2>&1 || {
-    say "e24-resident TURBO turbo.sh on FAILED ($OUT/freq-turbo.log): restore by hand"
+  $TURBO on >>"$TURBO_LOG" 2>&1 || {
+    say "$TURBO_WHO TURBO turbo.sh on FAILED ($TURBO_LOG): restore by hand"
     return 1
   }
   turbo_check on
@@ -386,13 +410,23 @@ turbo_back() {
 # turbo_check WHAT: turbo.sh status's no_turbo must be the one the manifest's last turbo.sh off line recorded.
 turbo_check() {
   local got want
-  got=$($TURBO status 2>>"$OUT/freq-turbo.log" | awk '$1 == "no_turbo" { print $2 }')
+  got=$($TURBO status 2>>"$TURBO_LOG" | awk '$1 == "no_turbo" { print $2 }')
   want=$(sed -n 's/.* e24 turbo.sh off: no_turbo \([^ ]*\) -> 1 .*/\1/p' "$MANIFEST" 2>/dev/null | tail -1)
   if [ -z "$want" ] || [ "$got" != "$want" ]; then
-    say "e24-resident TURBO MISMATCH no_turbo ${got:-unknown}, the manifest recorded ${want:-nothing}"
+    say "$TURBO_WHO TURBO MISMATCH no_turbo ${got:-unknown}, the manifest recorded ${want:-nothing}"
     return 1
   fi
-  say "e24-resident TURBO $1: no_turbo $got, matches the manifest"
+  say "$TURBO_WHO TURBO $1: no_turbo $got, matches the manifest"
+}
+# freq_rungs: SPEC §9's rungs 160 and 256 (tag noturbo, seed 1, warm-up 1200), each judged (judge.py DIR e24-resident),
+# against the live noturbo baseline. Their .done are freq's in either stage (DONE_AS=freq): each runs once.
+freq_rungs() {
+  local n
+  for n in 160 256; do
+    DONE_AS=freq is_done "N$n" || need_live default e24-resident noturbo
+    DONE_AS=freq rung_step "e24-resident N=$n (turbo off)" "N$n" e24-resident "$RUNS/default/e24-resident/N$n-noturbo" \
+      env E15_TAG=noturbo E15_SEED=1 E15_WARMUP_S=1200 $RUNG e24-resident "$n" default || return 1
+  done
 }
 # shellcheck disable=SC2329
 on_exit() {
@@ -443,17 +477,39 @@ freq)
     turbo_check "rerun check" || exit 1 # ruling R12: a restore that failed its check never reruns as a success
     exit 0
   fi
-  $TURBO off >>"$OUT/freq-turbo.log" 2>&1 || {
-    say "e24-resident TURBO turbo.sh off FAILED ($OUT/freq-turbo.log; exit 5: no intel_pstate, pin with cpupower, SPEC §9)"
-    exit 1
-  }
-  TURBO_OFF=1
-  say "e24-resident TURBO off"
+  turbo_off
   step "e24-resident baseline (turbo off)" baseline baseline default e24-resident noturbo || exit 1
-  for n in 160 256; do
-    is_done "N$n" || need_live default e24-resident noturbo
-    rung_step "e24-resident N=$n (turbo off)" "N$n" e24-resident "$RUNS/default/e24-resident/N$n-noturbo" \
-      env E15_TAG=noturbo E15_SEED=1 E15_WARMUP_S=1200 $RUNG e24-resident "$n" default || exit 1
+  freq_rungs || exit 1
+  ;;
+Ap)
+  left=0
+  for arm in "${ARMS[@]}"; do is_done "default-$arm" && is_done "$arm" || left=1; done
+  case " ${ARMS[*]} " in *" e24-resident "*) DONE_AS=freq is_done N160 && DONE_AS=freq is_done N256 || left=1 ;; esac
+  if [ "$left" = 0 ]; then
+    for arm in "${ARMS[@]}"; do skip_line "$arm" "$arm"; done
+    turbo_check "rerun check" || exit 1 # ruling R12, as freq
+    exit 0
+  fi
+  # SPEC §10.1: cells.Ap is written from A′'s calibrations and sealed before its first measured rung
+  ap_gate() {
+    $CL sealed "$PRED" ap_sealed || refuse - "predictions.json ($PRED) is not \"ap_sealed\": true: A′'s turbo-off calibrations are done (live noturbo); write cells.Ap from them and cell A's rungs, seal it (SPEC §10.1), then rerun Ap"
+  }
+  cal_left=0
+  for arm in "${ARMS[@]}"; do is_done "default-$arm" || cal_left=1; done
+  [ "$cal_left" = 1 ] || ap_gate # calibrated already: refuse before switching turbo
+  turbo_off
+  for arm in "${ARMS[@]}"; do
+    step "$arm default (turbo off)" "default-$arm" baseline default "$arm" noturbo || exit 1
+  done
+  case " ${ARMS[*]} " in *" e24-resident "*)
+    # Ap's resident calibration is the §9 check's baseline (SPEC §8 step 4): freq's baseline step is done
+    [ -e "$OUT/freq-baseline.done" ] || cp -p "$OUT/Ap-default-e24-resident.done" "$OUT/freq-baseline.done"
+    ;;
+  esac
+  ap_gate
+  case " ${ARMS[*]} " in *" e24-resident "*) freq_rungs || exit 1 ;; esac
+  for arm in "${ARMS[@]}"; do
+    cell_arm Ap default "$arm" 1200 p noturbo "" "${LADDER_AB[@]}" || exit $?
   done
   ;;
 cal-capped)

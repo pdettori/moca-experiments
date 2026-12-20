@@ -29,15 +29,17 @@ host() {
   printf 'MemTotal:       %s kB\nMemFree:        1000 kB\nMemAvailable:   %s kB\n' "$kb" "${2:-150000000}" >"$T/proc/meminfo"
   echo "BOOT_IMAGE=/vmlinuz $cmd" >"$T/proc/cmdline"
 }
-# pred SEALED CAPPED_SEALED: the fake predictions.json (ruling R1's schema).
+# pred SEALED CAPPED_SEALED [AP_SEALED]: the fake predictions.json (ruling R1's schema; cell A′'s ap_sealed, default false).
 pred() {
   cat >"$T/pred.json" <<J
-{"sealed": $1, "capped_sealed": $2,
+{"sealed": $1, "capped_sealed": $2, "ap_sealed": ${3:-false},
  "cells": {"A": {"e24-resident": {"range": [448, 512], "label": "cpu"}, "e24-sbx": {"range": [128, 192], "label": "cpu"},
                  "e24-lease": {"range": [256, 320], "label": "cpu"}},
            "B": {"e24-resident": {"range": [448, 512], "label": "cpu"}},
            "C": {"e24-resident": {"range": [1024, 1280], "label": "memory_host"},
-                 "e24-sbx": {"range": [1280, 1536], "label": "cpu"}, "e24-lease": {"range": [1280, 1536], "label": "cpu"}}},
+                 "e24-sbx": {"range": [1280, 1536], "label": "cpu"}, "e24-lease": {"range": [1280, 1536], "label": "cpu"}},
+           "Ap": {"e24-resident": {"range": [384, 448], "label": "cpu"}, "e24-sbx": {"range": [128, 192], "label": "cpu"},
+                  "e24-lease": {"range": [256, 320], "label": "cpu"}}},
  "freq": {}, "claims": {}, "model": {"cells": {}, "crossover_duty": 0.04}}
 J
 }
@@ -51,6 +53,7 @@ d=$E24_RUNS/$3/$1/N$2${E15_TAG:+-$E15_TAG}
 mkdir -p "$d"
 echo "2026-12-18T00:00:00Z microvm-worker: relay=127.0.0.1:9643 lease=on lease_fpr_order=kernel" >"$d/worker.log"
 echo "rung $1 $2 $3 tag=${E15_TAG:-} delta=${E15_WS_DELTA_MB:-} km=${E15_K_MULT:-}" >>"$DCALLS"
+echo "rung $1 $2 no_turbo=$(cat "$NT_FILE")" >>"$TCALLS"
 [ "$1 $2 $3" != "${RUNG_FAIL:-}" ] || exit 1
 S
 cat >"$T/baseline" <<'S'
@@ -80,6 +83,7 @@ cat >"$T/ladder" <<'S'
 point=$1 arm=$2 n=$E15_LADDER_RUNGS seed=${E15_SEED:-1} tag=${E15_LADDER_TAG:-}
 echo "ladder $point $arm $n s$seed tag=$tag wu=${E15_WARMUP_S:-} rung=$(basename "${E15_RUNG:-}") E24=${E24:-} km=${E15_K_MULT:-}" >>"$STUB_CALLS"
 echo "ladder $arm $n s$seed delta=${E15_WS_DELTA_MB:-} km=${E15_K_MULT:-}" >>"$DCALLS"
+echo "ladder $arm $n s$seed no_turbo=$(cat "$NT_FILE")" >>"$TCALLS"
 v=$(awk -v a="$arm" -v n="$n" -v s="$seed" '$1 == a && $2 == n && $3 == s { v = $4 } END { print v }' "$SCEN")
 if [ -z "$v" ]; then
   m=$(awk -v a="$arm" '$1 == a && $2 == "*" { sub("upto:", "", $4); v = $4 } END { print v }' "$SCEN")
@@ -144,10 +148,11 @@ PERF="sudo -n perf stat -a -x, -e cycles,instructions,LLC-loads,LLC-load-misses,
 : >"$T/dcalls"
 : >"$T/mcalls"
 : >"$T/mscen"
+: >"$T/tcalls"
 run() {
   env PATH="$T/path:$PATH" STUB_CALLS="$T/calls" SCEN="$T/scen" NT_FILE="$NT" REAL_CAP="$RIG/cap.sh" REAL_TURBO="$RIG/turbo.sh" \
     JUDGE_CALLS="$T/jcalls" E24_JUDGE="$T/judge" E24_PERFSAMPLE="${PERFSAMPLE_AT:-$PERFSAMPLE}" \
-    DCALLS="$T/dcalls" MCALLS="$T/mcalls" MSCEN="$T/mscen" E24_MEASURED_DELTA="$T/mdelta" \
+    DCALLS="$T/dcalls" MCALLS="$T/mcalls" MSCEN="$T/mscen" E24_MEASURED_DELTA="$T/mdelta" TCALLS="$T/tcalls" \
     E24_OUT="${OUT_AT:-$T/out}" E24_BIN="$T/bin" E24_RUNS="$T/runs" E24_PROC="$T/proc" E24_SYS="$T/sys" E24_SNAPDIR="$T/snap" \
     E24_PINS="$T/pins.sh" E24_PREDICTIONS="$T/pred.json" E24_MANIFEST="$T/state/manifest.md" \
     E24_RUNG="$T/rung" E24_LADDER="$T/ladder" E24_BASELINE="$T/baseline" E24_SETUP="$T/setup" E24_SNAPSHOT="$T/snapshot" \
@@ -158,7 +163,7 @@ jcalls() { tr '\n' ';' <"$T/jcalls"; }
 ncalls() { grep -c "$1" "$T/calls"; }
 dcalls() { grep "${1:-.}" "$T/dcalls" | tr '\n' ';'; }
 mcalls() { tr '\n' ';' <"$T/mcalls"; }
-reset() { : >"$T/calls"; : >"$T/jcalls"; : >"$T/dcalls"; : >"$T/mcalls"; }
+reset() { : >"$T/calls"; : >"$T/jcalls"; : >"$T/dcalls"; : >"$T/mcalls"; : >"$T/tcalls"; }
 # jget FILE EXPR: a value from a JSON file (python expression over d).
 jget() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$1" "$2"; }
 host full
@@ -542,6 +547,100 @@ out=$(OUT_AT=$O3 run B 2>&1)
 check "the ack is per stage: stage A's ack does not apply in B, exit 4, HALT written" \
   "$?/$([ -s "$O3/HALT" ] && echo halt)/$(grep -c '^E24 B e24-resident HALT none' <<<"$out")/$(grep -c ACKED <<<"$out")" "4/halt/1/0"
 rm -f "$O3/HALT"
+: >"$T/scen"
+
+echo "cell A′ (Ap: turbo off for the whole cell)"
+# A fourth chain state ($O4): cell A, done, left every default baseline live as full.
+O4=$T/out4
+mkdir -p "$O4"
+cp "$T/out/binaries.sha256" "$O4/"
+for a in e24-resident e24-sbx e24-lease; do echo full >"$O4/baseline-default-$a.live"; done
+host full
+pred false false true
+: >"$T/scen"
+: >"$T/mscen"
+reset
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap refused while not \"sealed\": exit 2, nothing run" "$?/$(grep -c 'REFUSED.*\"sealed\"' <<<"$out")/$(calls)" "2/1/"
+pred true false true
+host capped
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "host shape: Ap on 188 GiB refused, nothing run" "$?/$(grep -c 'REFUSED.*MemTotal' <<<"$out")/$(calls)" "2/1/"
+host full
+out=$(OUT_AT=$O4 run Ap e24-bogus 2>&1)
+check "Ap: an arm outside its three: usage, exit 2" "$?/$(calls)" "2/"
+# SPEC §10.1: cells.Ap is written from A′'s turbo-off calibrations, sealed before A′'s first measured rung
+pred true false false
+reset
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap while ap_sealed is false: turbo off before the first calibration, the three calibrations, then refused before any measured rung, turbo on (EXIT trap) and its status" \
+  "$?/$(grep -c 'REFUSED.*ap_sealed.*calibrations are done' <<<"$out")/$(calls)" \
+  "2/1/turbo off;baseline default e24-resident E24=1;baseline default e24-sbx E24=1;baseline default e24-lease E24=1;turbo on;turbo status;"
+check "Ap: no_turbo restored after the refusal, and matches the manifest" \
+  "$(cat "$NT")/$(grep -c '^E24 Ap - TURBO on: no_turbo 0, matches the manifest' <<<"$out")/$(grep -c '^E24 Ap - TURBO off$' <<<"$out")" "0/1/1"
+check "Ap: each calibration ran with turbo off and is marked live as noturbo" \
+  "$(for a in e24-resident e24-sbx e24-lease; do printf '%s %s;' "$(cat "$O4/baseline-default-$a.live")" "$(jget "$O4/Ap-default-$a-baseline.json" 'd["from"]')"; done)" \
+  "noturbo default e24-resident no_turbo=1;noturbo default e24-sbx no_turbo=1;noturbo default e24-lease no_turbo=1;"
+check "Ap: every calibration seed and probe guard-checked (judge.py --guard-only), nothing else judged" \
+  "$(grep -c -- ' --guard-only$' "$T/jcalls")/$(grep -vc -- '--guard-only' "$T/jcalls")" "12/0"
+check "Ap: the resident calibration is the §9 baseline: freq's baseline step counts as done" \
+  "$([ -e "$O4/freq-baseline.done" ] && echo "done")/$([ -e "$O4/freq-N160.done" ] && echo "done")" "done/"
+reset
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap again, calibrated, still not ap_sealed: refused before turbo is switched" \
+  "$?/$(grep -c 'REFUSED.*ap_sealed' <<<"$out")/$(calls)" "2/1/"
+pred true false true
+reset
+out=$(OUT_AT=$O4 RUNG_FAIL="e24-resident 160 default" run Ap 2>&1)
+check "Ap sealed: turbo off, calibrations skipped, the failed N=160 rung, then turbo on (EXIT trap) and its status" \
+  "$?/$(calls)/$(cat "$NT")" \
+  "1/turbo off;rung e24-resident 160 default tag=noturbo seed=1 wu=1200 grace= E24=1;turbo on;turbo status;/0"
+# resident: the start rung 256 is none on seeds 1 and 2 (acknowledged for Ap's resident); 192 holds. sbx: none at its
+# start rung, not acknowledged: halts.
+printf '%s\n' 'e24-resident * * upto:192' 'e24-resident 256 1 none' 'e24-resident 256 2 none' 'e24-sbx 128 1 none' >"$T/scen"
+echo "turbo off: no host resource binds at the fixed clock (investigated)" >"$O4/none-ack-Ap-e24-resident"
+echo "stage A's ack" >"$O4/none-ack-A-e24-sbx"
+reset
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap rerun: calibrations skipped, the two §9 rungs (tag noturbo, seed 1), the ladders, then turbo on and its status" \
+  "$?/$(head -3 "$T/calls" | tr '\n' ';')/$(tail -2 "$T/calls" | tr '\n' ';')" \
+  "4/turbo off;rung e24-resident 160 default tag=noturbo seed=1 wu=1200 grace= E24=1;rung e24-resident 256 default tag=noturbo seed=1 wu=1200 grace= E24=1;/turbo on;turbo status;"
+check "Ap: the §9 rungs judged as freq judges them" "$(jcalls)" \
+  "judge default/e24-resident/N160-noturbo e24-resident;judge default/e24-resident/N256-noturbo e24-resident;"
+check "Ap: turbo off at every rung and ladder call, restored after the halt" \
+  "$(grep -vc 'no_turbo=1$' "$T/tcalls")/$(grep -c . "$T/tcalls")/$(cat "$NT")" "0/7/0"
+check "Ap: resident ladder from two below 384 (256), tag prefix p (p-s2), warm-up 1200, K x1; acked none steps down (R9)" \
+  "$(grep 'ladder default e24-resident' "$T/calls" | cut -d' ' -f4-7,10 | tr '\n' ';')" \
+  "256 s1 tag=p wu=1200 km=;192 s1 tag=p wu=1200 km=;192 s2 tag=p-s2 wu=1200 km=;256 s2 tag=p-s2 wu=1200 km=;"
+check "Ap: the rungs' directories carry the p tag (cell A's stay)" \
+  "$(jget "$O4/Ap-e24-resident/N192-s2.json" 'd["dir"].split("/")[-1]')/$(jget "$O4/Ap-e24-resident/N256-s1.json" 'd["dir"].split("/")[-1]')" \
+  "N192-p-s2/N256-p"
+check "Ap: none-ack-Ap-e24-resident acknowledges that arm: ACKED lines, its seeds.json (stage Ap) done" \
+  "$(grep -c '^E24 Ap e24-resident N=256 seed=[12] none ACKED (turbo off: no host resource binds at the fixed clock (investigated))$' <<<"$out")/$(jget "$O4/Ap-e24-resident-seeds.json" '(d["stage"], d["n_max"], d["stopped_at"], d["label"], d["sealed_start_n"])')/$([ -e "$O4/Ap-e24-resident.done" ] && echo "done")" \
+  "2/('Ap', 192, 256, 'none', 256)/done"
+check "Ap: e24-sbx's none (no Ap ack; stage A's does not count) halts: start 128 (clamped), exit 4, HALT, lease never runs" \
+  "$(grep 'ladder default e24-sbx' "$T/calls" | cut -d' ' -f4-6 | tr '\n' ';')/$([ -s "$O4/HALT" ] && echo halt)/$(grep -c '^E24 Ap e24-sbx HALT none' <<<"$out")/$(ncalls e24-lease)" \
+  "128 s1 tag=p;/halt/1/0"
+check "Ap: the §9 rungs' .done are freq's" "$([ -e "$O4/freq-N160.done" ] && [ -e "$O4/freq-N256.done" ] && echo "done")" "done"
+rm -f "$O4/HALT" "$O4/none-ack-A-e24-sbx"
+printf '%s\n' 'e24-sbx * * upto:192' 'e24-lease * * upto:192' >"$T/scen"
+reset
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap rerun after the halt: exit 0, the §9 rungs and resident skipped, sbx resumes, lease from 128 (clamped)" \
+  "$?/$(ncalls '^rung')/$(ncalls 'ladder default e24-resident')/$(grep 'ladder default e24-lease' "$T/calls" | head -1 | cut -d' ' -f4-6)" \
+  "0/0/0/128 s1 tag=p"
+check "Ap: one DONE line per arm run, no control rung (A2 is cell A's), turbo restored" \
+  "$(grep -c '^E24 Ap e24-[a-z]* DONE' <<<"$out")/$(ncalls 'rung control')/$(cat "$NT")/$(tail -2 "$T/calls" | tr '\n' ';')" \
+  "2/0/0/turbo on;turbo status;"
+check "Ap: seeds.json per arm" "$(for a in e24-sbx e24-lease; do jget "$O4/Ap-$a-seeds.json" '(d["stage"], d["n_max"])'; done | tr '\n' ';')" \
+  "('Ap', 192);('Ap', 192);"
+reset
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap again: all done, turbo not switched, its status checked against the manifest (R12)" "$?/$(calls)" "0/turbo status;"
+reset
+out=$(OUT_AT=$O4 run freq 2>&1)
+check "freq after Ap: what Ap ran is skipped (baseline, N160, N256), turbo not switched, status checked" \
+  "$?/$(calls)/$(grep -c '^E24 freq e24-resident .* SKIP' <<<"$out")" "0/turbo status;/3"
 : >"$T/scen"
 
 echo "rung-grace.sh"

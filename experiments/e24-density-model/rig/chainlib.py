@@ -4,7 +4,7 @@
       -> the start rung (SPEC §7): two rungs of the cell's ladder (RUNG...) below the low end of
          PRED's cells[CELL][ARM].range, clamped to the first rung. Exit 2 when the range is missing or off the ladder.
   python3 chainlib.py sealed PRED KEY
-      -> exit 0 when PRED's KEY ("sealed" or "capped_sealed", ruling R1) is true, else 1
+      -> exit 0 when PRED's KEY ("sealed" or "capped_sealed", ruling R1; "ap_sealed", cell A′) is true, else 1
   python3 chainlib.py row LADDER_JSON ROW N SEED [WS_DELTA_MB]
       -> one ladder.sh call's e24 row for N (the counted record's verdict) into ROW; prints "holds label".
          A rung re-run by rung-grace.sh carries its grace-rerun.json (grace_rerun, first_dir); WS_DELTA_MB, the
