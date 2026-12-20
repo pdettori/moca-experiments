@@ -3,8 +3,8 @@
   "spec": "experiments/e24-density-model/SPEC.md",
   "section": "§10",
   "version": "0.2",
-  "status": "UNSEALED DRAFT 2026-12-19 for the user's approval (PLAN Task 13). Hand-written cell A from E15 metal's measured tail (pooled p95 slowdown of calls >= 1 s: resident 1.20 at N = 384, 1.28 at 448; SBX 1.25 at 320, 1.30 at 384) and E24's calibration and smoke; the model's cell A from analysis/density-model/resource.py with resource-params.json as committed. Cells B and C (both sets) and the crossover duty follow the capped calibration (rulings R24, R25) and seal as capped_sealed.",
-  "sealed": false,
+  "status": "SEALED 2026-12-19 for cell A and the frequency check, approved by the user (PLAN Task 13). Hand-written cell A from E15 metal's measured tail (pooled p95 slowdown of calls >= 1 s: resident 1.20 at N = 384, 1.28 at 448; SBX 1.25 at 320, 1.30 at 384) and E24's calibration and smoke; the model's cell A from analysis/density-model/resource.py with resource-params.json as committed. Cells B and C (both sets) and the crossover duty follow the capped calibration (rulings R24, R25) and seal as capped_sealed.",
+  "sealed": true,
   "capped_sealed": false,
   "cells": {
     "A": {
