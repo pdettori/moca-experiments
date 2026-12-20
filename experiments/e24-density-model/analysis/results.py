@@ -43,7 +43,7 @@ CLAIM_TEXT = {
     "c_resident_memory": "cell C: e24-resident runs out of memory",
     "c_others_plus2": "cell C: e24-sbx and e24-lease each hold at least two rungs more than e24-resident",
     "b_within_one_of_a": "cell B's e24-resident N_max is within one rung of cell A's",
-    "a_all_cpu": "cell A: every first failure is labelled cpu",
+    "a_resident_lease_cpu": "cell A: e24-resident's and e24-lease's first failures are labelled cpu",
 }
 
 
@@ -124,8 +124,9 @@ def score_claims(meas):
     a, b = get("A", "e24-resident"), get("B", "e24-resident")
     out["b_within_one_of_a"] = ("not tested" if a is None or b is None else
                                 "holds" if abs(_idx("B", b) - _idx("A", a)) <= 1 else "fails")
-    fails = [m["label"] for m in meas.get("A", {}).values() if not m["censored"]]
-    out["a_all_cpu"] = ("not tested" if not fails else "holds" if all(x == "cpu" for x in fails) else "fails")
+    fails = [m["label"] for a, m in meas.get("A", {}).items()
+             if a in ("e24-resident", "e24-lease") and not m["censored"]]
+    out["a_resident_lease_cpu"] = ("not tested" if not fails else "holds" if all(x == "cpu" for x in fails) else "fails")
     return out
 
 

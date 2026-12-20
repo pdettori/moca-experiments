@@ -205,7 +205,7 @@ def test_two_prediction_sets_scored_separately(report):
 def test_claims_and_frequency_scored(report):
     _, md = report
     hand = section(md, "Predictions, hand-written (SPEC §10.1)")
-    for key in ("c_resident_memory", "c_others_plus2", "b_within_one_of_a", "a_all_cpu"):
+    for key in ("c_resident_memory", "c_others_plus2", "b_within_one_of_a", "a_resident_lease_cpu"):
         assert row(hand, key)[2] == "holds", key
     assert row(hand, "freq N = 160")[3] == "in" and row(hand, "freq N = 256")[3] == "out"
     assert row(hand, "freq N = 160")[2] == "1.005"
@@ -238,7 +238,8 @@ def test_claims_unit():
          "C": {"e24-resident": {"n_max": 512, "censored": False, "label": "cpu"},
                "e24-sbx": {"n_max": 768, "censored": False, "label": "cpu"}}}
     c = R.score_claims(m)
-    assert c["a_all_cpu"] == "fails" and c["b_within_one_of_a"] == "fails"
+    assert c["a_resident_lease_cpu"] == "holds"  # sbx's memory_host label is not part of the claim (SPEC §10.1)
+    assert c["b_within_one_of_a"] == "fails"
     assert c["c_resident_memory"] == "fails" and c["c_others_plus2"] == "fails"  # sbx one rung up, lease missing
 
 
@@ -316,8 +317,17 @@ def test_first_seal_predictions_score_cell_a_only(tmp_path):
 
 
 def test_invalid_predictions_are_not_scored(tmp_path):
-    R.main([RUNS, str(tmp_path)])  # the committed template: every range null
+    R.main([RUNS, str(tmp_path), "--predictions", os.path.join(HERE, "testdata", "predictions-template.json")])
     md = open(tmp_path / "RESULTS.md").read()
     assert "| A | e24-resident | 192 | cpu |" in md  # the measurements are still reported
     for t in ("Predictions, hand-written (SPEC §10.1)", "Predictions, resource model (SPEC §10.2)"):
         assert section(md, t).strip().startswith("not scored: the predictions file is not valid")
+
+
+def test_cell_a_claim_counts_resident_and_lease_only():
+    a = {"e24-resident": {"n_max": 384, "censored": False, "label": "cpu"},
+         "e24-sbx": {"n_max": 256, "censored": False, "label": "none"}}
+    assert R.score_claims({"A": dict(a)})["a_resident_lease_cpu"] == "holds"
+    a["e24-lease"] = {"n_max": 320, "censored": False, "label": "none"}
+    assert R.score_claims({"A": a})["a_resident_lease_cpu"] == "fails"
+    assert R.score_claims({"A": {"e24-sbx": a["e24-sbx"]}})["a_resident_lease_cpu"] == "not tested"

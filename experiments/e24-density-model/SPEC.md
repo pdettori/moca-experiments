@@ -240,7 +240,9 @@ Written after the full-host calibration, from E15/E16 data and that calibration.
 contiguous ladder rungs, and the label of §4.2. Plus the §9 prediction, and these three:
 - in cell C, `resident-inf` runs out of memory and `sbx` and `lease` each hold at least two ladder rungs more;
 - cell B's `resident-inf` N_max is within one rung of cell A's;
-- in cell A, every first failure is labelled CPU.
+- in cell A, `resident-inf`'s and `lease`'s first failures are labelled CPU. `sbx`'s is predicted `none`: its tail
+  comes from each command starting in a cold VM, not from host contention (E15 metal reading 2), so it is expected to
+  fail near 30% host CPU, below the CPU label's threshold (user decision 2026-12-19, before the seal).
 
 ### 10.2 The resource model (user decision 2026-12-17)
 

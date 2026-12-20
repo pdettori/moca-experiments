@@ -1,0 +1,89 @@
+{
+  "experiment": "E24",
+  "spec": "experiments/e24-density-model/SPEC.md",
+  "section": "§10",
+  "version": "0.2",
+  "status": "TEMPLATE, not predictions: every range and label is null until the rig calibration (PLAN Task 13); analysis/check_predictions.py rejects it until then. The user approves, then sealed and capped_sealed are set (SPEC §10).",
+  "sealed": false,
+  "capped_sealed": false,
+  "cells": {
+    "A": {
+      "e24-resident": {
+        "range": null,
+        "label": null
+      },
+      "e24-sbx": {
+        "range": null,
+        "label": null
+      },
+      "e24-lease": {
+        "range": null,
+        "label": null
+      }
+    },
+    "B": {
+      "e24-resident": {
+        "range": null,
+        "label": null
+      }
+    },
+    "C": {
+      "e24-resident": {
+        "range": null,
+        "label": null
+      },
+      "e24-sbx": {
+        "range": null,
+        "label": null
+      },
+      "e24-lease": {
+        "range": null,
+        "label": null
+      }
+    }
+  },
+  "freq": {
+    "n160_max": 1.01,
+    "n256_max": 1.03
+  },
+  "claims": {
+    "c_resident_memory": true,
+    "c_others_plus2": true,
+    "b_within_one_of_a": true,
+    "a_resident_lease_cpu": true
+  },
+  "model": {
+    "code": "analysis/density-model/resource.py",
+    "cells": {
+      "A": {
+        "e24-resident": {
+          "range": null,
+          "label": null
+        },
+        "e24-sbx": {
+          "range": null,
+          "label": null
+        },
+        "e24-lease": {
+          "range": null,
+          "label": null
+        }
+      },
+      "C": {
+        "e24-resident": {
+          "range": null,
+          "label": null
+        },
+        "e24-sbx": {
+          "range": null,
+          "label": null
+        },
+        "e24-lease": {
+          "range": null,
+          "label": null
+        }
+      }
+    },
+    "crossover_duty": null
+  }
+}

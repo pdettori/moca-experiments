@@ -8,7 +8,7 @@ The file (controller ruling R1; rig/chainlib.py reads cells[CELL][ARM].range[0],
      "cells": {"A"|"B"|"C": {ARM: {"range": [lo, hi], "label": LABEL}}},     the hand-written set (SPEC §10.1)
      "freq": {"n160_max": float, "n256_max": float},                         the §9 prediction
      "claims": {"c_resident_memory": true, "c_others_plus2": true,           §10.1's three claims (the first in two)
-                "b_within_one_of_a": true, "a_all_cpu": true},
+                "b_within_one_of_a": true, "a_resident_lease_cpu": true},
      "model": {"cells": {"A"|"C": {...the same shape...}}, "crossover_duty": float}}   the resource model (§10.2)
 
 A range is two rungs of the cell's ladder, lo <= hi: every rung from lo to hi (contiguous by construction). The model's
@@ -34,7 +34,7 @@ MODEL_CELLS = ("A", "C")
 LABELS = ("memory_host", "memory_budget", "cpu", "none")
 MODEL_LABELS = ("cpu", "memory_host")
 BUDGET_ARM = "e24-lease"
-CLAIMS = ("c_resident_memory", "c_others_plus2", "b_within_one_of_a", "a_all_cpu")
+CLAIMS = ("c_resident_memory", "c_others_plus2", "b_within_one_of_a", "a_resident_lease_cpu")
 CAPPED_CELLS = ("B", "C")  # the capped host's cells: sealed with capped_sealed (SPEC §10)
 FREQ = ("n160_max", "n256_max")
 DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "predictions.json")

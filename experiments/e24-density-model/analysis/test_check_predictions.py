@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_predictions as C  # noqa: E402
 
-PRED = os.path.join(HERE, "..", "predictions.json")
+PRED = os.path.join(HERE, "testdata", "predictions-template.json")  # the null template as first committed (R13)
 
 
 def valid():
@@ -29,7 +29,7 @@ def valid():
     return {"sealed": False, "capped_sealed": False, "cells": cells,
             "freq": {"n160_max": 1.01, "n256_max": 1.03},
             "claims": {"c_resident_memory": True, "c_others_plus2": True, "b_within_one_of_a": True,
-                       "a_all_cpu": True},
+                       "a_resident_lease_cpu": True},
             "model": model}
 
 
@@ -81,8 +81,8 @@ def test_requires_section10_claims():
         del p["claims"][key]
         assert any("claims.%s" % key in e for e in C.check_predictions(p, C.LADDERS)), key
     p = valid()
-    p["claims"]["a_all_cpu"] = "yes"
-    assert any("claims.a_all_cpu" in e for e in C.check_predictions(p, C.LADDERS))
+    p["claims"]["a_resident_lease_cpu"] = "yes"
+    assert any("claims.a_resident_lease_cpu" in e for e in C.check_predictions(p, C.LADDERS))
     for key in ("n160_max", "n256_max"):
         p = valid()
         del p["freq"][key]
@@ -118,7 +118,7 @@ def test_model_set_validated():
     assert any("model" in e for e in C.check_predictions(p, C.LADDERS))
 
 
-def test_committed_template_is_rejected_and_keeps_the_chain_keys():
+def test_template_is_rejected_and_keeps_the_chain_keys():
     with open(PRED) as f:
         p = json.load(f)
     assert p["sealed"] is False and p["capped_sealed"] is False
@@ -163,7 +163,7 @@ def test_first_seal_still_needs_cell_a_freq_and_claims():
     for edit, word in ((lambda p: p["cells"]["A"]["e24-sbx"].update(range=None), "cells.A.e24-sbx.range"),
                        (lambda p: p["model"]["cells"]["A"]["e24-lease"].update(label=None), "model.cells.A.e24-lease"),
                        (lambda p: p["freq"].pop("n160_max"), "freq.n160_max"),
-                       (lambda p: p["claims"].pop("a_all_cpu"), "claims.a_all_cpu")):
+                       (lambda p: p["claims"].pop("a_resident_lease_cpu"), "claims.a_resident_lease_cpu")):
         p = first_seal()
         edit(p)
         assert any(word in e for e in C.check_predictions(p, C.LADDERS)), word

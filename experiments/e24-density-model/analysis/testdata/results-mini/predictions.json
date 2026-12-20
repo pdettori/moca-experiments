@@ -58,7 +58,7 @@
   }
  },
  "claims": {
-  "a_all_cpu": true,
+  "a_resident_lease_cpu": true,
   "b_within_one_of_a": true,
   "c_others_plus2": true,
   "c_resident_memory": true

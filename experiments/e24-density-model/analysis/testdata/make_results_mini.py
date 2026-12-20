@@ -211,7 +211,7 @@ def main():
                            "e24-lease": rng(1024, 1280, "cpu")}},
            "freq": {"n160_max": 1.01, "n256_max": 1.03},
            "claims": {"c_resident_memory": True, "c_others_plus2": True, "b_within_one_of_a": True,
-                      "a_all_cpu": True},
+                      "a_resident_lease_cpu": True},
            "model": {"cells": {"A": {"e24-resident": rng(128, 192, "cpu"), "e24-sbx": rng(448, 512, "cpu"),
                                      "e24-lease": rng(1024, 1024, "cpu")},
                                "C": {"e24-resident": rng(1024, 1280, "memory_host"),
