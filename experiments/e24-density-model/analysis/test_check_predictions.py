@@ -129,7 +129,8 @@ def test_template_is_rejected_and_keeps_the_chain_keys():
     errs = C.check_predictions(p, C.LADDERS, capped=True)
     assert any("cells.C.e24-sbx.range" in e for e in errs) and any("model.crossover_duty" in e for e in errs)
     assert set(p["cells"]) == {"A", "B", "C"} and set(p["model"]["cells"]) == {"A", "C"}
-    for cell, arms in C.CELL_ARMS.items():
+    for cell in ("A", "B", "C"):  # the template predates cell A′ (SPEC §6, added 2026-12-20)
+        arms = C.CELL_ARMS[cell]
         assert set(p["cells"][cell]) == set(arms)
         for arm in arms:
             assert p["cells"][cell][arm] == {"range": None, "label": None}
@@ -213,3 +214,98 @@ def test_cli_exit_codes(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     r = subprocess.run([py, os.path.join(HERE, "check_predictions.py"), PRED], capture_output=True, text=True)
     assert r.returncode == 1 and "cells.A.e24-resident.range" in r.stdout
+
+
+COMMITTED = os.path.join(HERE, "..", "predictions.json")
+
+
+def ap_cells():
+    return {"e24-resident": {"range": [512, 576], "label": "cpu"}, "e24-sbx": {"range": [320, 384], "label": "none"},
+            "e24-lease": {"range": [448, 512], "label": "cpu"}}
+
+
+def test_committed_predictions_are_valid_and_carry_the_ap_template():
+    """The sealed file stays valid; cell A′'s set is there as a template (null), its flag false."""
+    with open(COMMITTED) as f:
+        p = json.load(f)
+    assert p["sealed"] is True and p["ap_sealed"] is False
+    assert C.check_predictions(p) == []
+    assert p["cells"]["Ap"] == {a: {"range": None, "label": None} for a in C.ARMS3}
+    assert "Ap" not in p["model"]["cells"]
+    errs = C.check_predictions(p, ap=True)  # the --ap check names every null of A′'s set
+    assert sorted(e for e in errs) == sorted("cells.Ap.%s.%s is null" % (a, k) for a in C.ARMS3
+                                             for k in ("range", "label"))
+
+
+def test_cell_ap_is_deferred_until_ap_sealed_or_ap():
+    p = first_seal()
+    assert "Ap" not in p["cells"] and C.check_predictions(p) == []  # absent: as before A′
+    p["cells"]["Ap"] = {a: {"range": None, "label": None} for a in C.ARMS3}
+    p["ap_sealed"] = False
+    assert C.check_predictions(p) == []
+    assert any("cells.Ap.e24-sbx.range" in e for e in C.check_predictions(p, ap=True))
+    p["ap_sealed"] = True
+    errs = C.check_predictions(p)
+    assert any("cells.Ap.e24-resident.range" in e for e in errs) and any("cells.Ap.e24-lease.label" in e for e in errs)
+    del p["cells"]["Ap"]
+    assert any("cells.Ap is missing" in e for e in C.check_predictions(p))
+    p["cells"]["Ap"] = ap_cells()
+    assert C.check_predictions(p) == []
+    p["ap_sealed"] = "yes"
+    assert any("ap_sealed must be true or false" in e for e in C.check_predictions(p))
+
+
+def test_cell_ap_validated_as_a_hand_written_cell():
+    """Cell A′ runs cell A's ladder and arms; its labels are §4.2's (memory_budget for e24-lease only)."""
+    for edit, word in ((lambda a: a["e24-sbx"].update(range=[320, 352]), "cells.Ap.e24-sbx.range"),
+                       (lambda a: a["e24-resident"].update(range=[1280, 1536]), "cells.Ap.e24-resident.range"),
+                       (lambda a: a["e24-lease"].update(label="disk"), "cells.Ap.e24-lease.label"),
+                       (lambda a: a["e24-sbx"].update(label="memory_budget"), "cells.Ap.e24-sbx.label"),
+                       (lambda a: a["e24-sbx"].update(label=None), "cells.Ap.e24-sbx.label"),
+                       (lambda a: a.update({"control": {"range": [128, 192], "label": "cpu"}}), "cells.Ap.control")):
+        p = first_seal()
+        p["ap_sealed"] = True
+        p["cells"]["Ap"] = ap_cells()
+        edit(p["cells"]["Ap"])
+        assert any(word in e for e in C.check_predictions(p)), word
+    p = first_seal()
+    p["cells"]["Ap"] = ap_cells()
+    p["cells"]["Ap"]["e24-lease"]["range"] = [448, 400]  # filled in before ap_sealed: checked as usual
+    assert any("cells.Ap.e24-lease.range" in e for e in C.check_predictions(p))
+
+
+def test_model_has_no_cell_ap():
+    """SPEC §10.1: no resource-model set is generated for A′; the model's cell A is scored against it instead."""
+    for ap_sealed in (False, True):
+        p = first_seal()
+        p["ap_sealed"] = ap_sealed
+        p["cells"]["Ap"] = ap_cells()
+        p["model"]["cells"]["Ap"] = copy.deepcopy(p["model"]["cells"]["A"])
+        errs = C.check_predictions(p)
+        assert any(e.startswith("model.cells.Ap: ") for e in errs), errs
+        p["model"]["cells"]["Ap"] = None  # a null key is an error too: the model has no A′ set
+        assert any(e.startswith("model.cells.Ap: ") for e in C.check_predictions(p, ap=True))
+
+
+def test_ap_leaves_the_other_seals_unchanged():
+    p = first_seal()
+    p["ap_sealed"] = True
+    p["cells"]["Ap"] = ap_cells()
+    assert C.check_predictions(p) == []  # B, C and the crossover still deferred to capped_sealed
+    assert any("cells.B.e24-resident" in e for e in C.check_predictions(p, capped=True))
+    p["cells"]["A"]["e24-sbx"]["range"] = None
+    assert any("cells.A.e24-sbx.range" in e for e in C.check_predictions(p))
+
+
+def test_cli_ap_flag(tmp_path):
+    f = tmp_path / "p.json"
+    p = first_seal()
+    p["cells"]["Ap"] = {a: {"range": None, "label": None} for a in C.ARMS3}
+    f.write_text(json.dumps(p))
+    script = os.path.join(HERE, "check_predictions.py")
+    r = subprocess.run([sys.executable, script, str(f)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = subprocess.run([sys.executable, script, "--ap", str(f)], capture_output=True, text=True)
+    assert r.returncode == 1 and "cells.Ap.e24-resident.range" in r.stdout
+    r = subprocess.run([sys.executable, script], capture_output=True, text=True)  # the committed file
+    assert r.returncode == 0, r.stdout + r.stderr
