@@ -580,7 +580,7 @@ func (r *Replayer) runCallIn(ctx context.Context, key string, s Session, c Call,
 		if execCtx, terr = ls.bearerFor(ctx, timeoutS); terr != nil {
 			// No Exec was sent (execs 0): it is not the session's first call that ran.
 			rec.Status, rec.Cause, rec.Msg = "err", causeExecError, "minting the exec token: "+terr.Error()
-			rec.NotLease = ls.notLease
+			rec.NotLease, rec.FirstCut = ls.notLease, ls.firstCut
 			return rec, time.Now()
 		}
 	}
@@ -621,23 +621,6 @@ func (r *Replayer) runCallIn(ctx context.Context, key string, s Session, c Call,
 		if configRefusal(res.refused) && ls.configRefused == "" {
 			ls.configRefused = res.refused
 		}
-		if !ls.checked {
-			// E17B-R30: judge the session's first call that RAN an Exec. A refusal (memory-budget,
-			// host-memory, max-runs, busy; stale mode, lease-unsupported, the relay's permission and
-			// req_id_in_flight refusals, E17B-R41a) is answered before any lease work and carries no
-			// start, so it says nothing about the mode: first_refused (its row keeps its own cause and
-			// message), and the next call is the one judged.
-			if res.refused != "" && !hasStart(res.events) {
-				rec.FirstRefused = true
-			} else {
-				ls.checked = true
-				rec.FirstLease = true
-				if !hasStart(res.events) {
-					ls.notLease = true // the worker ran this session's first Exec outside a lease
-				}
-			}
-		}
-		rec.NotLease = ls.notLease
 	}
 	rec.Exit = res.exit
 	switch {
@@ -675,6 +658,10 @@ func (r *Replayer) runCallIn(ctx context.Context, key string, s Session, c Call,
 	}
 	if res.cause != "" {
 		rec.Status, rec.Cause, rec.Msg = "err", res.cause, res.msg
+	}
+	if ls != nil {
+		// After the cause is known: a cut call is judged on it (first_cut).
+		ls.judge(&rec, res)
 	}
 	rec.ObservedMs = ms(last.Sub(send))
 	return rec, last
