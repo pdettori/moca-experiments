@@ -491,6 +491,59 @@ check "C: every rung carries E15_K_MULT=2 and the arm's delta" "$?/$(dcalls '^la
 : >"$T/scen"
 : >"$T/mscen"
 
+echo "acknowledged none (none-ack-STAGE-ARM)"
+# A third chain state ($O3): the controller investigated a none on (A, e24-resident) and wrote $O3/none-ack-A-e24-resident
+# (first line: the reason). Its exit 4s are failed rungs; any other (stage, arm)'s still halt.
+O3=$T/out3
+mkdir -p "$O3"
+cp "$T/out/binaries.sha256" "$O3/"
+for a in e24-resident e24-sbx e24-lease; do echo full >"$O3/baseline-default-$a.live"; done
+printf 'turbo frequency loss, every CPU class slower together (investigated 2026-12-20)\nmore notes\n' \
+  >"$O3/none-ack-A-e24-resident"
+host full
+pred true true
+# the start rung 320 is none on seeds 1 and 2; 256 holds, above it cpu
+printf '%s\n' 'e24-resident * * upto:256' 'e24-resident 320 1 none' 'e24-resident 320 2 none' >"$T/scen"
+reset
+out=$(OUT_AT=$O3 run A e24-resident 2>&1)
+check "acked none: exit 0, no HALT, no HALT line" \
+  "$?/$([ -e "$O3/HALT" ] && echo halt)/$(grep -c 'HALT' <<<"$out")" "0//0"
+check "acked none: one ACKED line per exit 4 (seed 1 and the seed run), with the reason" \
+  "$(grep -c '^E24 A e24-resident N=320 seed=[12] none ACKED (turbo frequency loss, every CPU class slower together (investigated 2026-12-20))$' <<<"$out")" "2"
+check "acked none: a failed rung for the plan: step down to 256 (R9), then seeds at 256 and 320" \
+  "$(grep 'ladder default e24-resident' "$T/calls" | cut -d' ' -f4,5 | tr '\n' ';')" "320 s1;256 s1;256 s2;320 s2;"
+check "acked none: label none kept in the row, the moved ladder.json and seeds.json" \
+  "$(jget "$O3/A-e24-resident/N320-s1.json" '(d["holds"], d["label"])')/$(jget "$O3/A-e24-resident/ladder-N320-s1.json" 'd["e24"]["rungs"][0]["label"]')/$(jget "$O3/A-e24-resident-seeds.json" '(d["n_max"], d["stopped_at"], d["stepped_down"], d["label"])')" \
+  "(False, 'none')/none/(256, 320, True, 'none')"
+check "acked none: the arm is done" "$(grep -c '^E24 A e24-resident DONE' <<<"$out")/$([ -e "$O3/A-e24-resident.done" ] && echo "done")" "1/done"
+reset
+out=$(OUT_AT=$O3 run A e24-resident 2>&1)
+check "acked none: a rerun skips the done arm" "$?/$(grep -c '^ladder' "$T/calls")/$(grep -c '^E24 A e24-resident SKIP' <<<"$out")" "0/0/1"
+printf 'e24-sbx 128 1 none\n' >"$T/scen"
+reset
+out=$(OUT_AT=$O3 run A e24-sbx 2>&1)
+check "the ack is per arm: e24-sbx's none (no ack for it) still halts, exit 4, HALT written, no ACKED line" \
+  "$?/$([ -s "$O3/HALT" ] && echo halt)/$(grep -c '^E24 A e24-sbx HALT none' <<<"$out")/$(grep -c ACKED <<<"$out")" "4/halt/1/0"
+out=$(OUT_AT=$O3 run A e24-resident 2>&1)
+check "an existing HALT still refuses every stage, the acked arm's too" "$?/$(grep -c 'REFUSED.*HALT' <<<"$out")" "2/1"
+rm -f "$O3/HALT"
+printf 'e24-lease 128 1 none-nojson\n' >"$T/scen"
+echo "investigated" >"$O3/none-ack-A-e24-lease"
+reset
+out=$(OUT_AT=$O3 run A e24-lease 2>&1)
+check "an acked exit 4 with no ladder.json: a rig error (exit 1, no row), no HALT" \
+  "$?/$(grep -c 'RIG_ERROR' <<<"$out")/$([ -e "$O3/HALT" ] && echo halt)/$([ -e "$O3/A-e24-lease/N128-s1.json" ] && echo row)" "1/1//"
+rm -f "$O3/none-ack-A-e24-lease"
+host capped
+echo capped >"$O3/baseline-default-e24-resident.live"
+printf 'e24-resident 320 1 none\n' >"$T/scen"
+reset
+out=$(OUT_AT=$O3 run B 2>&1)
+check "the ack is per stage: stage A's ack does not apply in B, exit 4, HALT written" \
+  "$?/$([ -s "$O3/HALT" ] && echo halt)/$(grep -c '^E24 B e24-resident HALT none' <<<"$out")/$(grep -c ACKED <<<"$out")" "4/halt/1/0"
+rm -f "$O3/HALT"
+: >"$T/scen"
+
 echo "rung-grace.sh"
 G=$RIG/rung-grace.sh
 mkdir -p "$T/g"

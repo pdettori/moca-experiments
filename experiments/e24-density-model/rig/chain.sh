@@ -43,9 +43,14 @@
 # to $OUT/STAGE-ARM/ladder-N<n>-s<seed>.json and its row to N<n>-s<seed>.json; the result is $OUT/STAGE-ARM-seeds.json.
 # A ladder exit other than 0 or 4 is a rig error (its ladder.json is never read: it may be stale). Exit 4 (label none,
 # SPEC §2), on any call, a seed run's too, writes $OUT/HALT first (before ladder.json is read; ruling R12), prints
-# "E24 STAGE ARM HALT none" and runs nothing after it (rm HALT after the investigation). A freq rerun with every step
-# done still checks turbo.sh status against the manifest (R12). Control (A2): A and C end, once every arm of the cell
-# is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up and K: C's x2), TOP the highest rung any arm ran.
+# "E24 STAGE ARM HALT none" and runs nothing after it (rm HALT after the investigation). An investigated none can be
+# acknowledged for one (stage, arm): the controller writes $OUT/none-ack-STAGE-ARM by hand (first line: the reason),
+# then removes HALT. That (stage, arm)'s later exit 4s write no HALT: each is a failed rung for the climb, the step-down
+# and the seeds, label none kept in its row, ladder.json and seeds.json, with one line "E24 STAGE ARM N=<n> seed=<s>
+# none ACKED (<reason>)"; with no ladder.json row it is a rig error. Any other (stage, arm) still halts. A freq rerun
+# with every step done still checks turbo.sh status against the manifest (R12). Control (A2): A and C end, once every
+# arm of the cell is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up and K: C's x2), TOP the highest
+# rung any arm ran.
 #
 # The resident guard on every e24 rung (SPEC §5; final review I3): ladder rungs are judged by ladder.sh; every other e24
 # rung step (smoke, the freq rungs) runs `judge.py RUNG_DIR ARM` after its rung, and the N = 1 ones (the banner rung,
@@ -291,6 +296,13 @@ ladder_call() {
     say "$arm N=$n seed=$seed RIG_ERROR ladder.sh exit $lrc ($(tail -1 "$log")); its ladder.json is not read"
     return 1
   fi
+  # A none the controller acknowledged for this (stage, arm) ($OUT/none-ack-STAGE-ARM, first line the reason) is a
+  # failed rung like any other: no HALT, its label none kept in the row and the moved ladder.json.
+  local ack=$OUT/none-ack-$STAGE-$arm reason
+  if [ "$lrc" = 4 ] && [ -e "$ack" ]; then
+    reason=$(head -1 "$ack")
+    lrc=0
+  fi
   # A none label halts first (ruling R12): HALT is written before ladder.json is moved or read, so the chain halts even
   # when they fail.
   [ "$lrc" != 4 ] || echo "$STAGE $arm N=$n seed=$seed $(utc)" >"$OUT/HALT"
@@ -301,9 +313,10 @@ ladder_call() {
   fi
   [ -z "$res" ] || say "$arm N=$n seed=$seed holds=${res% *} label=${res#* }"
   if [ "$lrc" = 4 ]; then
-    say "$arm HALT none (N=$n seed=$seed: no host resource ran out, SPEC §2; investigate and report before the next cell, then rm $OUT/HALT)"
+    say "$arm HALT none (N=$n seed=$seed: no host resource ran out, SPEC §2; investigate and report before the next cell, then rm $OUT/HALT; to go on past later ones, write the reason to $ack first)"
     return 4
   fi
+  [ -z "${reason+x}" ] || say "$arm N=$n seed=$seed none ACKED (${reason:-no reason in $ack})"
   # the counted record's directory (the repeat's, the re-run's): the arm's next delta
   cdir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dir"] or "")' "$rd/N$n-s$seed.json" 2>/dev/null)
   note_delta "$STAGE" "$arm" "${cdir:-$RUNS/$point/$arm/N$n${tag:+-$tag}}"
