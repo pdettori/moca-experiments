@@ -59,6 +59,11 @@ staggered end-sessions both arms held 1536, the ladder's top.
 - **A headline N_max with no resource behind it.** If a cell's first failure has neither a CPU nor a memory label
   (§4.2), that is a finding like E15's 128: the cell's ladder stops, the cause is investigated and reported before
   the next cell runs, and the headline says "no host resource ran out".
+  - Once the cause is investigated, and with the user's OK, the controller acknowledges it for that (cell, arm). The
+    acknowledgement is a file `none-ack-CELL-ARM` holding the reason, recorded in the rig manifest.
+  - Later `none` failures of that cell and arm then count as ordinary failures, for the step-down and the seeds,
+    without halting. The label stays `none` in every record.
+  - Any other cell or arm still halts (user decision 2026-12-20).
 - A result set by a rig cap (workspaces, disk, the run cap, admission, the driver's timeout) instead of the host.
   The lease's admission budget is not a rig cap: it is how the lease ships (§5).
 - More than one N_max per cell. E15 reported four (sealed, abs, 1 s, CPU), and that is part of what confused readers.
@@ -193,15 +198,32 @@ not judged.
 | **A** | full | default | `resident-inf`, `sbx`, `lease` | CPU, every arm. Resident's N_max is the replacement for E15's 128 |
 | **B** | capped | default | `resident-inf` | CPU. Shows the cap does not matter at 9.5% duty |
 | **C** | capped | lowduty | `resident-inf`, `sbx`, `lease` | memory for `resident-inf` (~1,200 sessions at ~150 MiB/VM); CPU or ladder top for `sbx` and `lease` |
+| **A′** | full, **turbo off** | default | `resident-inf`, `sbx`, `lease` | CPU, at physical-core saturation. Added 2026-12-20 (below) |
 
 Planning estimates, not predictions: on the capped host memory and CPU cross near 4% duty. Above it CPU runs out
 first, below it memory does.
+
+**Cell A′, added 2026-12-20 (user decision).**
+- **What happened.** Cell A's first rung, `resident-inf` at N = 256, failed rule 4 alone, labelled `none`:
+  - `vcs` p95 slowdown 1.286, `write` 1.236;
+  - host CPU 26%, core occupancy 0.50, PSI 0;
+  - no failed calls or refusals, disk latency flat.
+- **The cause is the clock.** aperf/mperf was 1.36–1.42 against 1.58 idle, 11–15% fewer cycles per second. Every
+  CPU-executing class's median moved together (1.10–1.16), while `wait` stayed at 1.001 and IPC at 4.4–4.6.
+- **What it falsified.** §4.1's reasoning that the 1.25 limit lands at physical-core saturation came from E15's
+  pooled tail. The per-class p95 is stricter and binds on the turbo clock first, at about a quarter of CPU.
+- **What A′ is for.** Cell A, as sealed, measures the host at shipped clocks. Cell A′ runs the same point, arms and
+  ladder with turbo off (`intel_pstate/no_turbo` = 1 for the whole cell), so the clock is fixed. Its N = 1
+  calibrations are its own, with turbo off, so slowdown is measured against an idle host at the same clock. The
+  limit should then fall where the cores are shared: the "saturate CPU" reading.
+- **If A′'s first failure is also labelled `none`,** something other than the clock binds below core saturation.
+  That is investigated under the §2 anti-goal.
 
 ## 7. Ladders and warm-ups
 
 | cell | ladder | start | warm-up | why |
 |---|---|---|---|---|
-| A, B | 128, 192, 256, 320, 384, 448, 512, 576, 640, 768, 896, 1024 | two rungs below the sealed range's low end | 1200 s (E15 metal) | CPU decides; E15's warm-up keeps windows comparable |
+| A, B, A′ | 128, 192, 256, 320, 384, 448, 512, 576, 640, 768, 896, 1024 | two rungs below the sealed range's low end | 1200 s (E15 metal) | CPU decides; E15's warm-up keeps windows comparable |
 | C | 512, 768, 1024, 1280, 1536, 1792, 2048, 2560, 3072 | two rungs below the sealed range's low end | **3600 s**; drift repeat at 7200 s with K doubled | resident VMs grow for 1–3 h (E16 long rung: plateau ~150 MiB). A 1200 s warm-up sees VMs ≤ 55 min old, undercounts resident memory, and flatters resident ∞ |
 
 A cell's ladder runs to its first failure or its top. An N_max at the top is reported censored (≥).
@@ -213,7 +235,9 @@ A cell's ladder runs to its first failure or its top. An N_max at the top is rep
 2. **Calibration, full host.** N = 1 per arm at default (seeds 1–5 and the per-class probe, as E15 metal): the class
    medians m_class.
 3. **Predictions** (§10), then the seal.
-4. **Cell A**, then the **frequency check** (§9).
+4. **Cell A**, then **cell A′** (§6), with turbo off for the whole cell and turbo restored afterwards. Cell A′'s
+   resident N = 1 calibration is the §9 check's baseline, and the §9 rungs (160 and 256) are read from A′'s
+   resident ladder when it runs them; otherwise the §9 stage runs them.
 5. **Cap**: NUMA check, `mem=192G`, reboot, MemTotal and floor check.
 6. **Calibration, capped host**: N = 1 for `resident-inf` at default, and for all three arms at lowduty.
 7. **Cell B**, then **cell C**.
@@ -226,7 +250,7 @@ that the driver is `intel_pstate`, and otherwise pins the frequency with `cpupow
 off, then N = 160 and N = 256, seed 1 each. Prediction, sealed with §10: the median slowdown of CPU-executing calls
 of 10–60 s is ≤ 1.01 at 160 and ≤ 1.03 at 256 (turbo on, E15: 1.023 and 1.078). If it is not, the §1.1 explanation is
 wrong, and the report says so. Hyper-threading and cache sharing are then the named suspects, not tested here.
-This check is information: it changes no N_max.
+This check is information: it changes no N_max. Cell A′ (§6) extends it to every arm and up its ladder.
 
 ## 10. Predictions
 
@@ -243,6 +267,12 @@ contiguous ladder rungs, and the label of §4.2. Plus the §9 prediction, and th
 - in cell A, `resident-inf`'s and `lease`'s first failures are labelled CPU. `sbx`'s is predicted `none`: its tail
   comes from each command starting in a cold VM, not from host contention (E15 metal reading 2), so it is expected to
   fail near 30% host CPU, below the CPU label's threshold (user decision 2026-12-19, before the seal).
+
+**Cell A′** (§6, added 2026-12-20). Hand-written predictions per arm (an N_max range and a label), written from A′'s
+turbo-off calibration and cell A's measured rungs. They are sealed as `cells.Ap` with their own flag `ap_sealed`,
+before A′'s first measured rung. No resource-model set is generated for A′. The model's sealed cell A prediction
+assumes the 48 physical cores bind, which is the fixed-clock host A′ runs. So it is also scored against A′, as
+information, beside its sealed score against cell A.
 
 ### 10.2 The resource model (user decision 2026-12-17)
 
@@ -350,6 +380,10 @@ per N = 1 calibration.
 - Lease arm on main's shipped defaults with a 300 s idle timeout.
 - Hand-written predictions from E15/E16 and calibration (§10.1).
 - The resource model's C_cpu = 48 physical cores, sealed as an explicit parameter (§10.2).
+
+**Taken by the user, 2026-12-20**
+- Cell A stays as sealed. An investigated `none` may be acknowledged per (cell, arm) so the cell finishes (§2).
+- Cell A′, turbo off, is added after cell A (§6, §8, §10.1), to find the limit at a fixed clock.
 
 **Taken by the user, 2026-12-17 (paper side)**
 - A resource-level density model generates cells A and C's predictions, sealed with the hand-written ones and scored
