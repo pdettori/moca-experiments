@@ -226,6 +226,8 @@ if [ "${E17B:-}" = 1 ]; then
     }
     # shellcheck disable=SC1090
     . "$_e24_f"
+    # rung.sh's stale-baseline check: the driver-equivalence allowlist beside e24-pins.sh (driver-equivalence.txt)
+    E24_DRIVER_EQUIV=$(cd "${_e24_f%/*}" && pwd)/driver-equivalence.txt
   fi
   case "$E15_ROOT" in
   */e15-rig-test.*)

@@ -4741,6 +4741,68 @@ test_e24_rung_copies_baseline() {
     "$?/$([ -e "$RS/runs/default/sbx/N8/baseline.json" ] && echo copy || echo none)" "0/none"
   rm -f "$b"
 }
+# E24 (task EQ, user decision 2026-12-20): a listed driver equivalence (experiments/e24-density-model/rig/
+# driver-equivalence.txt: OLD NEW COMMIT REASON) keeps an N=1 baseline measured with the OLD driver for an arm whose
+# driver never gets --lease-end-reset (the only flag under which 94d014c's change runs). Every other case refuses as before.
+e24eqpins() { # OUT EQUIV: a test pin file (E24's pins) that points lib.sh's E24_DRIVER_EQUIV at EQUIV
+  printf 'E17B_MOCA_PIN=%s\nE24_MOCA_PIN=%s\nE24_DRIVER_EQUIV=%s\n' "$E17B_FIXPIN" "$E24_FIXPIN" "$2" >"$1"
+}
+e24n8() { python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])).get(sys.argv[2]), sort_keys=True))' "$RS/runs/default/$1/N8/params.json" "$2" 2>&1; }
+test_e24_rung_driver_equivalence() {
+  local b="$TMP/e24-eq-base.json" old="$TMP/e24-old-driver" eq="$TMP/e24-eq.txt" pins="$TMP/e24-eq-pins.sh" a new old_sha
+  local committed="$RIG/../../e24-density-model/rig/driver-equivalence.txt"
+  check "e24 equivalence: driver-equivalence.txt lists 05fa38c4 -> 526240f1 (94d014c) as its one entry" \
+    "$(grep -v '^#' "$committed" | grep -c .)/$(grep -c '^05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 94d014c first_cut is not judged not_lease; the change is reachable only with --lease-end-reset$' "$committed")" "1/1"
+  check "e24 equivalence: lib.sh finds driver-equivalence.txt beside e24-pins.sh under E24=1, defines nothing without it" \
+    "$(t24 fresh-metal 'echo "$E24_DRIVER_EQUIV"')/$(t17m fresh-metal 1 'echo "${E24_DRIVER_EQUIV:-none}"')" \
+    "$(cd "$RIG/../../e24-density-model/rig" && pwd)/driver-equivalence.txt/none"
+  e24rung e24-sbx >/dev/null # the -e24 binaries exist from here on
+  printf 'the driver before 94d014c\n' >"$old"
+  new=$(e24_sha "$RS/bin/e15-driver-e24")
+  old_sha=$(e24_sha "$old")
+  printf '# old new commit reason\n\n%s %s c0ffee1 a test equivalence\n%s %s e17b0001 the E17b driver, for the E24-unset case\n' \
+    "$old_sha" "$new" "$old_sha" "$(e24_sha "$RS/bin/e15-driver-e17b")" >"$eq"
+  e24eqpins "$pins" "$eq"
+  e24base "$b" "$old"
+  for a in e24-sbx e24-lease; do
+    SRUNG_N=8 SRUNG_BASELINE="$b" e24rung "$a" E15_TEST_PINS="$pins" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+    check "e24 equivalence: an $a N=8 rung on a baseline of a listed older driver runs (exit 0) and says so in one line" \
+      "$?/$(grep -c "^rung.sh: baseline driver ${old_sha:0:8} accepted as equivalent to ${new:0:8} (driver-equivalence.txt: c0ffee1)$" "$TMP/ship-rung.out")/$(grep -c 'accepted as equivalent' "$TMP/ship-rung.out")" "0/1/1"
+    check "e24 equivalence: $a's params.json records baseline_driver_equivalence {baseline, rung, commit}" \
+      "$(e24n8 "$a" baseline_driver_equivalence)" "{\"baseline\": \"$old_sha\", \"commit\": \"c0ffee1\", \"rung\": \"$new\"}"
+  done
+  e24base "$TMP/e24-eq-same.json" "$RS/bin/e15-driver-e24"
+  SRUNG_N=8 SRUNG_BASELINE="$TMP/e24-eq-same.json" e24rung e24-sbx E15_TEST_PINS="$pins" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 equivalence: a baseline of this rung's own driver needs no equivalence (none printed or recorded)" \
+    "$?/$(grep -c 'accepted as equivalent' "$TMP/ship-rung.out")/$(e24n8 e24-sbx baseline_driver_equivalence)" "0/0/null"
+  SRUNG_N=8 SRUNG_BASELINE="$b" e24rung e24-resident E15_TEST_PINS="$pins" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_RES_LEASE")"
+  check "e24 equivalence: e24-resident (its driver gets --lease-end-reset) on the same listed pair is refused (stale driver)" \
+    "$?/$(grep -c "stale N=1 baseline .*driver_bin_sha256 $old_sha, this rung has $new" "$TMP/ship-rung.out")/$(grep -c 'accepted as equivalent' "$TMP/ship-rung.out")" "1/1/0"
+  printf '%s %s c0ffee1 another pair only\n' "$(e24_sha "$RS/bin/e15-driver-e17b")" "$new" >"$TMP/e24-eq-other.txt"
+  e24eqpins "$TMP/e24-eq-other-pins.sh" "$TMP/e24-eq-other.txt"
+  SRUNG_N=8 SRUNG_BASELINE="$b" e24rung e24-sbx E15_TEST_PINS="$TMP/e24-eq-other-pins.sh" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 equivalence: an e24-sbx rung on a pair the file does not list is refused" \
+    "$?/$(grep -c "stale N=1 baseline .*driver_bin_sha256 $old_sha" "$TMP/ship-rung.out")" "1/1"
+  e24eqpins "$TMP/e24-eq-missing-pins.sh" "$TMP/no-such-equivalence.txt"
+  SRUNG_N=8 SRUNG_BASELINE="$b" e24rung e24-sbx E15_TEST_PINS="$TMP/e24-eq-missing-pins.sh" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 equivalence: a missing driver-equivalence.txt lists nothing (refused, naming the file)" \
+    "$?/$(grep -c "stale N=1 baseline .*driver_bin_sha256 $old_sha.*no-such-equivalence.txt" "$TMP/ship-rung.out")" "1/1"
+  python3 - "$b" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["corpus_sha256"] = "another-corpus"
+json.dump(d, open(sys.argv[1], "w"))
+PY
+  SRUNG_N=8 SRUNG_BASELINE="$b" e24rung e24-sbx E15_TEST_PINS="$pins" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "e24 equivalence: a listed driver pair with a corpus_sha256 mismatch is refused, naming the corpus" \
+    "$?/$(grep -c 'stale N=1 baseline .*corpus_sha256 another-corpus' "$TMP/ship-rung.out")/$(grep -c 'accepted as equivalent' "$TMP/ship-rung.out")" "1/1/0"
+  # E24 unset: the sealed check (the pin file still names a list with the E17b driver's pair)
+  e24base "$b" "$old"
+  SRUNG_N=8 SRUNG_BASELINE="$b" srung sbx E15_TEST_PINS="$pins"
+  check "e24 equivalence: with E24 unset a listed pair is refused as before (sealed behaviour)" \
+    "$?/$(grep -c "stale N=1 baseline .*driver_bin_sha256 $old_sha" "$TMP/ship-rung.out")/$(grep -c 'accepted as equivalent' "$TMP/ship-rung.out")" "1/1/0"
+  rm -f "$b" "$old" "$eq" "$pins" "$TMP"/e24-eq-*
+}
 test_e24_rung_banner() {
   local pair old new
   for pair in 'lease_reclaim_free=1MiB#lease_reclaim_free=5120MiB' 'lease_cache_drop=off/30m0s#lease_cache_drop=30s/30m0s' \
@@ -4894,6 +4956,7 @@ test_e24_worker_env
 test_e24_driver_flags
 test_e24_params_flags
 test_e24_rung_copies_baseline
+test_e24_rung_driver_equivalence
 test_e24_rung_banner
 test_e24_rung_starts_perfsample
 test_e24_setup_builds

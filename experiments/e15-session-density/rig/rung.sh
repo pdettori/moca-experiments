@@ -226,6 +226,15 @@ fi
 # The control arm (null responder) is exempt at every N: it checks A2 and transport only.
 baseline_path=null
 baseline_src=none
+# E24 (E24=1; user decision 2026-12-20): e24-resident's driver gets --lease-end-reset (lease_flag, below); decided here
+# because the stale check reads it. A rung whose driver does not get the flag may keep a baseline measured with an older
+# driver when the pair is listed in E24's driver-equivalence.txt (lib.sh E24_DRIVER_EQUIV) and the driver hash is the
+# only mismatch; the rung prints the acceptance and records it (params.json baseline_driver_equivalence).
+e24_end_reset=0
+[ "${E24:-}" != 1 ] || [ "$ARM" != e24-resident ] || e24_end_reset=1
+e24_equiv_file=""
+[ "${E24:-}" != 1 ] || [ "$e24_end_reset" = 1 ] || e24_equiv_file=${E24_DRIVER_EQUIV:?lib.sh sets it under E24=1}
+e24_equiv="" # "OLD NEW COMMIT" when the baseline was kept by an equivalence
 if [ "$ARM" = control ]; then
   baseline_src="none (control: A2 and transport only)"
 elif [ "${E20:-}" = 1 ] && [ "$N" != 1 ]; then
@@ -253,10 +262,28 @@ elif [ "$N" != 1 ]; then
   [ -f "$cand" ] || die "no N=1 baseline.json for $ARM matching point $POINT (run baseline.sh $POINT $ARM first)"
   stale=$(python3 -c '
 import json, sys
-cand, lib, drv, corpus, sig = sys.argv[1:6]
+cand, lib, drv, corpus, sig, equiv_file = sys.argv[1:7]
 d = json.load(open(cand))
+def listed(old, new):  # E24: the driver-equivalence.txt entry (OLD NEW COMMIT REASON) for this pair, or None
+    try:
+        lines = open(equiv_file).read().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        f = line.split(None, 3)
+        if len(f) == 4 and not f[0].startswith("#") and (f[0], f[1]) == (old, new):
+            return f[2]
+    return None
+equiv = None
 for k, want in (("library_sha256", lib), ("driver_bin_sha256", drv), ("corpus_sha256", corpus), ("point_sig", sig)):
     if want and d.get(k) != want:
+        if k == "driver_bin_sha256" and equiv_file:
+            c = listed(d.get(k), want)
+            if c:
+                equiv = "%s %s %s" % (d.get(k), want, c)
+                continue
+            print("%s %s, this rung has %s (not an equivalence listed in %s)" % (k, d.get(k), want, equiv_file))
+            sys.exit(0)
         print("%s %s, this rung has %s" % (k, d.get(k), want))
         sys.exit(0)
 for k in ("class_medians", "global_median_ms", "excess_p95_ms"):
@@ -265,7 +292,16 @@ for k in ("class_medians", "global_median_ms", "excess_p95_ms"):
         sys.exit(0)
 if d.get("n1_median_pace") is None:
     print("n1_median_pace missing or null \u2014 re-run baseline.sh")
-    sys.exit(0)' "$cand" "$lib_sha" "$drv_sha" "$want_corpus" "$want_sig")
+    sys.exit(0)
+if equiv:
+    print("=equiv " + equiv)' "$cand" "$lib_sha" "$drv_sha" "$want_corpus" "$want_sig" "$e24_equiv_file")
+  case "$stale" in "=equiv "*)
+    e24_equiv=${stale#=equiv }
+    stale=""
+    read -r eq_old eq_new eq_commit <<<"$e24_equiv"
+    printf 'rung.sh: baseline driver %s accepted as equivalent to %s (driver-equivalence.txt: %s)\n' "${eq_old:0:8}" "${eq_new:0:8}" "$eq_commit" >&2
+    ;;
+  esac
   [ -z "$stale" ] || die "stale N=1 baseline $cand: $stale; re-run baseline.sh $POINT $ARM"
   baseline_path=\"$cand\"
   baseline_src=$cand
@@ -601,7 +637,7 @@ e24_flag=()
 e24_rec=() # params.json's e24_driver_flags: lease_flag's --lease-end-reset and e24_flag, in the driver's argv order
 if [ "${E24:-}" = 1 ]; then
   case "$ARM" in e24-resident | e24-sbx | e24-lease) e24_flag=(--timeout-factor 1.5 --end-session-defer --end-session-rate "${E15_END_SESSION_RATE:-50}") ;; esac
-  [ "$ARM" != e24-resident ] || lease_flag+=(--lease-end-reset)
+  [ "$e24_end_reset" != 1 ] || lease_flag+=(--lease-end-reset)
   for f in "${lease_flag[@]}"; do [ "$f" != --lease-end-reset ] || e24_rec+=("$f"); done
   e24_rec+=("${e24_flag[@]}")
 fi
@@ -770,7 +806,7 @@ if [ "${E20:-}" = 1 ]; then
   e20_leaf=$(worker_snapimg)
 fi
 E15_LEASE_BANNER=$(grep -m1 'microvm-worker: relay=' "$DIR/worker.log" 2>/dev/null || true) E15_LEASE_CACHE_DROP=$lease_cache_drop \
-  E24_DRIVER_FLAGS="${e24_rec[*]}" python3 - "$DIR" <<PY
+  E24_DRIVER_FLAGS="${e24_rec[*]}" E24_BASELINE_EQUIV=$e24_equiv python3 - "$DIR" <<PY
 import hashlib, json, os, sys
 d = sys.argv[1]
 def sha(p):
@@ -877,6 +913,9 @@ p = {
     # passed is false or null
     **(e24_settings(os.environ.get("E24_DRIVER_FLAGS", "").split())
        if "${E24:-}" == "1" and arm.startswith("e24-") else {}),
+    # E24 (E24=1): the N=1 baseline was measured with an older driver kept by driver-equivalence.txt (the stale check)
+    **({"baseline_driver_equivalence": dict(zip(("baseline", "rung", "commit"), os.environ["E24_BASELINE_EQUIV"].split()))}
+       if os.environ.get("E24_BASELINE_EQUIV") else {}),
     # E17c (E17C=1, ship-* arms; ruling R-a): the banner's lease_cache_drop= value as printed (the rung checked it).
     **({"lease_cache_drop": os.environ.get("E15_LEASE_CACHE_DROP")} if "$lease_cache_drop_rec" == "1" else {}),
     **({"snapshot_image": "$(worker_snapimg)", "guest_ram_mb": int("$(worker_guest_ram_mb)")} if "${E17B:-}" == "1" else {}),

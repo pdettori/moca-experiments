@@ -1,0 +1,11 @@
+# experiments/e24-density-model/rig/driver-equivalence.txt -- E24's driver-equivalence allowlist (user decision
+# 2026-12-20). Read by experiments/e15-session-density/rig/rung.sh under E24=1 only (lib.sh's E24_DRIVER_EQUIV: this file
+# beside e24-pins.sh, in the repo or at /srv/e15/src/e24/rig on the rig).
+#
+# rung.sh refuses an N=1 baseline measured with another driver binary. Under E24=1 it keeps one when the driver hash is
+# the only mismatch, the rung's driver does not get --lease-end-reset (every e24 arm but e24-resident), and the pair
+# (the baseline's driver sha256, this rung's) is listed here. It records the pair in params.json
+# (baseline_driver_equivalence). An entry is added only for a driver change that cannot run without --lease-end-reset.
+#
+# One entry per line: <old driver sha256> <new driver sha256> <commit> <reason text>. Lines starting with # are comments.
+05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 94d014c first_cut is not judged not_lease; the change is reachable only with --lease-end-reset
