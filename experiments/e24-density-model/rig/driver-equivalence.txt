@@ -14,6 +14,6 @@
 05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 94d014c e24-sbx,e24-lease first_cut is not judged not_lease; reachable only with --lease-end-reset, which these arms do not pass
 #
 # The next driver (--first-cut-unjudged; e24-lease is recalibrated on it, so it gets no entry). The controller fills
-# NEW (that driver's sha256) and its commit after the rig build, then uncomments both lines:
-# 05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a NEW COMMIT e24-sbx --first-cut-unjudged needs --lease-mode, which e24-sbx does not pass, so the change cannot run
-# 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 NEW COMMIT e24-resident EndReset is set, so the first_cut branch taken is unchanged (FirstCutUnjudged is not passed)
+# filled 2026-12-21 from the rig build (sha256 of e15-driver-e24 at src 0d9df28):
+05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 7b23a254cc67c92d5ec624e00eeb4ed7504ecfbc38a4175770abf2fda8a4d7c3 5ef3891 e24-sbx --first-cut-unjudged needs --lease-mode, which e24-sbx does not pass, so the change cannot run
+526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 7b23a254cc67c92d5ec624e00eeb4ed7504ecfbc38a4175770abf2fda8a4d7c3 5ef3891 e24-resident EndReset is set, so the first_cut branch taken is unchanged (FirstCutUnjudged is not passed)
