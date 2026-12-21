@@ -1,22 +1,35 @@
 #!/usr/bin/env bash
-# experiments/e24-density-model/rig/turbo.sh status|off|on -- CPU turbo for the frequency check of SPEC §9 (PLAN Task 9).
+# experiments/e24-density-model/rig/turbo.sh status|off|on|pin KHZ|unpin -- CPU turbo for the frequency check of SPEC §9
+# (PLAN Task 9), and a pinned clock (cell A′ may run pinned at the measured all-core turbo frequency instead of turbo
+# off; which one is decided separately).
 #
 # Run by the controller, from the staged copy (bash /srv/e15/src/e24/rig/turbo.sh VERB):
-#   status  the cpu0 scaling_driver, intel_pstate/no_turbo and MemTotal
+#   status  the cpu0 scaling_driver, intel_pstate/no_turbo, policy0's scaling_min_freq and scaling_max_freq, MemTotal
 #   off     needs scaling_driver intel_pstate, else exit 5 ("pin the frequency with cpupower (SPEC §9)"). Records the
 #           old no_turbo in $E24_STATE_DIR/e24-no_turbo.prev (kept if already there, so a second off cannot lose it)
 #           and in the manifest with its UNDO (which also drops the state file), then writes 1
 #   on      writes back exactly the recorded value and drops the record; with none recorded, exit 1 and change nothing
+#   pin KHZ sets scaling_min_freq and scaling_max_freq of every cpufreq policy to KHZ. Records each policy's old values in
+#           $E24_STATE_DIR/e24-pin.prev ("POLICY_DIR MIN MAX" lines; kept if already there, so a second pin cannot
+#           lose them) and in the manifest with its UNDO (which also drops the state file), before the change. Refused:
+#           KHZ not a whole number (exit 2), KHZ outside any policy's [cpuinfo_min_freq, cpuinfo_max_freq] (exit 1), no
+#           policy (exit 5)
+#   unpin   writes back exactly the recorded values and drops the record; with none recorded, exit 1 and change nothing
+# One clock mode at a time: pin while turbo is off (the off record, or no_turbo 1), and off while pinned, are refused
+# (exit 3, nothing changed). Each policy write widens scaling_max_freq to cpuinfo_max_freq first, then writes the min,
+# then the max, so no write is ever refused for crossing the other bound, whatever the old and new ranges.
 # The manifest is E15's (lib.sh: E15_MANIFEST, default ~/e15-manifest.md), in its line format; E24_MANIFEST overrides.
 # E24_STATE_DIR defaults to the manifest's directory. E24_SYS and E24_PROC replace /sys and /proc (tests). A write uses
 # sudo -n only when its target is not writable. Never reboots, never calls systemctl.
 set -euo pipefail
-USAGE="usage: turbo.sh status|off|on"
+USAGE="usage: turbo.sh status|off|on|pin KHZ|unpin"
 VERB=${1:-}
 SYS=${E24_SYS:-/sys}
 PROC=${E24_PROC:-/proc}
 MANIFEST=${E24_MANIFEST:-${E15_MANIFEST:-$HOME/e15-manifest.md}}
 STATE=${E24_STATE_DIR:-$(dirname "$MANIFEST")}/e24-no_turbo.prev
+PSTATE=${E24_STATE_DIR:-$(dirname "$MANIFEST")}/e24-pin.prev
+POLICIES=$SYS/devices/system/cpu/cpufreq
 DRV=$SYS/devices/system/cpu/cpu0/cpufreq/scaling_driver
 NT=$SYS/devices/system/cpu/intel_pstate/no_turbo
 
@@ -31,14 +44,40 @@ S=""
 [ -w "$NT" ] || S="sudo -n "
 set_no_turbo() { if [ -n "$S" ]; then echo "$1" | sudo -n tee "$NT" >/dev/null; else echo "$1" >"$NT"; fi; }
 driver() { cat "$DRV" 2>/dev/null || echo none; }
+# policies: every cpufreq policy directory, one per line (none: nothing).
+policies() { for p in "$POLICIES"/policy*; do [ ! -d "$p" ] || echo "$p"; done; }
+# PS: "sudo -n " when policy0's scaling_max_freq is not writable by this user (the real sysfs), else "" (a fake root).
+PS=""
+[ -w "$POLICIES/policy0/scaling_max_freq" ] || PS="sudo -n "
+put() { if [ -n "$PS" ]; then echo "$2" | sudo -n tee "$1" >/dev/null; else echo "$2" >"$1"; fi; }
+# set_range POLICY MIN MAX: max widened to cpuinfo_max_freq, then the min, then the max.
+set_range() {
+  put "$1/scaling_max_freq" "$(cat "$1/cpuinfo_max_freq")"
+  put "$1/scaling_min_freq" "$2"
+  put "$1/scaling_max_freq" "$3"
+}
+# undo_range POLICY MIN MAX: set_range as one shell command, for the manifest's UNDO line.
+undo_range() {
+  local w=""
+  w="echo $(cat "$1/cpuinfo_max_freq") | ${PS}tee $1/scaling_max_freq >/dev/null"
+  w+=" && echo $2 | ${PS}tee $1/scaling_min_freq >/dev/null && echo $3 | ${PS}tee $1/scaling_max_freq >/dev/null"
+  echo "$w"
+}
+one_mode() {
+  echo "turbo.sh: $1: one clock mode at a time (turbo.sh $2 first)" >&2
+  exit 3
+}
 
 case "$VERB" in
 status)
   echo "scaling_driver $(driver)"
   echo "no_turbo $(cat "$NT" 2>/dev/null || echo absent)"
+  echo "scaling_min_freq $(cat "$POLICIES/policy0/scaling_min_freq" 2>/dev/null || echo absent)"
+  echo "scaling_max_freq $(cat "$POLICIES/policy0/scaling_max_freq" 2>/dev/null || echo absent)"
   awk '$1 == "MemTotal:" { printf "MemTotal %.1f GiB\n", $2 / 1048576 }' "$PROC/meminfo"
   ;;
 off)
+  [ ! -f "$PSTATE" ] || one_mode "the clock is pinned (recorded in $PSTATE)" unpin
   if [ "$(driver)" != intel_pstate ] || [ ! -e "$NT" ]; then
     echo "turbo.sh: scaling_driver $(driver), $NT $([ -e "$NT" ] || echo absent)" >&2
     echo "turbo.sh: no intel_pstate no_turbo switch: pin the frequency with cpupower (SPEC §9)" >&2
@@ -67,6 +106,50 @@ on)
   rm -f "$STATE"
   m_line "e24 turbo.sh on: no_turbo restored to $prev"
   echo "turbo.sh: no_turbo $prev (restored)"
+  ;;
+pin)
+  khz=${2:-}
+  [[ "$khz" =~ ^[1-9][0-9]*$ ]] || {
+    echo "$USAGE" >&2
+    exit 2
+  }
+  [ ! -f "$STATE" ] || one_mode "turbo is off (recorded in $STATE)" on
+  [ "$(cat "$NT" 2>/dev/null)" != 1 ] || one_mode "turbo is off ($NT is 1)" on
+  pols=$(policies)
+  [ -n "$pols" ] || {
+    echo "turbo.sh: no cpufreq policy in $POLICIES: nothing to pin" >&2
+    exit 5
+  }
+  for p in $pols; do
+    lo=$(cat "$p/cpuinfo_min_freq") hi=$(cat "$p/cpuinfo_max_freq")
+    if [ "$khz" -lt "$lo" ] || [ "$khz" -gt "$hi" ]; then
+      echo "turbo.sh: $khz kHz is outside $(basename "$p")'s cpuinfo range [$lo, $hi]: nothing changed" >&2
+      exit 1
+    fi
+  done
+  if [ -f "$PSTATE" ]; then
+    echo "turbo.sh: already pinned, keeping the recorded values in $PSTATE"
+  else
+    for p in $pols; do echo "$p $(cat "$p/scaling_min_freq") $(cat "$p/scaling_max_freq")"; done >"$PSTATE"
+    undo=""
+    while read -r p mn mx; do undo+="$(undo_range "$p" "$mn" "$mx") && "; done <"$PSTATE"
+    # Before the change (lib.sh's rule), joined with &&: a failed restore keeps the state file and exits non-zero, so
+    # teardown.sh retries it.
+    m_line "e24 turbo.sh pin: scaling_min_freq and scaling_max_freq of $(wc -l <"$PSTATE" | tr -d ' ') policies -> $khz kHz (old values in $PSTATE) | UNDO: ${undo}rm -f $PSTATE"
+  fi
+  for p in $pols; do set_range "$p" "$khz" "$khz"; done
+  echo "turbo.sh: every policy pinned at $khz kHz (recorded prior values in $PSTATE)"
+  ;;
+unpin)
+  if [ ! -f "$PSTATE" ]; then
+    echo "turbo.sh: no recorded policy values in $PSTATE (turbo.sh pin was not run): nothing changed" >&2
+    exit 1
+  fi
+  while read -r p mn mx; do set_range "$p" "$mn" "$mx"; done <"$PSTATE"
+  n=$(wc -l <"$PSTATE" | tr -d ' ')
+  rm -f "$PSTATE"
+  m_line "e24 turbo.sh unpin: scaling_min_freq and scaling_max_freq of $n policies restored"
+  echo "turbo.sh: $n policies restored (unpinned)"
   ;;
 *)
   echo "$USAGE" >&2
