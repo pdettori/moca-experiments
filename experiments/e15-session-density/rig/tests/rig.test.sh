@@ -4759,10 +4759,10 @@ e24eqrung() { # ARM PINS: an N=8 rung of ARM on $b (the old driver's baseline) w
 test_e24_rung_driver_equivalence() {
   local b="$TMP/e24-eq-base.json" old="$TMP/e24-old-driver" eq="$TMP/e24-eq.txt" pins="$TMP/e24-eq-pins.sh" a new old_sha
   local committed="$RIG/../../e24-density-model/rig/driver-equivalence.txt"
-  check "e24 equivalence: driver-equivalence.txt lists 05fa38c4 -> 526240f1 (94d014c) for e24-sbx,e24-lease as its one entry" \
-    "$(grep -v '^#' "$committed" | grep -c .)/$(grep -c '^05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 94d014c e24-sbx,e24-lease first_cut is not judged not_lease; reachable only with --lease-end-reset, which these arms do not pass$' "$committed")" "1/1"
-  check "e24 equivalence: driver-equivalence.txt keeps the next driver's two entries as commented placeholders (e24-sbx from 05fa38c4, e24-resident from 526240f1)" \
-    "$(grep -c '^# *05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a NEW [^ ]* e24-sbx ' "$committed")/$(grep -c '^# *526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 NEW [^ ]* e24-resident ' "$committed")" "1/1"
+  check "e24 equivalence: driver-equivalence.txt lists 05fa38c4 -> 526240f1 (94d014c) for e24-sbx,e24-lease among its three entries" \
+    "$(grep -v '^#' "$committed" | grep -c .)/$(grep -c '^05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 94d014c e24-sbx,e24-lease first_cut is not judged not_lease; reachable only with --lease-end-reset, which these arms do not pass$' "$committed")" "3/1"
+  check "e24 equivalence: driver-equivalence.txt lists driver 7b23a254 (5ef3891) for e24-sbx from 05fa38c4 and e24-resident from 526240f1 (filled after the rig build, 3b5e6ad)" \
+    "$(grep -c '^05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 7b23a254cc67c92d5ec624e00eeb4ed7504ecfbc38a4175770abf2fda8a4d7c3 5ef3891 e24-sbx ' "$committed")/$(grep -c '^526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 7b23a254cc67c92d5ec624e00eeb4ed7504ecfbc38a4175770abf2fda8a4d7c3 5ef3891 e24-resident ' "$committed")" "1/1"
   check "e24 equivalence: lib.sh finds driver-equivalence.txt beside e24-pins.sh under E24=1, defines nothing without it" \
     "$(t24 fresh-metal 'echo "$E24_DRIVER_EQUIV"')/$(t17m fresh-metal 1 'echo "${E24_DRIVER_EQUIV:-none}"')" \
     "$(cd "$RIG/../../e24-density-model/rig" && pwd)/driver-equivalence.txt/none"
