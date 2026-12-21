@@ -46,7 +46,7 @@ type callRecord struct {
 	FirstLease   bool         `json:"first_lease,omitempty"`
 	FirstRefused bool         `json:"first_refused,omitempty"`
 	NotLease     bool         `json:"not_lease,omitempty"`
-	// FirstCut (E24 --lease-end-reset only): on every row from the session's first call that ran an Exec, when that
+	// FirstCut (E24 --lease-end-reset or --first-cut-unjudged only): on every row from the session's first call that ran an Exec, when that
 	// call was cut at the grace deadline (cut_at_end) and carried no lease events. Its start event would have come in
 	// the End the cut call never got, so the session is not judged for not_lease (as first_refused is not judged).
 	FirstCut bool `json:"first_cut,omitempty"`

@@ -58,6 +58,10 @@ type LeaseConfig struct {
 	// the lease-mode stand-in for E15's end-session Exec, through the same immediate/deferred split
 	// (Config.EndSessionDefer, EndSessionRate). Each reset is one resets.jsonl line. Off: no reset.
 	EndReset bool
+	// FirstCutUnjudged (E24, --first-cut-unjudged; the e24-lease arm, whose leases end by the idle timeout): the
+	// first_cut rule (leaseSession.judge) that EndReset also turns on. Off with EndReset off: a cut first call is
+	// judged as in every E17 run.
+	FirstCutUnjudged bool
 }
 
 func (c *LeaseConfig) mode() string {
@@ -212,7 +216,7 @@ type leaseSession struct {
 	seen     map[[2]any]bool // (at_unix_ms, state) of every event already recorded
 	checked  bool            // the session's first call that ran an Exec has been judged (E17B-R30)
 	notLease bool            // that call carried no start event
-	// firstCut (EndReset only): that call was cut at the grace deadline with no lease events, so it is not judged.
+	// firstCut (EndReset or FirstCutUnjudged only): that call was cut at the grace deadline with no lease events, so it is not judged.
 	firstCut bool
 	// l2Server: the level-2 server has been started in this session's CURRENT lease (E17D-D3). A
 	// restart's kind follows it, not the call's own events: a lease often starts on an earlier call
@@ -338,9 +342,10 @@ func (l *leaseSession) judge(rec *callRecord, res execResult) {
 		switch {
 		case res.refused != "" && !hasStart(res.events):
 			rec.FirstRefused = true
-		case l.cfg.EndReset && rec.Cause == causeCutAtEnd && len(res.events) == 0:
-			// E24 (--lease-end-reset): cut at the grace deadline before its End, which is where the
-			// worker's lease start event reaches the driver, so its absence says nothing about the mode:
+		case (l.cfg.EndReset || l.cfg.FirstCutUnjudged) && rec.Cause == causeCutAtEnd && len(res.events) == 0:
+			// E24 (--lease-end-reset, or --first-cut-unjudged for the e24-lease arm): cut at the grace
+			// deadline before its End, which is where the worker's lease start event reaches the
+			// driver, so its absence says nothing about the mode:
 			// first_cut, not judged (as first_refused is not). The call ran an Exec, so it is the
 			// session's first_lease and the session is checked. The resident guard (judge.py) still
 			// checks the worker's own lease counters on every rung.
@@ -375,7 +380,7 @@ func (r *Replayer) leaseSessionFor(key string) *leaseSession {
 // NotLeaseSessions is how many sessions' first call that ran an Exec carried no lease start event:
 // each ran per-exec or without a lease, so the rung is not a lease measurement and the driver exits
 // non-zero. A refused call ran nothing and is not the one judged (E17B-R30: first_refused); with
-// EndReset, nor is a call cut at the grace deadline with no lease events (first_cut).
+// EndReset or FirstCutUnjudged, nor is a call cut at the grace deadline with no lease events (first_cut).
 func (r *Replayer) NotLeaseSessions() int {
 	r.leaseMu.Lock()
 	defer r.leaseMu.Unlock()

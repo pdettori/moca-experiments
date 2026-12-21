@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -11,9 +13,10 @@ import (
 	pb "github.com/rossoctl/moca/gen/go/sandbox/v1"
 )
 
-// E24 (--lease-end-reset): a session whose first call that ran an Exec was cut at the grace deadline before its End
-// carried no lease events, because the lease start event reaches the driver in that End. It is first_cut, not judged
-// for not_lease (as E17B-R42's first_refused is not). With EndReset off (every E17 run) it is judged as before.
+// E24 (--lease-end-reset or --first-cut-unjudged): a session whose first call that ran an Exec was cut at the grace
+// deadline before its End carried no lease events, because the lease start event reaches the driver in that End. It is
+// first_cut, not judged for not_lease (as E17B-R42's first_refused is not). With both off (every E17 run) it is judged
+// as before.
 
 // graceCtx is the run's execCtx with its grace deadline fired by the test, not the clock: Err is
 // context.DeadlineExceeded once fire is called, as WithDeadline's is at end+Grace.
@@ -71,6 +74,12 @@ func (s tapStream) Recv() (*pb.ExecEvent, error) {
 // deadline, so the call never gets an End. It returns the session's calls.jsonl rows and the Replayer.
 func cutFirstCall(t *testing.T, endReset bool, events []*pb.LeaseEvent) ([]callRecord, *Replayer) {
 	t.Helper()
+	return cutFirstCallWith(t, endReset, false, events)
+}
+
+// cutFirstCallWith is cutFirstCall with Config.Lease.FirstCutUnjudged (--first-cut-unjudged) set to unjudged.
+func cutFirstCallWith(t *testing.T, endReset, unjudged bool, events []*pb.LeaseEvent) ([]callRecord, *Replayer) {
+	t.Helper()
 	client, lr := newLeaseRelay(t)
 	hold := make(chan struct{})
 	t.Cleanup(func() { close(hold) }) // runs before the relay's srv.Stop (LIFO)
@@ -78,7 +87,7 @@ func cutFirstCall(t *testing.T, endReset bool, events []*pb.LeaseEvent) ([]callR
 	lr.execEvents = func(string, int) []*pb.LeaseEvent { return events }
 	lr.execFail = func(string, int) error { <-hold; return nil }
 	cfg := naturalCfg(1) // Window and Grace never fire: the test fires the deadline
-	cfg.Lease.EndReset = endReset
+	cfg.Lease.EndReset, cfg.Lease.FirstCutUnjudged = endReset, unjudged
 	tap := recvTap{client, make(chan *pb.ExecEvent)}
 	g := newResetRig(t, cfg, []Session{sess("s", "u", 0, "q", "q", "q")}, tap)
 	r := g.r
@@ -129,6 +138,54 @@ func TestCutFirstCallIsNotLeaseWithoutEndReset(t *testing.T) {
 	}
 	if r.NotLeaseSessions() != 1 || leaseRunVerdict(r) == nil {
 		t.Fatalf("NotLeaseSessions %d, verdict %v: want 1 and a not_lease error", r.NotLeaseSessions(), leaseRunVerdict(r))
+	}
+}
+
+// E24's lease arm (--first-cut-unjudged, without --lease-end-reset: its leases end by the idle timeout): the same rule,
+// so a cut first call with no lease events is first_cut, not not_lease, and the driver exits 0.
+func TestCutFirstCallIsFirstCutWithFirstCutUnjudged(t *testing.T) {
+	calls, r := cutFirstCallWith(t, false, true, nil)
+	c := calls[0]
+	if !c.FirstCut || c.NotLease || !c.FirstLease || c.LeaseEvents != nil {
+		t.Fatalf("cut first call %+v: want first_cut and first_lease, not not_lease, no lease events", c)
+	}
+	if n := r.NotLeaseSessions(); n != 0 {
+		t.Fatalf("NotLeaseSessions %d, want 0", n)
+	}
+	if err := leaseRunVerdict(r); err != nil {
+		t.Fatalf("leaseRunVerdict %v, want nil (the driver exits 0)", err)
+	}
+}
+
+// With both flags on the rule is the same one (resident's branch; the flags are not cumulative).
+func TestCutFirstCallIsFirstCutWithBoth(t *testing.T) {
+	calls, r := cutFirstCallWith(t, true, true, nil)
+	if c := calls[0]; !c.FirstCut || c.NotLease || !c.FirstLease {
+		t.Fatalf("cut first call %+v: want first_cut and first_lease, not not_lease", c)
+	}
+	if err := leaseRunVerdict(r); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// --first-cut-unjudged leaves the other verdicts alone: a cut first call with a lease event other than a start is
+// still not_lease.
+func TestCutFirstCallWithOtherEventsIsNotLeaseWithFirstCutUnjudged(t *testing.T) {
+	calls, r := cutFirstCallWith(t, false, true, []*pb.LeaseEvent{{State: "end", Reason: "idle", AtUnixMs: 900, Mode: pb.SandboxMode_SANDBOX_MODE_LEASE}})
+	if c := calls[0]; c.FirstCut || !c.NotLease {
+		t.Fatalf("cut first call %+v: want not_lease, not first_cut", c)
+	}
+	if r.NotLeaseSessions() != 1 {
+		t.Fatalf("NotLeaseSessions %d, want 1", r.NotLeaseSessions())
+	}
+}
+
+// --first-cut-unjudged changes the lease verdict only: it is refused without --lease-mode.
+func TestFirstCutUnjudgedRequiresLeaseMode(t *testing.T) {
+	var buf bytes.Buffer
+	args := []string{"--corpus", "x", "--library", "y", "--run-id", "r", "--out", t.TempDir(), "--n", "1", "--first-cut-unjudged"}
+	if code := realMain(args, func(string) string { return "tok" }, &buf); code != 2 || !strings.Contains(buf.String(), "--first-cut-unjudged needs --lease-mode") {
+		t.Fatalf("exit %d, want 2 refusing --first-cut-unjudged without --lease-mode: %s", code, buf.String())
 	}
 }
 
