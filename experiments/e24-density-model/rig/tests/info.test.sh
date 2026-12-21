@@ -22,13 +22,11 @@ host 395316224
 mkfifo "$T/stopped.fifo" "$T/started.fifo" "$T/ready.fifo"
 echo 1000.000 >"$T/clock"
 
-# The fake clock: now prints it, sleep advances it by its argument and returns at once; a sleep of exactly SLEEP_HOLD
-# seconds holds instead (until info.sh kills it), so the rung's end comes first.
+# The fake clock: now prints it, sleep advances it by its argument and returns at once.
 # shellcheck disable=SC2016 # the stub's body, expanded when it runs
 printf '#!/usr/bin/env bash\ncat "$CLOCK"\n' >"$T/now"
 cat >"$T/sleep" <<'S'
 #!/usr/bin/env bash
-[ "$1" != "${SLEEP_HOLD:-}" ] || exec sleep 3600 # timing: a never-firing timer, killed by info.sh
 awk -v c="$(cat "$CLOCK")" -v d="$1" 'BEGIN { printf "%.3f\n", c + d }' >"$CLOCK.tmp" && mv "$CLOCK.tmp" "$CLOCK"
 S
 # turbostat's -o output, two intervals: summary rows (CPU "-") C6% 80 and 60, Bzy_MHz 3000 and 3200.
@@ -45,13 +43,21 @@ fixture() {
 }
 fixture >"$T/turbostat-fixture.txt"
 fixture noc6 >"$T/turbostat-noc6.txt"
+printf '\377\376 not text\n' >"$T/turbostat-binary.txt" # infolib.py turbostat crashes on it (not UTF-8)
 
 # sudo: one line per call in $STUB_CALLS, then runs the command (sudo -n turbostat -> the turbostat stub, sudo -n
-# pkill -> the pkill stub).
+# pkill -> the pkill stub). sudo -n -l CMD exits SUDO_L_RC (0: allowed). With SUDO_PKILL_REFUSE set, sudo -n pkill reads
+# $TS_READY_FIFO (as the pkill stub would) and is refused as sudo refuses it: a message, exit 1.
 cat >"$T/path/sudo" <<'S'
 #!/usr/bin/env bash
 echo "sudo $*" >>"$STUB_CALLS"
 [ "$1" != -n ] || shift
+[ "$1" != -l ] || exit "${SUDO_L_RC:-0}"
+if [ "$1" = pkill ] && [ -n "${SUDO_PKILL_REFUSE:-}" ]; then
+  cat "$TS_READY_FIFO" >/dev/null
+  echo "sudo: a password is required" >&2
+  exit 1
+fi
 exec "$@"
 S
 # pkill: one line per call in $STUB_CALLS; reads $TS_READY_FIFO, which the turbostat stub writes once its SIGTERM trap
@@ -63,18 +69,19 @@ cat "$TS_READY_FIFO" >/dev/null
 kill -TERM "$(cat "$TS_PID")"
 rm -f "$TS_PID"
 S
-# turbostat: the -o file gets the fixture. With --num_iterations (info.sh's check) it exits TS_CHECK_RC; otherwise it
-# sets its SIGTERM trap, writes its pid to $TS_PID, logs "ts-start DIR CLOCK" to $EVENTS, writes $TS_STARTED_FIFO when
-# set, then $TS_READY_FIFO (read by the pkill stub), and runs until SIGTERM, which logs "ts-stop DIR CLOCK" and writes
-# $TS_STOPPED_FIFO when set.
+# turbostat: the -o file gets the fixture. At --interval 1 (info.sh's check) it exits TS_CHECK_RC. Otherwise it sets its
+# SIGTERM trap, writes its pid to $TS_PID, logs "ts-start DIR CLOCK" to $EVENTS and writes $TS_STARTED_FIFO when set.
+# Then, as turbostat does, it ends after its --num_iterations intervals: the fake clock advances by iterations x
+# interval, "ts-stop DIR CLOCK", $TS_STOPPED_FIFO when set, exit 0. With TS_HOLD set it writes $TS_READY_FIFO (read by
+# the pkill stub) and runs until SIGTERM instead, which logs "ts-stop DIR CLOCK" and writes $TS_STOPPED_FIFO when set.
 cat >"$T/path/turbostat" <<'S'
 #!/usr/bin/env bash
-o="" iter=0 args="$*"
+o="" iv="" iter="" args="$*"
 while [ $# -gt 0 ]; do
-  case "$1" in -o) o=$2; shift ;; --num_iterations) iter=1 ;; esac
+  case "$1" in -o) o=$2; shift ;; --interval) iv=$2; shift ;; --num_iterations) iter=$2; shift ;; esac
   shift
 done
-if [ "$iter" = 1 ]; then
+if [ "$iv" = 1 ]; then
   cp "${TS_CHECK_FIXTURE:-$TS_FIXTURE}" "$o"
   exit "${TS_CHECK_RC:-0}"
 fi
@@ -91,6 +98,12 @@ echo $$ >"$TS_PID"
 cp "$TS_FIXTURE" "$o"
 echo "ts-start $d $(cat "$CLOCK")" >>"$EVENTS"
 [ -z "${TS_STARTED_FIFO:-}" ] || echo started >"$TS_STARTED_FIFO"
+if [ -z "${TS_HOLD:-}" ]; then
+  awk -v c="$(cat "$CLOCK")" -v d="$((iter * iv))" 'BEGIN { printf "%.3f\n", c + d }' >"$CLOCK.tmp" && mv "$CLOCK.tmp" "$CLOCK"
+  echo "ts-stop $d $(cat "$CLOCK")" >>"$EVENTS"
+  [ -z "${TS_STOPPED_FIFO:-}" ] || echo stopped >"$TS_STOPPED_FIFO"
+  exit 0
+fi
 echo ready >"$TS_READY_FIFO"
 while :; do
   sleep 3600 & # timing: a never-firing timer; the stub runs until info.sh's SIGTERM
@@ -210,6 +223,12 @@ out=$(run 256 2>&1)
 check "a noturbo live baseline: refused (exit 2), nothing run" \
   "$?/$(grep -c "REFUSED: the live default e24-resident N = 1 baseline is 'noturbo'" <<<"$out")/$(calls)" "2/1/"
 echo full >"$T/out/baseline-default-e24-resident.live"
+out=$(SUDO_L_RC=1 run 256 2>&1)
+check "sudo -n pkill refused (sudo -n -l pkill): refused (exit 2), no turbostat, no rung" \
+  "$?/$(grep -c 'REFUSED: sudo -n -l pkill is refused' <<<"$out")/$(grep -c 'turbostat' "$T/calls")/$(rcalls)" "2/1/0/"
+out=$(TS_CHECK_FIXTURE="$T/turbostat-binary.txt" run 256 2>&1)
+check "infolib.py turbostat crashes on the check's output: refused (exit 2, fails closed), no rung" \
+  "$?/$(grep -c 'REFUSED: infolib.py turbostat failed' <<<"$out")/$(rcalls)" "2/1/"
 out=$(TS_CHECK_RC=1 run 256 2>&1)
 check "turbostat check fails: refused (exit 2), no rung" \
   "$?/$(grep -c 'REFUSED: sudo -n turbostat .* failed' <<<"$out")/$(rcalls)" "2/1/"
@@ -235,18 +254,17 @@ out=$(TS_STOPPED_FIFO="$T/stopped.fifo" JUDGE_FALSE=320 run 256 320 2>&1)
 check "N 256 320: exit 0" "$?" "0"
 check "the rung env: tag info, seed 1, warm-up 1200, window 900, delta 4 (no measured delta), E24 fresh-metal" "$(rcalls)" \
   "rung e24-resident 256 default tag=info seed=1 wu=1200 win=900 delta=4 E24=1 profile=fresh-metal;rung e24-resident 320 default tag=info seed=1 wu=1200 win=900 delta=4 E24=1 profile=fresh-metal;"
-check "turbostat's command line, after sudo -n" \
-  "$(grep -c "^turbostat --quiet --interval 10 --show Core,CPU,Busy%,Bzy_MHz,C1%,C1E%,C6%,PkgWatt -o $T/runs/default/e24-resident/N256-info/turbostat.txt$" "$T/calls")" "1"
+check "turbostat's command line, after sudo -n: 90 intervals of 10 s, its own end" \
+  "$(grep -c "^turbostat --quiet --interval 10 --num_iterations 90 --show Core,CPU,Busy%,Bzy_MHz,C1%,C1E%,C6%,PkgWatt -o $T/runs/default/e24-resident/N256-info/turbostat.txt$" "$T/calls")" "1"
 for n in 256 320; do
   o=$(ev launch "N$n-info")
   check "N=$n: turbostat starts at the window's start (the rung's origin + warm-up 1200 s)" \
     "$(ev ts-start "N$n-info")" "$(plus "$o" 1200)"
-  check "N=$n: turbostat is stopped at the window's end (origin + 1200 + 900 s)" "$(ev ts-stop "N$n-info")" "$(plus "$o" 2100)"
+  check "N=$n: turbostat ends itself at the window's end (origin + 1200 + 90 x 10 s)" "$(ev ts-stop "N$n-info")" "$(plus "$o" 2100)"
   check "N=$n: launch, turbostat start, stop, then the rung's end" "$(evorder "N$n-info")" "launch;ts-start;ts-stop;rung-end;"
 done
-check "turbostat stopped as root by its -o path" \
-  "$(grep -cxF "sudo -n pkill -TERM -f [t]urbostat --quiet --interval 10 .*-o $T/runs/default/e24-resident/N256-info/turbostat.txt" "$T/calls")" "1"
-check "a STOP line at the window end" "$(grep -c '^E24 info N=256 turbostat STOP .*window end' <<<"$out")" "1"
+check "turbostat's own exit ends the wait: no pkill" "$(grep -c 'pkill -TERM' "$T/calls")" "0"
+check "a STOP line at the window end" "$(grep -c '^E24 info N=256 turbostat STOP .*window end (90 intervals done, exit 0)' <<<"$out")" "1"
 check "judge.py per rung, after it" "$(jcalls)" \
   "judge default/e24-resident/N256-info e24-resident;judge default/e24-resident/N320-info e24-resident;"
 check "info.jsonl: one line per N" "$(wc -l <"$T/out/info.jsonl" | tr -d ' ')" "2"
@@ -283,10 +301,18 @@ check "rung.sh exit 1 before the launch: exit 1, a RIG_ERROR line, 512 not run, 
 check "no .done for 448, no turbostat run" "$([ -e "$T/out/info-N448.done" ] && echo "done")/$(grep -c '^turbostat' "$T/calls")" "/0"
 check "manifest: the end line names the rig error" "$(mlines '^- .* e24 info.sh end: stopped: rig error at N=448')" "1"
 reset
-out=$(SLEEP_HOLD=900.000 TS_STARTED_FIFO="$T/started.fifo" RUNG_FAIL_IN_WINDOW=448 run 448 512 2>&1)
+out=$(TS_HOLD=1 TS_STARTED_FIFO="$T/started.fifo" RUNG_FAIL_IN_WINDOW=448 run 448 512 2>&1)
 check "rung.sh exit 1 in the window: exit 1, 512 not run" "$?/$(grep -c '^rung .* 512 ' "$T/calls")" "1/0"
-check "rung.sh exit 1 in the window: turbostat stopped at the rung's end" \
+check "rung.sh exit 1 in the window: turbostat stopped early, at the rung's end" \
   "$(evorder N448-info)/$(grep -c '^E24 info N=448 turbostat STOP .*rung ended' <<<"$out")" "launch;ts-start;ts-stop;/1"
+check "the early stop: as root, by its -o path" \
+  "$(grep -cxF "sudo -n pkill -TERM -f [t]urbostat --quiet --interval 10 .*-o $T/runs/default/e24-resident/N448-info/turbostat.txt" "$T/calls")" "1"
+reset
+out=$(SUDO_PKILL_REFUSE=1 TS_HOLD=1 TS_STARTED_FIFO="$T/started.fifo" RUNG_FAIL_IN_WINDOW=448 run 448 512 2>&1)
+check "the early stop refused by sudo: no hang, exit 1 (the rung's rig error), NOT STOPPED with sudo's message" \
+  "$?/$(grep -c '^E24 info N=448 turbostat NOT STOPPED .*sudo -n pkill exit 1 (sudo: a password is required); it ends itself after its 90 intervals' <<<"$out")/$(grep -c 'had exited already' <<<"$out")" \
+  "1/1/0"
+kill "$(cat "$T/ts.pid")" # the held turbostat stub, which the refused pkill left running
 reset
 out=$(TS_STOPPED_FIFO="$T/stopped.fifo" JUDGE_FAIL=448 run 448 512 2>&1)
 check "judge.py exit 3 (a rig error): exit 1, a RIG_ERROR line, 512 not run, no .done, no info.jsonl line" \

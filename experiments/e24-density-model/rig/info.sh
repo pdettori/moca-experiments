@@ -12,9 +12,9 @@
 #
 # Guards, each a refusal (exit 2) before anything runs: a HALT; binaries.sha256 as chain.sh checks it (chainlib.py
 # sha-check); the full host (MemTotal > 300 GiB); the live default e24-resident N = 1 baseline is full
-# ($OUT/baseline-default-e24-resident.live); and `sudo -n turbostat` works and its summary row has C6% and Bzy_MHz (one
-# 1 s sample, into $OUT/info-turbostat-check.txt). The none-ack and HALT machinery do not apply: an information rung
-# never halts and never writes HALT.
+# ($OUT/baseline-default-e24-resident.live); `sudo -n -l pkill` allows the early stop; and `sudo -n turbostat` works and
+# its summary row parses to a C6% and a Bzy_MHz (one 1 s sample, into $OUT/info-turbostat-check.txt; fails closed). The
+# none-ack and HALT machinery do not apply: an information rung never halts and never writes HALT.
 #
 # Per N, in order:
 #   rung.sh e24-resident N default with E24=1 E15_HOST_PROFILE=fresh-metal E15_TAG=info E15_SEED=1, warm-up 1200 s,
@@ -22,12 +22,14 @@
 #   e24-resident ($OUT/delta-A-e24-resident, finding F1; else E24_WS_DELTA0_MB, 4); its output in $OUT/info-N<n>.log.
 #   turbostat over the rung's measured window only, timed as rung.sh times perfsample.sh: from the rung's own start
 #   time (sample.sh's ORIGIN_EPOCH, the epoch rung.sh takes just before it execs the driver and starts perfsample.sh
-#   from; info.sh reads it from the rung's first samples.jsonl line, ts - t) plus the warm-up, until that plus the
-#   window:
-#     sudo -n turbostat --quiet --interval 10 --show Core,CPU,Busy%,Bzy_MHz,C1%,C1E%,C6%,PkgWatt -o RUNGDIR/turbostat.txt
-#   stopped at the window end, or at the rung's end when that comes first: SIGTERM from root by its -o path (sudo -n
-#   pkill -TERM -f), not to the sudo process, which relays no signal sent from its own process group (a detached
-#   info.sh's, without a pty). turbostat flushes each interval as it prints it.
+#   from; info.sh reads it from the rung's first samples.jsonl line, ts - t) plus the warm-up, for the window:
+#     sudo -n turbostat --quiet --interval 10 --num_iterations 90 --show Core,CPU,Busy%,Bzy_MHz,C1%,C1E%,C6%,PkgWatt
+#       -o RUNGDIR/turbostat.txt
+#   turbostat ends itself after window/10 intervals: its own exit is the window end, so no signal is needed and the wait
+#   on it is bounded. Only when the rung ends first is it stopped early: SIGTERM from root by its -o path (sudo -n pkill
+#   -TERM -f), not to the sudo process, which relays no signal sent from its own process group (a detached info.sh's,
+#   without a pty). If that pkill fails, info.sh says NOT STOPPED and goes on: turbostat still ends at its iterations.
+#   turbostat flushes each interval as it prints it.
 #   judge.py RUNGDIR e24-resident: a verdict (exit 0) is recorded whatever it says; holds false never stops info.sh.
 #   One line in $OUT/info.jsonl (infolib.py row): n, dir, holds, worst_tail_p95, host_cpu_mean, core_occ_lo_mean,
 #   psi_cpu_p95, aperf_mperf_mean, calls_completed_per_s, c6_pct_mean, bzy_mhz_mean; then $OUT/info-N<n>.done.
@@ -56,6 +58,7 @@ WARMUP=1200
 WINDOW=900
 ARM=e24-resident
 TS_SHOW=Core,CPU,Busy%,Bzy_MHz,C1%,C1E%,C6%,PkgWatt
+TS_ITER=$((WINDOW / 10)) # turbostat's own end: --interval 10 for the window
 unset E15_TAG E15_SEED E15_WARMUP_S E15_WINDOW_S E15_SPREAD_S E15_GRACE_S E15_K_MULT E15_LADDER_RUNGS E15_LADDER_TAG \
   E15_RUNG E15_MAX_SESSIONS E15_START_ZERO E15_WS_DELTA_MB
 
@@ -87,18 +90,20 @@ total=$(awk '$1 == "MemTotal:" && $2 ~ /^[0-9]+$/ { print $2; exit }' "$PROC/mem
 live=$(cat "$OUT/baseline-default-$ARM.live" 2>/dev/null || echo none)
 [ "$live" = full ] ||
   refuse "the live default $ARM N = 1 baseline is '$live', info rungs need 'full' (chain.sh cal-full calibrates it)"
+sudo -n -l pkill >/dev/null 2>&1 ||
+  refuse "sudo -n -l pkill is refused: info.sh stops a rung's turbostat early (the rung ended first) with sudo -n pkill"
 check=$OUT/info-turbostat-check.txt
 rm -f "$check"
 # shellcheck disable=SC2024 # the log is the login user's on purpose; sudo runs turbostat only
 sudo -n turbostat --quiet --interval 1 --num_iterations 1 --show "$TS_SHOW" -o "$check" >"$OUT/info-turbostat-check.log" 2>&1 || # timing: turbostat's own 1 s sample
   refuse "sudo -n turbostat --quiet --interval 1 --num_iterations 1 --show $TS_SHOW failed ($OUT/info-turbostat-check.log)"
-ts=$($IL turbostat "$check")
-case " $ts " in *" null "*) refuse "turbostat summary row ($check) has no C6% or Bzy_MHz: '$ts'" ;; esac
+ts=$($IL turbostat "$check" 2>&1) || refuse "infolib.py turbostat failed on $check: $(echo "$ts" | tail -1)"
+[[ "$ts" =~ ^[0-9.]+\ [0-9.]+$ ]] || refuse "turbostat summary row ($check) has no C6% or Bzy_MHz: '$ts'"
 
 # --- the turbostat window -------------------------------------------------------------------------------------------
 # turbo_window N DIR LAUNCH: turbostat over the rung's measured window (rung.sh's perfsample.sh timing), run in the
-# background beside the rung. SIGTERM (info.sh: the rung ended) stops it, and turbostat, at once; after the window end
-# it changes nothing (turbostat is being stopped there already).
+# background beside the rung; it ends with turbostat's own exit. SIGTERM (info.sh: the rung ended) stops it, and
+# turbostat, at once; once turbostat has exited it changes nothing.
 turbo_window() {
   local n=$1 dir=$2 launch=$3 origin d tpid="" spid="" term=0 trc=0
   # nap S: SLEEP S in the background, so a SIGTERM is handled at once
@@ -108,24 +113,27 @@ turbo_window() {
     wait "$spid"
     spid=""
   }
-  # ts_stop: SIGTERM to this rung's turbostat as root, then wait for its sudo; 1 when it had exited already. When the
-  # pkill fails (sudo refused), SIGTERM to sudo too, so the wait has a chance.
-  ts_stop() {
-    local pk=0
-    sudo -n pkill -TERM -f "[t]urbostat --quiet --interval 10 .*-o $dir/turbostat.txt" >/dev/null 2>&1 || pk=$?
-    [ "$pk" = 0 ] || kill "$tpid" 2>/dev/null
-    wait "$tpid"
-    trc=$?
-    [ "$pk" = 0 ]
-  }
   # shellcheck disable=SC2329 # the TERM trap's
+  # ended: the rung ended before the window did. SIGTERM to this rung's turbostat as root, by its -o path. pkill exit 0:
+  # wait for it. pkill exit 1 with no message and turbostat's sudo gone: it had exited already. Anything else (sudo
+  # refused, pkill failed): NOT STOPPED, and no wait; turbostat ends itself at its iterations.
   ended() {
+    local pk=0 err
     [ -z "$spid" ] || kill "$spid" 2>/dev/null
-    if [ -n "$tpid" ]; then
-      ts_stop
-      say "N=$n turbostat STOP $(utc) (the rung ended before the window end)"
-    else
+    if [ -z "$tpid" ]; then
       say "N=$n turbostat not started (the rung ended before its window)"
+      exit 0
+    fi
+    err=$(sudo -n pkill -TERM -f "[t]urbostat --quiet --interval 10 .*-o $dir/turbostat.txt" 2>&1 >/dev/null) || pk=$?
+    if [ "$pk" = 0 ]; then
+      wait "$tpid"
+      say "N=$n turbostat STOP $(utc) (the rung ended before the window end)"
+    elif [ "$pk" = 1 ] && [ -z "$err" ] && ! kill -0 "$tpid" 2>/dev/null; then
+      wait "$tpid"
+      trc=$?
+      say "N=$n turbostat STOP $(utc): it had exited already, exit $trc ($OUT/info-N$n.turbostat.log)"
+    else
+      say "N=$n turbostat NOT STOPPED $(utc): sudo -n pkill exit $pk (${err:-no message}); it ends itself after its $TS_ITER intervals"
     fi
     exit 0
   }
@@ -135,19 +143,17 @@ turbo_window() {
   nap "$d"
   # A SIGTERM between the start and $! is held (term), not ignored: turbostat must not inherit an ignored SIGTERM.
   trap 'term=1' TERM
-  sudo -n turbostat --quiet --interval 10 --show "$TS_SHOW" -o "$dir/turbostat.txt" 2>>"$OUT/info-N$n.turbostat.log" &
+  # shellcheck disable=SC2024 # the log is the login user's on purpose; sudo runs turbostat only
+  sudo -n turbostat --quiet --interval 10 --num_iterations "$TS_ITER" --show "$TS_SHOW" -o "$dir/turbostat.txt" \
+    >>"$OUT/info-N$n.turbostat.log" 2>&1 & # not info.sh's stdout: a turbostat left running must not hold it
   tpid=$!
   trap ended TERM
   [ "$term" = 0 ] || ended
-  say "N=$n turbostat START $(utc) (the window: origin $origin + ${WARMUP}s, for ${WINDOW}s) into $dir/turbostat.txt"
-  d=$(awk -v o="$origin" -v w="$((WARMUP + WINDOW))" -v now="$($NOW)" 'BEGIN { d = o + w - now; printf "%.3f", (d > 0 ? d : 0) }')
-  nap "$d"
+  say "N=$n turbostat START $(utc) (the window: origin $origin + ${WARMUP}s, $TS_ITER x 10 s) into $dir/turbostat.txt"
+  wait "$tpid"
+  trc=$?
   trap 'term=1' TERM
-  if ts_stop; then
-    say "N=$n turbostat STOP $(utc) at the window end"
-  else
-    say "N=$n turbostat STOP $(utc) at the window end: it had exited already, exit $trc ($OUT/info-N$n.turbostat.log)"
-  fi
+  say "N=$n turbostat STOP $(utc) at the window end ($TS_ITER intervals done, exit $trc)"
 }
 
 # --- the rungs -------------------------------------------------------------------------------------------------------
