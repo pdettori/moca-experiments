@@ -1,11 +1,19 @@
-# experiments/e24-density-model/rig/driver-equivalence.txt -- E24's driver-equivalence allowlist (user decision
-# 2026-12-20). Read by experiments/e15-session-density/rig/rung.sh under E24=1 only (lib.sh's E24_DRIVER_EQUIV: this file
-# beside e24-pins.sh, in the repo or at /srv/e15/src/e24/rig on the rig).
+# experiments/e24-density-model/rig/driver-equivalence.txt -- E24's driver-equivalence allowlist (user decisions
+# 2026-12-20, 2026-12-21). Read by experiments/e15-session-density/rig/rung.sh under E24=1 only (lib.sh's
+# E24_DRIVER_EQUIV: this file beside e24-pins.sh, in the repo or at /srv/e15/src/e24/rig on the rig).
 #
 # rung.sh refuses an N=1 baseline measured with another driver binary. Under E24=1 it keeps one when the driver hash is
-# the only mismatch, the rung's driver does not get --lease-end-reset (every e24 arm but e24-resident), and the pair
-# (the baseline's driver sha256, this rung's) is listed here. It records the pair in params.json
-# (baseline_driver_equivalence). An entry is added only for a driver change that cannot run without --lease-end-reset.
+# the only mismatch and a line here lists the pair (the baseline's driver sha256, this rung's) with the rung's arm among
+# the line's arms. It records the pair in params.json (baseline_driver_equivalence). An entry names only the arms on
+# which the driver change cannot run (or runs the branch the baseline's driver ran), each for its own reason.
 #
-# One entry per line: <old driver sha256> <new driver sha256> <commit> <reason text>. Lines starting with # are comments.
-05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 94d014c first_cut is not judged not_lease; the change is reachable only with --lease-end-reset
+# One entry per line: <old driver sha256> <new driver sha256> <commit> <arms, comma-separated> <reason text>.
+# Lines starting with # are comments. A non-comment line with fewer than five fields, a hash that is not sha256 hex,
+# or an arm that is not an e24 arm name is malformed: a rung that reads this file (its baseline's driver hash differs)
+# reports the line and refuses.
+05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 94d014c e24-sbx,e24-lease first_cut is not judged not_lease; reachable only with --lease-end-reset, which these arms do not pass
+#
+# The next driver (--first-cut-unjudged; e24-lease is recalibrated on it, so it gets no entry). The controller fills
+# NEW (that driver's sha256) and its commit after the rig build, then uncomments both lines:
+# 05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a NEW COMMIT e24-sbx --first-cut-unjudged needs --lease-mode, which e24-sbx does not pass, so the change cannot run
+# 526240f15d2fa213d535af4d7b4259792aabff2e6f1fc130af010100ee137859 NEW COMMIT e24-resident EndReset is set, so the first_cut branch taken is unchanged (FirstCutUnjudged is not passed)
