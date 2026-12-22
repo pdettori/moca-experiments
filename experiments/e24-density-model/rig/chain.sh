@@ -19,15 +19,19 @@
 #   A           full    cell A: default ladders, three arms, with seeds; then control
 #   freq        full    turbo.sh off; baseline.sh default e24-resident; rungs 160 and 256 (tag noturbo, seed 1); turbo.sh
 #                       on (also on a failed step: EXIT trap); turbo.sh status must show the no_turbo the manifest recorded
-#   Ap          full    cell A′ (SPEC §6, added 2026-12-20; clock revised 2026-12-22), the clock pinned for the whole
-#                       cell: cpu0's base_frequency read once (absent: a rig error, nothing run); turbo.sh pin
-#                       E24_AP_PIN_KHZ (default 2700000); baseline.sh default ARM per arm, each live as pinned; the
-#                       ap_sealed check (below); cell A's default ladders, three arms, with seeds, tag prefix p (cell
-#                       A's directories stay), no control rung (A2 is cell A's); turbo.sh unpin and its check (EXIT
-#                       trap, also on a failed step or a turbo.sh pin that failed part-way): turbo.sh status's policy0
-#                       scaling_min_freq and scaling_max_freq must be the ones the manifest's last turbo.sh pin line
-#                       recorded. Before every Ap step (each calibration, each ladder call) turbo.sh status must show
-#                       policy0 scaling_min_freq = scaling_max_freq = the pin, else a rig error (nothing runs). Ap
+#   Ap          full    cell A′ (SPEC §6, added 2026-12-20; clock revised 2026-12-22, library and point 2026-12-22b), at
+#                       its own point pin2700 (E15's points.sh: default's corpus and template, the library re-measured
+#                       at the pin; rung.sh runs it only while every policy is pinned at 2700000 kHz), the clock pinned
+#                       for the whole cell: cpu0's base_frequency read once (absent: a rig error, nothing run); turbo.sh
+#                       pin E24_AP_PIN_KHZ (default 2700000); baseline.sh pin2700 ARM per arm, each live as pinned
+#                       ($OUT/baseline-pin2700-ARM.live; steps Ap-pin2700-ARM, turbo log Ap-pin2700-turbo.log); the
+#                       ap_sealed check (below); cell A's ladders at point pin2700, three arms, with seeds, tag prefix
+#                       p, no control rung (A2 is cell A's). Ap writes and renames nothing of the default point (ruling
+#                       R31): cell A's baselines, live markers and run directories stay. turbo.sh unpin and its check
+#                       (EXIT trap, also on a failed step or a turbo.sh pin that failed part-way): turbo.sh status's
+#                       policy0 scaling_min_freq and scaling_max_freq must be the ones the manifest's last turbo.sh pin
+#                       line recorded. Before every Ap step (each calibration, each ladder call) turbo.sh status must
+#                       show policy0 scaling_min_freq = scaling_max_freq = the pin, else a rig error (nothing runs). Ap
 #                       shares no step with freq (SPEC §9: freq runs on its own). The clock check, after every Ap ladder
 #                       call (every counted rung, every seed, drift repeats too): infolib.py clock on the counted
 #                       record's directory: the mean aperf_mperf of its perf.jsonl rows inside the measured window
@@ -53,8 +57,8 @@
 # from A′'s pinned-clock calibration, so an unsealed Ap calibrates, then refuses (exit 2, the pin released; ruling R27).
 # Ap refuses a non-numeric E24_AP_PIN_KHZ. Before a step runs, the N = 1 baseline it is judged on must be live
 # ($OUT/baseline-POINT-ARM.live: full, noturbo, pinned or capped, written by the baseline steps; freq and cal-capped
-# replace default/e24-resident's, Ap every default one). One clock mode at a time (turbo.sh): freq's turbo.sh off while
-# Ap's pin is still recorded fails (exit 3, a TURBO FAILED line saying so), as does Ap's pin while freq's off is.
+# replace default/e24-resident's; Ap writes pin2700's only). One clock mode at a time (turbo.sh): freq's turbo.sh off
+# while Ap's pin is still recorded fails (exit 3, a TURBO FAILED line saying so), as does Ap's pin while freq's off is.
 #
 # Cells (SPEC §7): ladder A/B/A′ 128 192 256 320 384 448 512 576 640 768 896 1024, warm-up 1200 s; C 512 768 1024 1280 1536
 # 1792 2048 2560 3072, warm-up 3600 s. Start: two rungs below predictions.json cells[CELL][ARM].range[0], clamped to the
@@ -126,6 +130,7 @@ MDELTA=${E24_MEASURED_DELTA:-python3 $SRC/e16/rig/measured_delta.py}
 CL="python3 $HERE/chainlib.py"
 IL="python3 $HERE/infolib.py"
 AP_PIN_KHZ=${E24_AP_PIN_KHZ:-2700000}
+AP_POINT=pin2700 # cell A′'s point (E15's points.sh; SPEC §6, revision 2026-12-22b)
 LADDER_AB=(128 192 256 320 384 448 512 576 640 768 896 1024)
 LADDER_C=(512 768 1024 1280 1536 1792 2048 2560 3072)
 ARMS3=(e24-resident e24-sbx e24-lease)
@@ -453,6 +458,7 @@ control() {
 TURBO_OFF=0
 PINNED=0
 TURBO_LOG=$OUT/$STAGE-turbo.log
+[ "$STAGE" != Ap ] || TURBO_LOG=$OUT/Ap-$AP_POINT-turbo.log # never the stopped run's Ap-turbo.log (ruling R31)
 TURBO_WHO=-
 [ "$STAGE" != freq ] || TURBO_WHO=e24-resident
 turbo_off() {
@@ -621,7 +627,7 @@ freq)
   ;;
 Ap)
   left=0
-  for arm in "${ARMS[@]}"; do is_done "default-$arm" && is_done "$arm" || left=1; done
+  for arm in "${ARMS[@]}"; do is_done "$AP_POINT-$arm" && is_done "$arm" || left=1; done
   if [ "$left" = 0 ]; then
     for arm in "${ARMS[@]}"; do skip_line "$arm" "$arm"; done
     pin_check "rerun check" || exit 1 # ruling R12, as freq: the unpinned range, the clock not changed
@@ -644,16 +650,16 @@ Ap)
       "rerun Ap"
   }
   cal_left=0
-  for arm in "${ARMS[@]}"; do is_done "default-$arm" || cal_left=1; done
+  for arm in "${ARMS[@]}"; do is_done "$AP_POINT-$arm" || cal_left=1; done
   [ "$cal_left" = 1 ] || ap_gate # calibrated already: refuse before the clock is pinned
   pin_on
   for arm in "${ARMS[@]}"; do
-    is_done "default-$arm" || need_pin "$arm default (pinned)" || exit 1
-    step "$arm default (pinned)" "default-$arm" baseline default "$arm" pinned || exit 1
+    is_done "$AP_POINT-$arm" || need_pin "$arm $AP_POINT (pinned)" || exit 1
+    step "$arm $AP_POINT (pinned)" "$AP_POINT-$arm" baseline "$AP_POINT" "$arm" pinned || exit 1
   done
   ap_gate
   for arm in "${ARMS[@]}"; do
-    cell_arm Ap default "$arm" 1200 p pinned "" "${LADDER_AB[@]}" || exit $?
+    cell_arm Ap "$AP_POINT" "$arm" 1200 p pinned "" "${LADDER_AB[@]}" || exit $?
   done
   ;;
 cal-capped)

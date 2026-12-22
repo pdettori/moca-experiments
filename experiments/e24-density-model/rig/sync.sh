@@ -4,7 +4,8 @@
 # predictions and caches excluded, as experiments/e17-lease/rig/sync.sh; E24's own predictions.json is staged, since
 # chain.sh reads its seal and start rungs), write src/COMMIT, and install E15's metal-measured library over
 # commands/library.json. E24's corpora (default and lowduty) are already staged by E15 and E16 (/srv/e15/corpora/default,
-# /srv/e15/corpora/lowduty); setup.sh checks nothing new. Run by the controller only.
+# /srv/e15/corpora/lowduty); setup.sh checks nothing new. Cell A′'s point pin2700 replays library/library-pin2700.json,
+# staged with the rest of e24/ at /srv/e15/src/e24/library/ (its sha256 printed at the end). Run by the controller only.
 #   RIG_IP=<RIG_IP> bash experiments/e24-density-model/rig/sync.sh
 set -euo pipefail
 K=${E24_RIG_KEY:-$HOME/.ssh/id_ed25519}
@@ -23,4 +24,4 @@ rsync -a --delete "${X[@]}" -e "$S" experiments/e17-lease/ "$H:/srv/e15/src/e17/
 rsync -a --delete "${X24[@]}" -e "$S" experiments/e24-density-model/ "$H:/srv/e15/src/e24/"
 git rev-parse HEAD | $S "$H" 'cat > /srv/e15/src/COMMIT'
 rsync -a -e "$S" experiments/e15-session-density/results/metal/library.json "$H:/srv/e15/src/e15/commands/library.json"
-$S "$H" 'cat /srv/e15/src/COMMIT; sha256sum /srv/e15/src/e15/commands/library.json /srv/e15/src/e24/predictions.json /srv/e15/corpora/default/corpus.jsonl /srv/e15/corpora/lowduty/corpus.jsonl'
+$S "$H" 'cat /srv/e15/src/COMMIT; sha256sum /srv/e15/src/e15/commands/library.json /srv/e15/src/e24/library/library-pin2700.json /srv/e15/src/e24/predictions.json /srv/e15/corpora/default/corpus.jsonl /srv/e15/corpora/lowduty/corpus.jsonl'

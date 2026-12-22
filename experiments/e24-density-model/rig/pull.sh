@@ -3,7 +3,8 @@
 #   RIG_IP=<RIG_IP> bash experiments/e24-density-model/rig/pull.sh RAW_DIR
 # RAW_DIR gets the full rung directories (calls, samples, worker logs: the next data-v* release's members), the chain's
 # own directory and E24's manifest, as they are on the rig:
-#   RAW_DIR/runs/{default,lowduty}/<arm>/...   the e24 arms and control (calibrations, smoke, ladders, seeds, control)
+#   RAW_DIR/runs/{default,lowduty,pin2700}/<arm>/...   the e24 arms and control (calibrations, smoke, ladders, seeds,
+#                                               control; pin2700: cell A′'s)
 #   RAW_DIR/chain/                              /srv/e15/e24: seeds.json, per-call ladder.json and rows, logs, .done
 #   RAW_DIR/e24-manifest.md                     ~/e24-manifest.md, E24's own (never E15's host manifest: its header names
 #                                               the host)
@@ -35,7 +36,7 @@ else
   RHOST=$($S "$H" hostname)
 fi
 mkdir -p "$RAW/chain" "$RES"
-for p in default lowduty; do
+for p in default lowduty pin2700; do
   for a in e24-resident e24-sbx e24-lease control; do
     if has "/srv/e15/runs/$p/$a"; then
       mkdir -p "$RAW/runs/$p/$a"
