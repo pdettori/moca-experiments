@@ -18,7 +18,7 @@
   1024
  ],
  "n_max": 192,
- "point": "default",
+ "point": "pin2700",
  "rungs": [
   {
    "holds": true,
@@ -26,7 +26,7 @@
    "n": 128,
    "seeds": [
     {
-     "dir": "/srv/e15/runs/default/e24-sbx/N128-p",
+     "dir": "/srv/e15/runs/pin2700/e24-sbx/N128-p",
      "first_dir": null,
      "grace_rerun": false,
      "holds": true,
@@ -41,7 +41,7 @@
    "n": 192,
    "seeds": [
     {
-     "dir": "/srv/e15/runs/default/e24-sbx/N192-p",
+     "dir": "/srv/e15/runs/pin2700/e24-sbx/N192-p",
      "first_dir": null,
      "grace_rerun": false,
      "holds": true,
@@ -56,7 +56,7 @@
    "n": 256,
    "seeds": [
     {
-     "dir": "/srv/e15/runs/default/e24-sbx/N256-p",
+     "dir": "/srv/e15/runs/pin2700/e24-sbx/N256-p",
      "first_dir": null,
      "grace_rerun": false,
      "holds": false,

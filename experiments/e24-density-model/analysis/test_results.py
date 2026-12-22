@@ -343,7 +343,7 @@ def test_cell_ap_in_the_headline_and_rung_tables(report):
     assert row(head, "A", "e24-resident")[2] == "192"  # cell A's own rows unchanged
     rungs = section(md, "Rungs")
     r = row(rungs, "Ap", "e24-sbx", "256", "1")
-    assert r[4] == "no (none)" and r[-1] == "default/e24-sbx/N256-p"  # the p tag: cell A's N256 stays
+    assert r[4] == "no (none)" and r[-1] == "pin2700/e24-sbx/N256-p"  # A′ at its own point: cell A's N256 stays
     assert row(rungs, "A", "e24-resident", "256", "1")[-1] == "default/e24-resident/N256"
 
 

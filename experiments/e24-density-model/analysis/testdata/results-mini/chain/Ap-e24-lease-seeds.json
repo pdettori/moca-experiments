@@ -18,7 +18,7 @@
   1024
  ],
  "n_max": 256,
- "point": "default",
+ "point": "pin2700",
  "rungs": [
   {
    "holds": true,
@@ -26,7 +26,7 @@
    "n": 256,
    "seeds": [
     {
-     "dir": "/srv/e15/runs/default/e24-lease/N256-p",
+     "dir": "/srv/e15/runs/pin2700/e24-lease/N256-p",
      "first_dir": null,
      "grace_rerun": false,
      "holds": true,
@@ -41,7 +41,7 @@
    "n": 320,
    "seeds": [
     {
-     "dir": "/srv/e15/runs/default/e24-lease/N320-p",
+     "dir": "/srv/e15/runs/pin2700/e24-lease/N320-p",
      "first_dir": null,
      "grace_rerun": false,
      "holds": false,

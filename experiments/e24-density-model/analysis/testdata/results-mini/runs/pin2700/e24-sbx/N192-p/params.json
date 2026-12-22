@@ -1,8 +1,8 @@
 {
- "arm": "e24-resident",
+ "arm": "e24-sbx",
  "floor_mb": 1536,
- "n": 320,
- "point": "default",
+ "n": 192,
+ "point": "pin2700",
  "warmup_s": 100,
  "window_s": 100
 }
