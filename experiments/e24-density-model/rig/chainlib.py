@@ -22,6 +22,10 @@
       -> every run directory baseline.sh's baseline.json lists (its runs and evaluable seeds, the skipped seeds by tag,
          the class probes), one per line, under ARM_DIR (the rig path's last part kept, so a moved tree resolves).
          Exit 1 when it lists no seed run or no probe: chain.sh guard-checks each one (judge.py --guard-only).
+  python3 chainlib.py pin-prev MANIFEST
+      -> "MIN MAX KHZ" from MANIFEST's last "e24 turbo.sh pin:" line (turbo.sh's format): policy0's scaling_min_freq and
+         scaling_max_freq before the pin (its UNDO writes them back, the min then the max) and the pinned kHz. Exit 1
+         without such a line or without policy0 in its UNDO.
 
 DIR holds one row per ladder call, N<n>-s<seed>.json. Seeds (v0.1's D4 (b), SPEC §4.1): the last hold and the first
 failure each also run seed 2, a third seed runs where the two disagree, and the majority decides. A start rung that
@@ -234,8 +238,29 @@ def cmd_cal_dirs(base, arm_dir):
     print("\n".join(out))
 
 
+PIN_LINE = re.compile(r" e24 turbo\.sh pin: .* -> (\d+) kHz .*\| UNDO: (.*)$")
+PIN_P0 = re.compile(r"echo (\d+) \| (?:sudo -n )?tee (\S*/policy0)/scaling_min_freq >/dev/null && "
+                    r"echo (\d+) \| (?:sudo -n )?tee \2/scaling_max_freq >/dev/null")
+
+
+def cmd_pin_prev(manifest):
+    got = None
+    try:
+        for line in open(manifest):
+            m = PIN_LINE.search(line.rstrip("\n"))
+            if m:
+                got = m
+    except OSError:
+        pass
+    p0 = PIN_P0.search(got.group(2)) if got else None
+    if not p0:
+        sys.exit("chainlib: no e24 turbo.sh pin line with policy0 in %s" % manifest)
+    print(p0.group(1), p0.group(3), got.group(1))
+
+
 CMDS = {"start": cmd_start, "sealed": cmd_sealed, "row": cmd_row, "next": cmd_next, "assemble": cmd_assemble,
-        "top": cmd_top, "sha-write": cmd_sha_write, "sha-check": cmd_sha_check, "cal-dirs": cmd_cal_dirs}
+        "top": cmd_top, "sha-write": cmd_sha_write, "sha-check": cmd_sha_check, "cal-dirs": cmd_cal_dirs,
+        "pin-prev": cmd_pin_prev}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in CMDS:

@@ -3,7 +3,9 @@
 # rung-grace.sh's grace-end re-run, with stub commands (E24_RUNG, E24_LADDER, E24_BASELINE, E24_SETUP, E24_SNAPSHOT,
 # E24_JUDGE: its calls in $T/jcalls, so the other calls read as before; E24_MEASURED_DELTA: its calls in $T/mcalls, and
 # each rung's and ladder's E15_WS_DELTA_MB and E15_K_MULT in $T/dcalls),
-# cap.sh and turbo.sh on fake /proc and /sys roots, a fake predictions.json and a sudo stub. Nothing waits on a clock.
+# cap.sh and turbo.sh on fake /proc and /sys roots (cpufreq policies and cpu0's base_frequency for cell A′'s pin and
+# clock check; the ladder stub writes each rung's samples.jsonl, params.json and perf.jsonl from $T/cscen), a fake
+# predictions.json and a sudo stub. Nothing waits on a clock.
 # Run: bash experiments/e24-density-model/rig/tests/chain.test.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,8 +18,21 @@ trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/bin" "$T/out" "$T/runs" "$T/path" "$T/proc" "$T/snap" "$T/state" \
   "$T/sys/devices/system/cpu/cpu0/cpufreq" "$T/sys/devices/system/cpu/intel_pstate"
 echo intel_pstate >"$T/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver"
+BASEF=$T/sys/devices/system/cpu/cpu0/cpufreq/base_frequency
+echo 2400000 >"$BASEF"
 NT=$T/sys/devices/system/cpu/intel_pstate/no_turbo
 echo 0 >"$NT"
+# two cpufreq policies, cpuinfo range 800000-3800000 kHz, scaling range the whole of it (turbo.sh pin and unpin)
+POL=$T/sys/devices/system/cpu/cpufreq
+for p in 0 1; do
+  mkdir -p "$POL/policy$p"
+  echo 800000 >"$POL/policy$p/cpuinfo_min_freq"
+  echo 3800000 >"$POL/policy$p/cpuinfo_max_freq"
+  echo 800000 >"$POL/policy$p/scaling_min_freq"
+  echo 3800000 >"$POL/policy$p/scaling_max_freq"
+done
+# pol: policy0's scaling range, "MIN/MAX"
+pol() { echo "$(cat "$POL/policy0/scaling_min_freq")/$(cat "$POL/policy0/scaling_max_freq")"; }
 for b in microvm-worker-e24 null-responder-e24 e15-driver-e24; do echo "$b v1" >"$T/bin/$b"; done
 PIN=0123456789abcdef0123456789abcdef01234567
 pins() { printf 'E24_MOCA_PIN=%s\n' "$1" >"$T/pins.sh"; }
@@ -53,7 +68,7 @@ d=$E24_RUNS/$3/$1/N$2${E15_TAG:+-$E15_TAG}
 mkdir -p "$d"
 echo "2026-12-18T00:00:00Z microvm-worker: relay=127.0.0.1:9643 lease=on lease_fpr_order=kernel" >"$d/worker.log"
 echo "rung $1 $2 $3 tag=${E15_TAG:-} delta=${E15_WS_DELTA_MB:-} km=${E15_K_MULT:-}" >>"$DCALLS"
-echo "rung $1 $2 no_turbo=$(cat "$NT_FILE")" >>"$TCALLS"
+echo "rung $1 $2 no_turbo=$(cat "$NT_FILE") pin=$(cat "$POL_DIR/policy0/scaling_min_freq")/$(cat "$POL_DIR/policy0/scaling_max_freq")" >>"$TCALLS"
 [ "$1 $2 $3" != "${RUNG_FAIL:-}" ] || exit 1
 S
 cat >"$T/baseline" <<'S'
@@ -63,8 +78,9 @@ echo "baseline $1 $2 delta=${E15_WS_DELTA_MB:-}" >>"$DCALLS"
 mkdir -p "$E24_RUNS/$1/$2/N1"
 # as baseline.py lists its runs: two evaluable seeds (rig paths), seed 2 skipped by tag, one class probe
 r=/srv/e15/runs/$1/$2
-printf '{"from": "%s %s no_turbo=%s", "runs": [{"dir": "%s/N1-s1"}, {"dir": "%s/N1-s3"}], "evaluable": [{"seed": 1, "dir": "%s/N1-s1"}], "skipped": [{"seed": 2, "tag": "s2"}], "probe_runs": [{"dir": "%s/N1-probe-build"}]}\n' \
-  "$1" "$2" "$(cat "$NT_FILE")" "$r" "$r" "$r" "$r" >"$E24_RUNS/$1/$2/N1/baseline.json"
+printf '{"from": "%s %s no_turbo=%s", "pin": "%s", "runs": [{"dir": "%s/N1-s1"}, {"dir": "%s/N1-s3"}], "evaluable": [{"seed": 1, "dir": "%s/N1-s1"}], "skipped": [{"seed": 2, "tag": "s2"}], "probe_runs": [{"dir": "%s/N1-probe-build"}]}\n' \
+  "$1" "$2" "$(cat "$NT_FILE")" "$(cat "$POL_DIR/policy0/scaling_min_freq")/$(cat "$POL_DIR/policy0/scaling_max_freq")" \
+  "$r" "$r" "$r" "$r" >"$E24_RUNS/$1/$2/N1/baseline.json"
 S
 # The judge stub: one line per call in $JUDGE_CALLS (the rung dir under $E24_RUNS); exit 3 when the dir's name is in
 # $JUDGE_FAIL.
@@ -78,12 +94,17 @@ S
 # "ARM N SEED VERDICT", else "ARM * * upto:M" (holds up to M, cpu above), else hold. VERDICT: hold | fail:LABEL | none
 # (exit 4) | none-nojson (exit 4, no ladder.json) | rigerr (exit 1, no ladder.json) | stale (exit 1 after writing a
 # ladder.json that says the rung held).
+# The rung directory gets cell A′'s clock inputs: samples.jsonl's first line re-based as rung.sh leaves it (origin, the
+# launch, 1000; the driver's t0 1003), params.json (the call's warm-up, window 900) and perf.jsonl: three rows inside the
+# window (t0 = 1000 + warm-up + 0, 300, 600; 60 s each) at aperf_mperf IN and three outside it (one before, one
+# straddling its end, one at its end) at OUT, "IN OUT" the last line of $CSCEN matching "ARM N SEED IN OUT" (N, SEED
+# may be *), else "1.125 0.5" (2700 MHz at base 2400000 kHz inside); "-" writes no rows there.
 cat >"$T/ladder" <<'S'
 #!/usr/bin/env bash
 point=$1 arm=$2 n=$E15_LADDER_RUNGS seed=${E15_SEED:-1} tag=${E15_LADDER_TAG:-}
 echo "ladder $point $arm $n s$seed tag=$tag wu=${E15_WARMUP_S:-} rung=$(basename "${E15_RUNG:-}") E24=${E24:-} km=${E15_K_MULT:-}" >>"$STUB_CALLS"
 echo "ladder $arm $n s$seed delta=${E15_WS_DELTA_MB:-} km=${E15_K_MULT:-}" >>"$DCALLS"
-echo "ladder $arm $n s$seed no_turbo=$(cat "$NT_FILE")" >>"$TCALLS"
+echo "ladder $arm $n s$seed no_turbo=$(cat "$NT_FILE") pin=$(cat "$POL_DIR/policy0/scaling_min_freq")/$(cat "$POL_DIR/policy0/scaling_max_freq")" >>"$TCALLS"
 v=$(awk -v a="$arm" -v n="$n" -v s="$seed" '$1 == a && $2 == n && $3 == s { v = $4 } END { print v }' "$SCEN")
 if [ -z "$v" ]; then
   m=$(awk -v a="$arm" '$1 == a && $2 == "*" { sub("upto:", "", $4); v = $4 } END { print v }' "$SCEN")
@@ -100,6 +121,15 @@ none-nojson) exit 4 ;;
 esac
 dir=$E24_RUNS/$point/$arm/N$n${tag:+-$tag}
 mkdir -p "$dir"
+c=$(awk -v a="$arm" -v n="$n" -v s="$seed" '$1 == a && ($2 == n || $2 == "*") && ($3 == s || $3 == "*") { v = $4 " " $5 } END { print v }' "$CSCEN")
+[ -n "$c" ] || c="1.125 0.5"
+wu=${E15_WARMUP_S:-1200}
+s0=$((1000 + wu))
+printf '{"t":0.5,"ts":1003.5,"t_launch":3.5}\n' >"$dir/samples.jsonl"
+printf '{"warmup_s": %s, "window_s": 900}\n' "$wu" >"$dir/params.json"
+: >"$dir/perf.jsonl"
+[ "${c% *}" = - ] || for k in 0 300 600; do printf '{"t0": %s, "secs": 60, "aperf_mperf": %s}\n' $((s0 + k)) "${c% *}"; done >>"$dir/perf.jsonl"
+[ "${c#* }" = - ] || for t in $((s0 - 70)) $((s0 + 870)) $((s0 + 900)); do printf '{"t0": %s, "secs": 60, "aperf_mperf": %s}\n' "$t" "${c#* }"; done >>"$dir/perf.jsonl"
 printf '{"point": "%s", "arm": "%s", "e24": {"stopped_by": "%s", "rungs": [{"n": %s, "holds": %s, "label": %s, "dir": "%s"}]}}\n' \
   "$point" "$arm" "$by" "$n" "$holds" "$lab" "$dir" >"$E24_RUNS/$point/$arm/ladder.json"
 [ "$v" != stale ] || exit 1
@@ -129,10 +159,16 @@ cat >"$T/cap" <<'S'
 echo "cap $*" >>"$STUB_CALLS"
 exec bash "$REAL_CAP" "$@"
 S
+# The turbo.sh stub runs the real one; PIN_SHORT (after a pin) and UNPIN_BREAK (after an unpin) then write that kHz to
+# policy0's scaling_max_freq, as if something else changed the clock.
 cat >"$T/turbo" <<'S'
 #!/usr/bin/env bash
 echo "turbo $*" >>"$STUB_CALLS"
-exec bash "$REAL_TURBO" "$@"
+bash "$REAL_TURBO" "$@"
+rc=$?
+[ "$1" != pin ] || [ -z "${PIN_SHORT:-}" ] || echo "$PIN_SHORT" >"$POL_DIR/policy0/scaling_max_freq"
+[ "$1" != unpin ] || [ -z "${UNPIN_BREAK:-}" ] || echo "$UNPIN_BREAK" >"$POL_DIR/policy0/scaling_max_freq"
+exit "$rc"
 S
 for c in sudo reboot; do
   # shellcheck disable=SC2016 # the stub's body, expanded when it runs
@@ -149,8 +185,9 @@ PERF="sudo -n perf stat -a -x, -e cycles,instructions,LLC-loads,LLC-load-misses,
 : >"$T/mcalls"
 : >"$T/mscen"
 : >"$T/tcalls"
+: >"$T/cscen"
 run() {
-  env PATH="$T/path:$PATH" STUB_CALLS="$T/calls" SCEN="$T/scen" NT_FILE="$NT" REAL_CAP="$RIG/cap.sh" REAL_TURBO="$RIG/turbo.sh" \
+  env PATH="$T/path:$PATH" STUB_CALLS="$T/calls" SCEN="$T/scen" CSCEN="$T/cscen" NT_FILE="$NT" POL_DIR="$POL" REAL_CAP="$RIG/cap.sh" REAL_TURBO="$RIG/turbo.sh" \
     JUDGE_CALLS="$T/jcalls" E24_JUDGE="$T/judge" E24_PERFSAMPLE="${PERFSAMPLE_AT:-$PERFSAMPLE}" \
     DCALLS="$T/dcalls" MCALLS="$T/mcalls" MSCEN="$T/mscen" E24_MEASURED_DELTA="$T/mdelta" TCALLS="$T/tcalls" \
     E24_OUT="${OUT_AT:-$T/out}" E24_BIN="$T/bin" E24_RUNS="$T/runs" E24_PROC="$T/proc" E24_SYS="$T/sys" E24_SNAPDIR="$T/snap" \
@@ -549,7 +586,7 @@ check "the ack is per stage: stage A's ack does not apply in B, exit 4, HALT wri
 rm -f "$O3/HALT"
 : >"$T/scen"
 
-echo "cell A′ (Ap: turbo off for the whole cell)"
+echo "cell A′ (Ap: the clock pinned at 2.7 GHz for the whole cell, a clock check per rung)"
 # A fourth chain state ($O4): cell A, done, left every default baseline live as full.
 O4=$T/out4
 mkdir -p "$O4"
@@ -559,6 +596,7 @@ host full
 pred false false true
 : >"$T/scen"
 : >"$T/mscen"
+: >"$T/cscen"
 reset
 out=$(OUT_AT=$O4 run Ap 2>&1)
 check "Ap refused while not \"sealed\": exit 2, nothing run" "$?/$(grep -c 'REFUSED.*\"sealed\"' <<<"$out")/$(calls)" "2/1/"
@@ -569,46 +607,73 @@ check "host shape: Ap on 188 GiB refused, nothing run" "$?/$(grep -c 'REFUSED.*M
 host full
 out=$(OUT_AT=$O4 run Ap e24-bogus 2>&1)
 check "Ap: an arm outside its three: usage, exit 2" "$?/$(calls)" "2/"
-# SPEC §10.1: cells.Ap is written from A′'s turbo-off calibrations, sealed before A′'s first measured rung
+out=$(OUT_AT=$O4 E24_AP_PIN_KHZ=2.7GHz run Ap 2>&1)
+check "Ap: E24_AP_PIN_KHZ not a whole number of kHz: refused, nothing run" \
+  "$?/$(grep -c "REFUSED: E24_AP_PIN_KHZ '2.7GHz' is not a whole number of kHz" <<<"$out")/$(calls)" "2/1/"
+mv "$BASEF" "$T/basef.keep"
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap without cpu0's base_frequency: a rig error before the pin, nothing run" \
+  "$?/$(grep -c '^E24 Ap - RIG_ERROR no base_frequency in .*cpu0/cpufreq/base_frequency' <<<"$out")/$(calls)/$(pol)" "1/1//800000/3800000"
+mv "$T/basef.keep" "$BASEF"
+# SPEC §10.1: cells.Ap is written from A′'s pinned-clock calibrations, sealed before A′'s first measured rung
 pred true false false
 reset
+out=$(OUT_AT=$O4 PIN_SHORT=2600000 run Ap 2>&1)
+check "Ap: a calibration whose turbo.sh status does not show the pin: a rig error, no calibration, the pin released" \
+  "$?/$(grep -c '^E24 Ap e24-resident default (pinned) RIG_ERROR turbo.sh status shows policy0 scaling_min_freq/scaling_max_freq 2700000 2600000, not the pin 2700000 kHz: nothing run$' <<<"$out")/$(calls)/$(pol)" \
+  "1/1/turbo pin 2700000;turbo status;turbo unpin;turbo status;/800000/3800000"
+reset
 out=$(OUT_AT=$O4 run Ap 2>&1)
-check "Ap while ap_sealed is false: turbo off before the first calibration, the three calibrations, then refused before any measured rung, turbo on (EXIT trap) and its status" \
-  "$?/$(grep -c 'REFUSED.*ap_sealed.*calibrations are done' <<<"$out")/$(calls)" \
-  "2/1/turbo off;baseline default e24-resident E24=1;baseline default e24-sbx E24=1;baseline default e24-lease E24=1;turbo on;turbo status;"
-check "Ap: no_turbo restored after the refusal, and matches the manifest" \
-  "$(cat "$NT")/$(grep -c '^E24 Ap - TURBO on: no_turbo 0, matches the manifest' <<<"$out")/$(grep -c '^E24 Ap - TURBO off$' <<<"$out")" "0/1/1"
-check "Ap: each calibration ran with turbo off and is marked live as noturbo" \
-  "$(for a in e24-resident e24-sbx e24-lease; do printf '%s %s;' "$(cat "$O4/baseline-default-$a.live")" "$(jget "$O4/Ap-default-$a-baseline.json" 'd["from"]')"; done)" \
-  "noturbo default e24-resident no_turbo=1;noturbo default e24-sbx no_turbo=1;noturbo default e24-lease no_turbo=1;"
+check "Ap while ap_sealed is false (R27): pinned before the first calibration, each calibration after a pin check, refused before any measured rung, then unpinned (EXIT trap) and checked" \
+  "$?/$(grep -c 'REFUSED.*ap_sealed.*pinned-clock calibrations are done (live pinned)' <<<"$out")/$(calls)" \
+  "2/1/turbo pin 2700000;turbo status;baseline default e24-resident E24=1;turbo status;baseline default e24-sbx E24=1;turbo status;baseline default e24-lease E24=1;turbo unpin;turbo status;"
+check "Ap: the pin released after the refusal, and it matches the manifest's last pin line" \
+  "$(pol)/$(grep -c '^E24 Ap - PIN 2700000 kHz$' <<<"$out")/$(grep -c '^E24 Ap - PIN unpinned: policy0 scaling_min_freq/scaling_max_freq 800000 3800000, matches the manifest$' <<<"$out")" \
+  "800000/3800000/1/1"
+check "Ap: each calibration ran pinned, turbo on, and is marked live as pinned" \
+  "$(for a in e24-resident e24-sbx e24-lease; do printf '%s %s %s;' "$(cat "$O4/baseline-default-$a.live")" "$(jget "$O4/Ap-default-$a-baseline.json" 'd["pin"]')" "$(jget "$O4/Ap-default-$a-baseline.json" 'd["from"]')"; done)" \
+  "pinned 2700000/2700000 default e24-resident no_turbo=0;pinned 2700000/2700000 default e24-sbx no_turbo=0;pinned 2700000/2700000 default e24-lease no_turbo=0;"
 check "Ap: every calibration seed and probe guard-checked (judge.py --guard-only), nothing else judged" \
   "$(grep -c -- ' --guard-only$' "$T/jcalls")/$(grep -vc -- '--guard-only' "$T/jcalls")" "12/0"
-check "Ap: the resident calibration is the §9 baseline: freq's baseline step counts as done" \
-  "$([ -e "$O4/freq-baseline.done" ] && echo "done")/$([ -e "$O4/freq-N160.done" ] && echo "done")" "done/"
+check "Ap touches no freq step: no freq .done" "$(find "$O4" -name 'freq-*' | wc -l | tr -d ' ')" "0"
 reset
 out=$(OUT_AT=$O4 run Ap 2>&1)
-check "Ap again, calibrated, still not ap_sealed: refused before turbo is switched" \
+check "Ap again, calibrated, still not ap_sealed: refused before the clock is pinned" \
   "$?/$(grep -c 'REFUSED.*ap_sealed' <<<"$out")/$(calls)" "2/1/"
 pred true false true
-reset
-out=$(OUT_AT=$O4 RUNG_FAIL="e24-resident 160 default" run Ap 2>&1)
-check "Ap sealed: turbo off, calibrations skipped, the failed N=160 rung, then turbo on (EXIT trap) and its status" \
-  "$?/$(calls)/$(cat "$NT")" \
-  "1/turbo off;rung e24-resident 160 default tag=noturbo seed=1 wu=1200 grace= E24=1;turbo on;turbo status;/0"
-# resident: the start rung 256 is none on seeds 1 and 2 (acknowledged for Ap's resident); 192 holds. sbx: none at its
-# start rung, not acknowledged: halts.
-printf '%s\n' 'e24-resident * * upto:192' 'e24-resident 256 1 none' 'e24-resident 256 2 none' 'e24-sbx 128 1 none' >"$T/scen"
-echo "turbo off: no host resource binds at the fixed clock (investigated)" >"$O4/none-ack-Ap-e24-resident"
-echo "stage A's ack" >"$O4/none-ack-A-e24-sbx"
+printf 'e24-resident 256 1 rigerr\n' >"$T/scen"
 reset
 out=$(OUT_AT=$O4 run Ap 2>&1)
-check "Ap rerun: calibrations skipped, the two §9 rungs (tag noturbo, seed 1), the ladders, then turbo on and its status" \
-  "$?/$(head -3 "$T/calls" | tr '\n' ';')/$(tail -2 "$T/calls" | tr '\n' ';')" \
-  "4/turbo off;rung e24-resident 160 default tag=noturbo seed=1 wu=1200 grace= E24=1;rung e24-resident 256 default tag=noturbo seed=1 wu=1200 grace= E24=1;/turbo on;turbo status;"
-check "Ap: the §9 rungs judged as freq judges them" "$(jcalls)" \
-  "judge default/e24-resident/N160-noturbo e24-resident;judge default/e24-resident/N256-noturbo e24-resident;"
-check "Ap: turbo off at every rung and ladder call, restored after the halt" \
-  "$(grep -vc 'no_turbo=1$' "$T/tcalls")/$(grep -c . "$T/tcalls")/$(cat "$NT")" "0/7/0"
+check "Ap sealed, a failed step (ladder rig error): pinned, calibrations skipped, the pin checked, the call, then unpinned (EXIT trap) and checked" \
+  "$?/$(cut -d' ' -f1-5 "$T/calls" | tr '\n' ';')/$(pol)" \
+  "1/turbo pin 2700000;turbo status;ladder default e24-resident 256 s1;turbo unpin;turbo status;/800000/3800000"
+: >"$T/scen"
+reset
+out=$(OUT_AT=$O4 PIN_SHORT=2600000 run Ap 2>&1)
+check "Ap: a ladder call whose turbo.sh status does not show the pin: a rig error, no ladder call, the pin released" \
+  "$?/$(grep -c '^E24 Ap e24-resident N=256 seed=1 RIG_ERROR turbo.sh status shows policy0 .* 2700000 2600000, not the pin 2700000 kHz: nothing run$' <<<"$out")/$(ncalls '^ladder')/$(pol)" \
+  "1/1/0/800000/3800000"
+echo full >"$O4/baseline-default-e24-sbx.live"
+reset
+out=$(OUT_AT=$O4 run Ap e24-sbx 2>&1)
+check "Ap's rungs need the pinned baseline: a full one live refuses the arm, no ladder call, the pin released" \
+  "$?/$(grep -c "REFUSED: the live default N = 1 baseline is 'full', this step needs 'pinned'" <<<"$out")/$(ncalls '^ladder')/$(pol)" \
+  "2/1/0/800000/3800000"
+echo pinned >"$O4/baseline-default-e24-sbx.live"
+# resident: the start rung 256 is none on seeds 1 and 2 (acknowledged for Ap's resident); 192 holds; every rung at the
+# pin. sbx: its start rung 128 holds, but its busy clock is low (2400 MHz inside the window, 3600 MHz outside it): halts.
+printf '%s\n' 'e24-resident * * upto:192' 'e24-resident 256 1 none' 'e24-resident 256 2 none' >"$T/scen"
+printf 'e24-sbx 128 1 1.0 1.5\n' >"$T/cscen"
+echo "pinned: no host resource binds at the fixed clock (investigated)" >"$O4/none-ack-Ap-e24-resident"
+echo "stage A's ack" >"$O4/none-ack-A-e24-sbx"
+echo "another arm's clock ack" >"$O4/clock-ack-Ap-e24-lease"
+reset
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap: pinned, calibrations skipped, the pin checked before every ladder call, no §9 rung; halted (exit 4), then unpinned and checked" \
+  "$?/$(head -3 "$T/calls" | cut -d' ' -f1-5 | tr '\n' ';')/$(grep -c '^turbo status' "$T/calls")/$(ncalls '^ladder')/$(ncalls noturbo)/$(tail -2 "$T/calls" | tr '\n' ';')" \
+  "4/turbo pin 2700000;turbo status;ladder default e24-resident 256 s1;/6/5/0/turbo unpin;turbo status;"
+check "Ap: every ladder call ran pinned (policy0 at 2700000), turbo on; restored after the halt" \
+  "$(grep -vc 'no_turbo=0 pin=2700000/2700000$' "$T/tcalls")/$(grep -c . "$T/tcalls")/$(pol)" "0/5/800000/3800000"
 check "Ap: resident ladder from two below 384 (256), tag prefix p (p-s2), warm-up 1200, K x1; acked none steps down (R9)" \
   "$(grep 'ladder default e24-resident' "$T/calls" | cut -d' ' -f4-7,10 | tr '\n' ';')" \
   "256 s1 tag=p wu=1200 km=;192 s1 tag=p wu=1200 km=;192 s2 tag=p-s2 wu=1200 km=;256 s2 tag=p-s2 wu=1200 km=;"
@@ -616,32 +681,107 @@ check "Ap: the rungs' directories carry the p tag (cell A's stay)" \
   "$(jget "$O4/Ap-e24-resident/N192-s2.json" 'd["dir"].split("/")[-1]')/$(jget "$O4/Ap-e24-resident/N256-s1.json" 'd["dir"].split("/")[-1]')" \
   "N192-p-s2/N256-p"
 check "Ap: none-ack-Ap-e24-resident acknowledges that arm: ACKED lines, its seeds.json (stage Ap) done" \
-  "$(grep -c '^E24 Ap e24-resident N=256 seed=[12] none ACKED (turbo off: no host resource binds at the fixed clock (investigated))$' <<<"$out")/$(jget "$O4/Ap-e24-resident-seeds.json" '(d["stage"], d["n_max"], d["stopped_at"], d["label"], d["sealed_start_n"])')/$([ -e "$O4/Ap-e24-resident.done" ] && echo "done")" \
+  "$(grep -c '^E24 Ap e24-resident N=256 seed=[12] none ACKED (pinned: no host resource binds at the fixed clock (investigated))$' <<<"$out")/$(jget "$O4/Ap-e24-resident-seeds.json" '(d["stage"], d["n_max"], d["stopped_at"], d["label"], d["sealed_start_n"])')/$([ -e "$O4/Ap-e24-resident.done" ] && echo "done")" \
   "2/('Ap', 192, 256, 'none', 256)/done"
-check "Ap: e24-sbx's none (no Ap ack; stage A's does not count) halts: start 128 (clamped), exit 4, HALT, lease never runs" \
-  "$(grep 'ladder default e24-sbx' "$T/calls" | cut -d' ' -f4-6 | tr '\n' ';')/$([ -s "$O4/HALT" ] && echo halt)/$(grep -c '^E24 Ap e24-sbx HALT none' <<<"$out")/$(ncalls e24-lease)" \
-  "128 s1 tag=p;/halt/1/0"
-check "Ap: the §9 rungs' .done are freq's" "$([ -e "$O4/freq-N160.done" ] && [ -e "$O4/freq-N256.done" ] && echo "done")" "done"
+check "clock check at the pin: the window's rows only (3 inside, 3 outside at 0.5), 1.125 x 2400000 kHz = 2700 MHz in the sidecar" \
+  "$(jget "$O4/Ap-e24-resident/N192-s1.clock.json" '(d["clock_mhz"], d["pin_mhz"], d["rows"], d["aperf_mperf_mean"], d["below"])')" \
+  "(2700.0, 2700.0, 3, 1.125, False)"
+check "clock check: every counted rung of every seed has its sidecar" \
+  "$(find "$O4/Ap-e24-resident" -name 'N*-s*.clock.json' | wc -l | tr -d ' ')" "4"
+check "clock check: clock_mhz on the rung's holds line" \
+  "$(grep -c '^E24 Ap e24-resident N=192 seed=1 holds=true label=- clock_mhz=2700.0$' <<<"$out")/$(grep -c '^E24 Ap e24-resident N=[0-9]* seed=[12] holds=.* clock_mhz=2700.0$' <<<"$out")" "1/4"
+check "clock check below 98% of the pin (a low row inside the window, high ones outside): HALT naming the clock, exit 4, nothing after it (lease never runs)" \
+  "$(grep -c '^E24 Ap e24-sbx HALT clock (N=128 seed=1: busy clock 2400.0 MHz, below 98% of the pin 2700 MHz' <<<"$out")/$(head -1 "$O4/HALT" | cut -d' ' -f1-7)/$(grep 'ladder default e24-sbx' "$T/calls" | cut -d' ' -f4-6 | tr '\n' ';')/$(ncalls e24-lease)" \
+  "1/Ap e24-sbx N=128 seed=1 clock 2400.0 MHz/128 s1 tag=p;/0"
+check "a low clock: the rung's verdict stays recorded as it is (its row, holds), its sidecar says below" \
+  "$(jget "$O4/Ap-e24-sbx/N128-s1.json" '(d["holds"], d["label"])')/$(jget "$O4/Ap-e24-sbx/N128-s1.clock.json" '(d["clock_mhz"], d["rows"], d["below"])')/$(grep -c '^E24 Ap e24-sbx N=128 seed=1 holds=true label=- clock_mhz=2400.0$' <<<"$out")" \
+  "(True, None)/(2400.0, 3, True)/1"
+check "Ap ran no freq step: no freq .done, no noturbo rung" "$(find "$O4" -name 'freq-*' | wc -l | tr -d ' ')/$(ncalls noturbo)" "0/0"
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "a clock HALT refuses every stage until it is removed" "$?/$(grep -c 'REFUSED: HALT present (Ap e24-sbx N=128 seed=1 clock 2400.0 MHz' <<<"$out")" "2/1"
 rm -f "$O4/HALT" "$O4/none-ack-A-e24-sbx"
+# the user ruled: sbx goes on past low clocks (clock-ack-Ap-e24-sbx); every later sbx rung is low too
+echo "fixed clock not held on sbx (investigated 2026-12-22); the user rules to go on" >"$O4/clock-ack-Ap-e24-sbx"
 printf '%s\n' 'e24-sbx * * upto:192' 'e24-lease * * upto:192' >"$T/scen"
+printf 'e24-sbx * * 1.0 1.5\n' >"$T/cscen"
+reset
+out=$(OUT_AT=$O4 run Ap e24-sbx 2>&1)
+check "clock-ack-Ap-e24-sbx: each low clock an ACKED line with the reason, no HALT, the arm goes on to done" \
+  "$?/$(grep -c '^E24 Ap e24-sbx N=[0-9]* seed=[12] clock ACKED (fixed clock not held on sbx (investigated 2026-12-22); the user rules to go on)$' <<<"$out")/$(ncalls '^ladder')/$([ -e "$O4/HALT" ] && echo halt)/$(jget "$O4/Ap-e24-sbx-seeds.json" '(d["stage"], d["n_max"])')" \
+  "0/4/4//('Ap', 192)"
+# lease: no perf.jsonl row inside its first rung's window (only outside ones): a rig error, the row moved aside
+printf 'e24-lease 128 1 - 1.5\n' >"$T/cscen"
+reset
+out=$(OUT_AT=$O4 run Ap e24-lease 2>&1)
+check "no perf row in the window: a rig error (exit 1), the row moved aside, no sidecar, the pin released" \
+  "$?/$(grep -c '^E24 Ap e24-lease N=128 seed=1 RIG_ERROR no busy clock for .*N128-p (infolib: no perf.jsonl row with an aperf_mperf inside the window \[2200.000, 3100.000\]' <<<"$out")/$([ -e "$O4/Ap-e24-lease/N128-s1.json" ] && echo row)/$([ -e "$O4/Ap-e24-lease/N128-s1.json.noclock" ] && echo noclock)/$([ -e "$O4/Ap-e24-lease/N128-s1.clock.json" ] && echo sidecar)/$(pol)" \
+  "1/1//noclock//800000/3800000"
+: >"$T/cscen"
 reset
 out=$(OUT_AT=$O4 run Ap 2>&1)
-check "Ap rerun after the halt: exit 0, the §9 rungs and resident skipped, sbx resumes, lease from 128 (clamped)" \
-  "$?/$(ncalls '^rung')/$(ncalls 'ladder default e24-resident')/$(grep 'ladder default e24-lease' "$T/calls" | head -1 | cut -d' ' -f4-6)" \
-  "0/0/0/128 s1 tag=p"
-check "Ap: one DONE line per arm run, no control rung (A2 is cell A's), turbo restored" \
-  "$(grep -c '^E24 Ap e24-[a-z]* DONE' <<<"$out")/$(ncalls 'rung control')/$(cat "$NT")/$(tail -2 "$T/calls" | tr '\n' ';')" \
-  "2/0/0/turbo on;turbo status;"
-check "Ap: seeds.json per arm" "$(for a in e24-sbx e24-lease; do jget "$O4/Ap-$a-seeds.json" '(d["stage"], d["n_max"])'; done | tr '\n' ';')" \
-  "('Ap', 192);('Ap', 192);"
+check "Ap rerun after the rig error: exit 0, resident and sbx skipped, lease runs its 128 again, then done" \
+  "$?/$(ncalls 'ladder default e24-resident')/$(ncalls 'ladder default e24-sbx')/$(grep 'ladder default e24-lease' "$T/calls" | head -1 | cut -d' ' -f4-6)/$(grep -c '^E24 Ap e24-[a-z]* DONE' <<<"$out")" \
+  "0/0/0/128 s1 tag=p/1"
+check "Ap: no control rung (A2 is cell A's), unpinned and checked" \
+  "$(ncalls 'rung control')/$(pol)/$(tail -2 "$T/calls" | tr '\n' ';')" "0/800000/3800000/turbo unpin;turbo status;"
 reset
 out=$(OUT_AT=$O4 run Ap 2>&1)
-check "Ap again: all done, turbo not switched, its status checked against the manifest (R12)" "$?/$(calls)" "0/turbo status;"
+check "Ap again: all done, the clock not changed, the unpinned range checked against the manifest (R12)" \
+  "$?/$(calls)/$(grep -c '^E24 Ap - PIN rerun check: policy0 scaling_min_freq/scaling_max_freq 800000 3800000, matches the manifest$' <<<"$out")" \
+  "0/turbo status;/1"
+echo 3000000 >"$POL/policy0/scaling_max_freq"
+reset
+out=$(OUT_AT=$O4 run Ap 2>&1)
+check "Ap rerun, all done, policy0 not as the manifest recorded: exit 1, MISMATCH, the clock not changed" \
+  "$?/$(grep -c '^E24 Ap - PIN MISMATCH policy0 scaling_min_freq/scaling_max_freq 800000 3000000, the manifest recorded 800000 3800000$' <<<"$out")/$(calls)/$(pol)" \
+  "1/1/turbo status;/800000/3000000"
+echo 3800000 >"$POL/policy0/scaling_max_freq"
+# A fifth chain state ($O5): Ap's resident calibrated (pinned), nothing else.
+O5=$T/out5
+mkdir -p "$O5"
+cp "$T/out/binaries.sha256" "$O5/"
+echo pinned >"$O5/baseline-default-e24-resident.live"
+echo 2026-12-22T00:00:00Z >"$O5/Ap-default-e24-resident.done"
+printf 'e24-resident 256 1 none\n' >"$T/scen"
+printf 'e24-resident 256 1 1.0 1.5\n' >"$T/cscen"
+reset
+out=$(OUT_AT=$O5 run Ap e24-resident 2>&1)
+check "a none and a low clock on the same rung: exit 4, the clock's HALT line first, then the none's; HALT names both, the clock first" \
+  "$?/$(grep -E '^E24 Ap e24-resident HALT (clock|none)' <<<"$out" | cut -d' ' -f5 | tr '\n' ';')/$(sed 's/ [0-9TZ:-]*$//' "$O5/HALT" | tr '\n' ';')" \
+  "4/clock;none;/Ap e24-resident N=256 seed=1 clock 2400.0 MHz;Ap e24-resident N=256 seed=1;"
+rm -f "$O5/HALT"
+echo full >"$O5/baseline-default-e24-resident.live"
+: >"$T/scen"
+: >"$T/cscen"
+reset
+out=$(OUT_AT=$O5 UNPIN_BREAK=3000000 run Ap e24-resident 2>&1)
+check "the unpin check in the EXIT trap: a range unpin did not restore is an error (exit 1, MISMATCH), even after a refusal" \
+  "$?/$(grep -c '^E24 Ap - PIN MISMATCH policy0 scaling_min_freq/scaling_max_freq 800000 3000000, the manifest recorded 800000 3800000$' <<<"$out")/$(tail -2 "$T/calls" | tr '\n' ';')" \
+  "1/1/turbo unpin;turbo status;"
+echo 3800000 >"$POL/policy0/scaling_max_freq"
+echo pinned >"$O5/baseline-default-e24-resident.live"
+# one clock mode at a time
+TB() { env E24_SYS="$T/sys" E24_PROC="$T/proc" E24_MANIFEST="$T/state/manifest.md" bash "$RIG/turbo.sh" "$@" >/dev/null 2>&1; }
+TB pin 2700000
 reset
 out=$(OUT_AT=$O4 run freq 2>&1)
-check "freq after Ap: what Ap ran is skipped (baseline, N160, N256), turbo not switched, status checked" \
-  "$?/$(calls)/$(grep -c '^E24 freq e24-resident .* SKIP' <<<"$out")" "0/turbo status;/3"
+check "freq while Ap's pin is still recorded: exit 1, a clear TURBO FAILED line, nothing run, turbo not switched" \
+  "$?/$(grep -c '^E24 freq e24-resident TURBO turbo.sh off FAILED exit 3: the clock is pinned (cell A′.s turbo.sh pin is still recorded' <<<"$out")/$(calls)/$(cat "$NT")" \
+  "1/1/turbo off;/0"
+TB unpin
+TB off
+reset
+out=$(OUT_AT=$O5 run Ap e24-resident 2>&1)
+check "Ap while freq's turbo off is still recorded: exit 1, a clear PIN FAILED line, nothing run" \
+  "$?/$(grep -c '^E24 Ap - PIN turbo.sh pin 2700000 FAILED exit 3: turbo is off' <<<"$out")/$(calls)" "1/1/turbo pin 2700000;"
+TB on
+reset
+out=$(OUT_AT=$O4 run freq 2>&1)
+check "freq after Ap: its own turbo-off baseline and rungs 160 and 256, turbo on, status (it shares no step with Ap)" \
+  "$?/$(cut -d' ' -f1-4 "$T/calls" | tr '\n' ';')/$(cat "$O4/baseline-default-e24-resident.live")" \
+  "0/turbo off;baseline default e24-resident E24=1;rung e24-resident 160 default;rung e24-resident 256 default;turbo on;turbo status;/noturbo"
 : >"$T/scen"
+: >"$T/cscen"
 
 echo "rung-grace.sh"
 G=$RIG/rung-grace.sh

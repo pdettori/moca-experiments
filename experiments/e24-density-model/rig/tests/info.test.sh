@@ -244,6 +244,27 @@ python3 "$RIG/infolib.py" origin "$T/s1.jsonl" 2001 >/dev/null 2>&1
 check "origin: a sample older than the launch (a stale rung dir) is not this rung's" "$?" "1"
 python3 "$RIG/infolib.py" origin "$T/none.jsonl" 1 >/dev/null 2>&1
 check "origin: no samples.jsonl yet" "$?" "1"
+printf '{"t":0.5,"ts":2003.5,"t_launch":3.5}\n' >"$T/s2.jsonl"
+check "origin: once rung.sh re-based t onto the driver's t0, ts - t_launch (the launch, perfsample.sh's origin)" \
+  "$(python3 "$RIG/infolib.py" origin "$T/s2.jsonl" 1999)" "2000.0"
+# clock: origin 1000.5 (fractional), warm-up 1200, window 900: [2200.5, 3100.5]. perfsample.sh's t0 is a whole second, so
+# the row at 2200 (its first, floored) is inside; 2199 starts before, 3050 ends after: outside.
+C=$T/clock-rung
+mkdir -p "$C"
+printf '{"t":0.4,"ts":1000.9}\n' >"$C/samples.jsonl"
+printf '{"warmup_s": 1200, "window_s": 900}\n' >"$C/params.json"
+printf '{"t0": %s, "secs": 60, "aperf_mperf": %s}\n' 2199 2.0 2200 1.1 2500 1.15 2800 null 3040 1.1 3050 2.0 >"$C/perf.jsonl"
+check "clock: the window's whole samples with an aperf_mperf (t0 2200, 2500, 3040), x base / 1000; ok at 2700 kHz x 0.98" \
+  "$(python3 "$RIG/infolib.py" clock "$C" 2400000 2700000 "$C/out.json")/$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$C/out.json" '(round(d["clock_mhz"], 3), d["rows"], d["pin_mhz"], round(d["floor_mhz"], 3), d["below"], d["window"])')" \
+  "2680.0 ok/(2680.0, 3, 2700.0, 2646.0, False, [2200.5, 3100.5])"
+check "clock: below 0.98 x the pin is low" "$(python3 "$RIG/infolib.py" clock "$C" 2400000 2800000 "$C/out.json")" "2680.0 low"
+printf '{"t0": 2199, "secs": 60, "aperf_mperf": 1.1}\n' >"$C/perf.jsonl"
+rm -f "$C/out.json"
+python3 "$RIG/infolib.py" clock "$C" 2400000 2700000 "$C/out.json" >/dev/null 2>&1
+check "clock: no row inside the window: exit 1, no sidecar (fails closed)" "$?/$([ -e "$C/out.json" ] && echo out)" "1/"
+rm -f "$C/params.json"
+python3 "$RIG/infolib.py" clock "$C" 2400000 2700000 "$C/out.json" >/dev/null 2>&1
+check "clock: no params.json warm-up and window: exit 1" "$?" "1"
 check "turbostat: the summary rows' C6% and Bzy_MHz means" "$(python3 "$RIG/infolib.py" turbostat "$T/turbostat-fixture.txt")" \
   "70.0 3100.0"
 check "turbostat: no C6% column is null" "$(python3 "$RIG/infolib.py" turbostat "$T/turbostat-noc6.txt")" "null 3100.0"

@@ -1,10 +1,21 @@
-"""infolib.py -- the JSON reads of experiments/e24-density-model/rig/info.sh (the information rungs). Stdlib only.
+"""infolib.py -- the JSON reads of experiments/e24-density-model/rig/info.sh (the information rungs), and chain.sh's cell
+A′ clock check. Stdlib only.
 
   python3 infolib.py origin SAMPLES LAUNCH
       -> the rung's own start time, sample.sh's ORIGIN_EPOCH (the epoch rung.sh takes just before it execs the driver,
-         and from which it starts perfsample.sh): the first sample's ts - t. Exit 1 while SAMPLES has no parseable first
-         line, or when that sample is older than LAUNCH (info.sh's epoch just before it started rung.sh: an old rung
-         dir that rung.sh has not moved aside yet).
+         and from which it starts perfsample.sh): the first sample's ts - t (ts - t_launch once rung.sh has re-based t
+         onto the driver's t0 at the rung's end: t_launch is the t from ORIGIN_EPOCH). Exit 1 while SAMPLES has no
+         parseable first line, or when that sample is older than LAUNCH (info.sh's epoch just before it started
+         rung.sh: an old rung dir that rung.sh has not moved aside yet).
+  python3 infolib.py clock DIR BASE_KHZ PIN_KHZ OUT
+      -> chain.sh's clock check on one cell A′ rung (SPEC §6, revised 2026-12-22): the busy clock in MHz is the mean
+         aperf_mperf of DIR's perf.jsonl rows inside the measured window x BASE_KHZ (cpu0's base_frequency) / 1000. The
+         window is [origin + warmup_s, origin + warmup_s + window_s] (origin as above, warmup_s and window_s from DIR's
+         params.json: a drift repeat's doubled warm-up is its own); a row is inside when its whole sample, [t0, t0 +
+         secs], is (t0 is perfsample.sh's whole-second date +%s, so the start is compared floored). Writes OUT (clock_mhz,
+         pin_mhz, floor_mhz, below, rows, aperf_mperf_mean, base_khz, origin, window, dir) and prints "CLOCK_MHZ ok" or
+         "CLOCK_MHZ low" (below 0.98 x PIN_KHZ / 1000). Exit 1, with no OUT, when DIR has no samples.jsonl first line,
+         no warmup_s or window_s, or no perf.jsonl row with an aperf_mperf inside the window (fails closed).
   python3 infolib.py turbostat FILE
       -> "C6 BZY": the mean C6% and Bzy_MHz over turbostat's summary rows (CPU "-"), each "null" when no row has it.
   python3 infolib.py row DIR N
@@ -53,16 +64,58 @@ def mean(values):
     return None if not values else math.fsum(values) / len(values)
 
 
-def cmd_origin(samples, launch):
+def origin(samples):
+    """sample.sh's ORIGIN_EPOCH from SAMPLES' first line (ts - t_launch when rung.sh re-based it, else ts - t), and that
+    line's ts; None without a parseable first line."""
     try:
         with open(samples) as f:
             first = json.loads(f.readline())
-        ts, t = float(first["ts"]), float(first["t"])
-    except (OSError, ValueError, KeyError, TypeError):
+        ts = float(first["ts"])
+        t = float(first["t_launch"] if first.get("t_launch") is not None else first["t"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return round(ts - t, 3), ts
+
+
+def cmd_origin(samples, launch):
+    o = origin(samples)
+    if o is None or o[1] < float(launch):
         sys.exit(1)
-    if ts < float(launch):
-        sys.exit(1)
-    print(repr(round(ts - t, 3)))
+    print(repr(o[0]))
+
+
+CLOCK_FLOOR = 0.98  # SPEC §6: below 98% of the pin, the cell halts
+
+
+def cmd_clock(d, base_khz, pin_khz, out):
+    o = origin(os.path.join(d, "samples.jsonl"))
+    if o is None:
+        sys.exit("infolib: no samples.jsonl first line in %s: no window origin" % d)
+    params = load(os.path.join(d, "params.json"))
+    wu, win = params.get("warmup_s"), params.get("window_s")
+    if not isinstance(wu, (int, float)) or not isinstance(win, (int, float)):
+        sys.exit("infolib: no warmup_s or window_s in %s/params.json: no window" % d)
+    start, end = o[0] + wu, o[0] + wu + win
+    ratios = []
+    for r in jsonl(os.path.join(d, "perf.jsonl")):
+        try:
+            t0, secs, am = float(r["t0"]), float(r["secs"]), r.get("aperf_mperf")
+        except (KeyError, TypeError, ValueError):
+            continue
+        if am is not None and t0 >= math.floor(start) and t0 + secs <= end:
+            ratios.append(float(am))
+    if not ratios:
+        sys.exit("infolib: no perf.jsonl row with an aperf_mperf inside the window [%.3f, %.3f] in %s" % (start, end, d))
+    am = mean(ratios)
+    mhz, pin_mhz = am * float(base_khz) / 1000.0, float(pin_khz) / 1000.0
+    floor_mhz = CLOCK_FLOOR * pin_mhz
+    res = {"dir": d, "clock_mhz": mhz, "pin_mhz": pin_mhz, "floor_mhz": floor_mhz, "below": mhz < floor_mhz,
+           "rows": len(ratios), "aperf_mperf_mean": am, "base_khz": int(base_khz), "origin": o[0],
+           "window": [start, end]}
+    with open(out, "w") as f:
+        json.dump(res, f, indent=2)
+        f.write("\n")
+    print("%.1f %s" % (mhz, "low" if res["below"] else "ok"))
 
 
 def turbostat(path):
@@ -112,7 +165,7 @@ def cmd_row(d, n):
     print(json.dumps(row, separators=(", ", ": ")))
 
 
-CMDS = {"origin": cmd_origin, "turbostat": cmd_turbostat, "row": cmd_row}
+CMDS = {"origin": cmd_origin, "clock": cmd_clock, "turbostat": cmd_turbostat, "row": cmd_row}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in CMDS:

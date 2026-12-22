@@ -19,27 +19,42 @@
 #   A           full    cell A: default ladders, three arms, with seeds; then control
 #   freq        full    turbo.sh off; baseline.sh default e24-resident; rungs 160 and 256 (tag noturbo, seed 1); turbo.sh
 #                       on (also on a failed step: EXIT trap); turbo.sh status must show the no_turbo the manifest recorded
-#   Ap          full    cell A′ (SPEC §6, added 2026-12-20), turbo off for the whole cell, as freq: turbo.sh off;
-#                       baseline.sh default ARM per arm, each live as noturbo (Ap's resident one also counts as freq's
-#                       baseline step); the ap_sealed check (below); with e24-resident, freq's two rungs (§9: the same
-#                       steps, judged as freq judges them, their .done freq's, freq-N160.done and freq-N256.done, so each
-#                       runs once, in whichever stage comes first); cell A's default ladders, three arms, with seeds,
-#                       tag prefix p (cell A's directories stay), no control rung (A2 is cell A's); turbo.sh on and its
-#                       status (EXIT trap)
+#   Ap          full    cell A′ (SPEC §6, added 2026-12-20; clock revised 2026-12-22), the clock pinned for the whole
+#                       cell: cpu0's base_frequency read once (absent: a rig error, nothing run); turbo.sh pin
+#                       E24_AP_PIN_KHZ (default 2700000); baseline.sh default ARM per arm, each live as pinned; the
+#                       ap_sealed check (below); cell A's default ladders, three arms, with seeds, tag prefix p (cell A's
+#                       directories stay), no control rung (A2 is cell A's); turbo.sh unpin and its check (EXIT trap,
+#                       also on a failed step): turbo.sh status's policy0 scaling_min_freq and scaling_max_freq must be
+#                       the ones the manifest's last turbo.sh pin line recorded. Before every Ap step (each calibration,
+#                       each ladder call) turbo.sh status must show policy0 scaling_min_freq = scaling_max_freq = the pin,
+#                       else a rig error (nothing runs). Ap shares no step with freq (SPEC §9: freq runs on its own).
+#                       The clock check, after every Ap ladder call (every counted rung, every seed, drift repeats too):
+#                       infolib.py clock on the counted record's directory: the mean aperf_mperf of its perf.jsonl rows
+#                       inside the measured window (origin as info.sh derives it, + its params.json warmup_s, for
+#                       window_s) x base_frequency / 1000 is the busy clock, written to $OUT/Ap-ARM/N<n>-s<seed>.clock.json
+#                       (clock_mhz, pin_mhz, rows, aperf_mperf_mean, ...) and put on the rung's holds line (clock_mhz=).
+#                       No row in the window: a rig error, the row moved aside (N<n>-s<seed>.json.noclock) so a rerun
+#                       runs the rung again. Below 0.98 x the pin (2646 MHz at 2.7 GHz): the rung's verdict stays
+#                       recorded; $OUT/HALT is written, "E24 Ap ARM HALT clock ..." printed (before a none's HALT line on
+#                       the same rung) and nothing runs after it (exit 4): the user rules. To go on past later ones, the
+#                       controller writes the reason to $OUT/clock-ack-Ap-ARM (first line), as for none-ack (below), then
+#                       removes HALT: that arm's later low clocks print "E24 Ap ARM N=<n> seed=<s> clock ACKED (<reason>)"
+#                       and go on
 #   cal-capped  capped  baseline.sh default e24-resident; baseline.sh lowduty ARM, three arms
 #   B           capped  cell B: default ladder, e24-resident only, tag prefix b (cell A's directories stay), with seeds
 #   C           capped  cell C: lowduty ladders, three arms, warm-up 3600 (ladder.sh's repeat: 7200, K doubled); control
-# ARMs: a subset of the stage's (default all: e24-resident e24-sbx e24-lease; freq and B e24-resident; Ap runs freq's
-# rungs only when e24-resident is one).
+# ARMs: a subset of the stage's (default all: e24-resident e24-sbx e24-lease; freq and B e24-resident).
 #
-# Guards, each a refusal (exit 2) before anything runs: a HALT left by a none label; binaries.sha256 (every stage after
-# bringup); host shape: bringup, smoke, cal-full, A, freq and Ap need MemTotal > 300 GiB, cal-capped, B and C need
-# `cap.sh verify` and MemAvailable at idle above SH_HOST_MEM_FLOOR_MB (1536) + 2048 MiB (SPEC §6, recorded in
-# capped-host.txt); predictions.json "sealed" for A, freq and Ap, "capped_sealed" for B and C (ruling R1). Ap's own
-# "ap_sealed" (cells.Ap) is checked after its calibrations, before its first measured rung: SPEC §10.1 writes cells.Ap
-# from A′'s turbo-off calibration, so an unsealed Ap calibrates, then refuses (exit 2, turbo back on). Before a step runs,
-# the N = 1 baseline it is judged on must be live ($OUT/baseline-POINT-ARM.live: full, noturbo or capped, written by
-# the baseline steps; freq and cal-capped replace default/e24-resident's, Ap every default one).
+# Guards, each a refusal (exit 2) before anything runs: a HALT left by a none label or Ap's clock check;
+# binaries.sha256 (every stage after bringup); host shape: bringup, smoke, cal-full, A, freq and Ap need MemTotal >
+# 300 GiB, cal-capped, B and C need `cap.sh verify` and MemAvailable at idle above SH_HOST_MEM_FLOOR_MB (1536) +
+# 2048 MiB (SPEC §6, recorded in capped-host.txt); predictions.json "sealed" for A, freq and Ap, "capped_sealed" for B
+# and C (ruling R1). Ap's own "ap_sealed" (cells.Ap) is checked after its calibrations, before its first measured
+# rung: SPEC §10.1 writes cells.Ap from A′'s pinned-clock calibration, so an unsealed Ap calibrates, then refuses
+# (exit 2, the pin released; ruling R27). Ap refuses a non-numeric E24_AP_PIN_KHZ. Before a step runs, the N = 1 baseline it is judged on must be live
+# ($OUT/baseline-POINT-ARM.live: full, noturbo, pinned or capped, written by the baseline steps; freq and cal-capped
+# replace default/e24-resident's, Ap every default one). One clock mode at a time (turbo.sh): freq's turbo.sh off while
+# Ap's pin is still recorded fails (exit 3, a TURBO FAILED line saying so), as does Ap's pin while freq's off is.
 #
 # Cells (SPEC §7): ladder A/B/A′ 128 192 256 320 384 448 512 576 640 768 896 1024, warm-up 1200 s; C 512 768 1024 1280 1536
 # 1792 2048 2560 3072, warm-up 3600 s. Start: two rungs below predictions.json cells[CELL][ARM].range[0], clamped to the
@@ -58,9 +73,10 @@
 # then removes HALT. That (stage, arm)'s later exit 4s write no HALT: each is a failed rung for the climb, the step-down
 # and the seeds, label none kept in its row, ladder.json and seeds.json, with one line "E24 STAGE ARM N=<n> seed=<s>
 # none ACKED (<reason>)"; with no ladder.json row it is a rig error. Any other (stage, arm) still halts. A freq rerun
-# (or Ap rerun) with every step done still checks turbo.sh status against the manifest (R12), without switching turbo. Control (A2): A and C end, once every
-# arm of the cell is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up and K: C's x2), TOP the highest
-# rung any arm ran.
+# with every step done still checks turbo.sh status's no_turbo against the manifest (R12), without switching turbo; an Ap
+# rerun with every step done checks the unpinned policy0 range the same way, without changing the clock. Control (A2):
+# A and C end, once every arm of the cell is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up and K: C's
+# x2), TOP the highest rung any arm ran.
 #
 # The resident guard on every e24 rung (SPEC §5; final review I3): ladder rungs are judged by ladder.sh; every other e24
 # rung step (smoke, the freq rungs) runs `judge.py RUNG_DIR ARM` after its rung, and the N = 1 ones (the banner rung,
@@ -79,10 +95,10 @@
 # free sentinel stays the real guard.
 #
 # Output: "E24 <stage> <arm> ..." lines (arm "-" for the stage); a .done file per (stage, step) in $OUT, so a rerun skips
-# finished steps. Exit 0 done, 1 a failed step or rig error, 2 refused or usage, 4 halted (none).
+# finished steps. Exit 0 done, 1 a failed step or rig error, 2 refused or usage, 4 halted (none, or an Ap low clock).
 # Test hooks: E24_RUNG E24_LADDER E24_BASELINE E24_SETUP E24_SNAPSHOT E24_CAP E24_TURBO E24_JUDGE E24_MEASURED_DELTA
-# replace the commands (command lines); E24_OUT E24_BIN E24_RUNS E24_PROC E24_SNAPDIR E24_PINS E24_PREDICTIONS E24_MANIFEST E24_PERFSAMPLE the
-# paths.
+# replace the commands (command lines); E24_OUT E24_BIN E24_RUNS E24_PROC E24_SYS E24_SNAPDIR E24_PINS E24_PREDICTIONS
+# E24_MANIFEST E24_PERFSAMPLE the paths.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAGE=${1:-}
@@ -92,6 +108,7 @@ OUT=${E24_OUT:-/srv/e15/e24}
 BIN=${E24_BIN:-/srv/e15/bin}
 RUNS=${E24_RUNS:-/srv/e15/runs}
 PROC=${E24_PROC:-/proc}
+SYS=${E24_SYS:-/sys}
 SNAPDIR=${E24_SNAPDIR:-/srv/e15/snapshots}
 PINS=${E24_PINS:-$HERE/e24-pins.sh}
 PRED=${E24_PREDICTIONS:-$SRC/e24/predictions.json}
@@ -107,6 +124,8 @@ JUDGE=${E24_JUDGE:-python3 $SRC/e24/analysis/judge.py}
 PERFSAMPLE=${E24_PERFSAMPLE:-$SRC/e16/rig/perfsample.sh}
 MDELTA=${E24_MEASURED_DELTA:-python3 $SRC/e16/rig/measured_delta.py}
 CL="python3 $HERE/chainlib.py"
+IL="python3 $HERE/infolib.py"
+AP_PIN_KHZ=${E24_AP_PIN_KHZ:-2700000}
 LADDER_AB=(128 192 256 320 384 448 512 576 640 768 896 1024)
 LADDER_C=(512 768 1024 1280 1536 1792 2048 2560 3072)
 ARMS3=(e24-resident e24-sbx e24-lease)
@@ -146,7 +165,7 @@ done
 mkdir -p "$OUT"
 
 # --- guards (exit 2, before anything runs) ------------------------------------------------------------------------
-[ ! -e "$OUT/HALT" ] || refuse - "HALT present ($(cat "$OUT/HALT")): a none label stopped the chain (SPEC §2); investigate, report, then rm $OUT/HALT"
+[ ! -e "$OUT/HALT" ] || refuse - "HALT present ($(tr '\n' ';' <"$OUT/HALT")): a none label (SPEC §2) or cell A′'s clock check (SPEC §6) stopped the chain; investigate, report, then rm $OUT/HALT"
 if [ "$STAGE" = bringup ]; then
   pin=$(sed -n 's/^E24_MOCA_PIN=//p' "$PINS" 2>/dev/null | tail -1)
   [[ "$pin" =~ ^[0-9a-f]{40}$ ]] && [ "$pin" != 0000000000000000000000000000000000000000 ] ||
@@ -191,11 +210,10 @@ if [ "$STAGE" = bringup ]; then
 fi
 
 # --- steps -----------------------------------------------------------------------------------------------------------
-# DONE_AS, when set (for one call), names the stage whose .done a step reads and writes: freq's rungs, which Ap runs too.
-is_done() { [ -f "$OUT/${DONE_AS:-$STAGE}-$1.done" ]; }
-skip_line() { say "$1 SKIP (done $(cat "$OUT/${DONE_AS:-$STAGE}-$2.done"))"; }
-# step LABEL KEY CMD...: CMD once, its output in $OUT/STAGE-KEY.log; skipped when STAGE-KEY.done exists (DONE_AS-KEY.done
-# when DONE_AS is set). STEP_NOTE, when set, goes on the START line.
+is_done() { [ -f "$OUT/$STAGE-$1.done" ]; }
+skip_line() { say "$1 SKIP (done $(cat "$OUT/$STAGE-$2.done"))"; }
+# step LABEL KEY CMD...: CMD once, its output in $OUT/STAGE-KEY.log; skipped when STAGE-KEY.done exists. STEP_NOTE, when
+# set, goes on the START line.
 step() {
   local label=$1 key=$2 st=0 log=$OUT/$STAGE-$2.log
   shift 2
@@ -206,7 +224,7 @@ step() {
   say "$label START $(utc)${STEP_NOTE:+ $STEP_NOTE} log $log"
   "$@" >"$log" 2>&1 || st=$?
   if [ "$st" = 0 ]; then
-    utc >"$OUT/${DONE_AS:-$STAGE}-$key.done"
+    utc >"$OUT/$STAGE-$key.done"
     say "$label OK $(utc)"
   else
     say "$label FAILED exit $st (log $log)"
@@ -293,15 +311,16 @@ banner() {
 }
 
 # ladder_call POINT ARM N SEED WARMUP TAGP KMULT DIR: one ladder.sh call (E15_K_MULT=KMULT unless empty); its row into
-# DIR. 0, 1 rig error, 4 halted.
+# DIR; in Ap, the pin checked first and the clock after. 0, 1 rig error, 4 halted.
 ladder_call() {
-  local point=$1 arm=$2 n=$3 seed=$4 wu=$5 tag=$6 km=$7 rd=$8 lrc=0 res dl cdir
+  local point=$1 arm=$2 n=$3 seed=$4 wu=$5 tag=$6 km=$7 rd=$8 lrc=0 res dl cdir clk="" crc=0
   [ "$seed" = 1 ] || tag=${tag:+$tag-}s$seed
   local log=$rd/N$n-s$seed.ladder.log inv=$rd/ladder-N$n-s$seed.json
   dl=$(delta "$STAGE" "$arm")
   local envs=(E15_LADDER_RUNGS="$n" E15_SEED="$seed" E15_WARMUP_S="$wu" E15_WS_DELTA_MB="$dl" E15_RUNG="$HERE/rung-grace.sh")
   [ -z "$tag" ] || envs+=(E15_LADDER_TAG="$tag")
   [ -z "$km" ] || envs+=(E15_K_MULT="$km")
+  [ "$STAGE" != Ap ] || need_pin "$arm N=$n seed=$seed" || return 1
   say "$arm N=$n seed=$seed START $(utc)${tag:+ tag $tag} delta=${dl}MiB log $log"
   env "${envs[@]}" $LADDER "$point" "$arm" >"$log" 2>&1 || lrc=$?
   if [ "$lrc" != 0 ] && [ "$lrc" != 4 ]; then
@@ -323,15 +342,51 @@ ladder_call() {
     res=""
     [ "$lrc" = 4 ] || return 1
   fi
-  [ -z "$res" ] || say "$arm N=$n seed=$seed holds=${res% *} label=${res#* }"
+  # the counted record's directory (the repeat's, the re-run's): the arm's next delta, and Ap's clock check
+  [ -z "$res" ] || cdir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dir"] or "")' "$rd/N$n-s$seed.json" 2>/dev/null)
+  cdir=${cdir:-$RUNS/$point/$arm/N$n${tag:+-$tag}}
+  [ -z "$res" ] || [ "$STAGE" != Ap ] || clock_check "$arm" "$n" "$seed" "$cdir" "$rd" || crc=$?
+  [ -z "$res" ] || say "$arm N=$n seed=$seed holds=${res% *} label=${res#* }${clk:+ clock_mhz=${clk% *}}"
+  # The clock halt is reported first, then the none's on the same rung (ruling 2026-12-22).
+  [ "$crc" != 4 ] || clock_halt "$arm" "$n" "$seed"
   if [ "$lrc" = 4 ]; then
     say "$arm HALT none (N=$n seed=$seed: no host resource ran out, SPEC §2; investigate and report before the next cell, then rm $OUT/HALT; to go on past later ones, write the reason to $ack first)"
     return 4
   fi
   [ -z "${reason+x}" ] || say "$arm N=$n seed=$seed none ACKED (${reason:-no reason in $ack})"
-  # the counted record's directory (the repeat's, the re-run's): the arm's next delta
-  cdir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dir"] or "")' "$rd/N$n-s$seed.json" 2>/dev/null)
-  note_delta "$STAGE" "$arm" "${cdir:-$RUNS/$point/$arm/N$n${tag:+-$tag}}"
+  [ "$crc" = 0 ] || return "$crc"
+  note_delta "$STAGE" "$arm" "$cdir"
+}
+
+# clock_check ARM N SEED DIR RD: cell A′'s clock check on the counted record's DIR (infolib.py clock, its sidecar
+# RD/N<n>-s<seed>.clock.json); sets clk ("MHZ ok|low"). 0 at the pin or a low clock acknowledged ($OUT/clock-ack-STAGE-ARM,
+# first line the reason: one ACKED line), 4 below 98% of the pin (clock_halt reports it), 1 a rig error: no clock (the
+# row is moved aside to N<n>-s<seed>.json.noclock, so a rerun runs the rung again).
+clock_check() {
+  local arm=$1 n=$2 seed=$3 dir=$4 rd=$5 err cack=$OUT/clock-ack-$STAGE-$1 creason
+  if ! clk=$($IL clock "$dir" "$BASE_KHZ" "$AP_PIN_KHZ" "$rd/N$n-s$seed.clock.json" 2>&1) || ! [[ "$clk" =~ ^[0-9.]+\ (ok|low)$ ]]; then
+    err=$(tail -1 <<<"$clk")
+    clk=""
+    mv "$rd/N$n-s$seed.json" "$rd/N$n-s$seed.json.noclock" 2>/dev/null
+    say "$arm N=$n seed=$seed RIG_ERROR no busy clock for $dir (${err:-infolib.py clock failed}): the row is moved aside (N$n-s$seed.json.noclock), a rerun runs the rung again"
+    return 1
+  fi
+  [ "${clk#* }" = low ] || return 0
+  if [ -e "$cack" ]; then
+    creason=$(head -1 "$cack")
+    say "$arm N=$n seed=$seed clock ACKED (${creason:-no reason in $cack})"
+    return 0
+  fi
+  return 4
+}
+# clock_halt ARM N SEED: a low busy clock halts the chain (HALT first in $OUT/HALT, a none's line after it).
+clock_halt() {
+  local h
+  h="$STAGE $1 N=$2 seed=$3 clock ${clk% *} MHz $(utc)"
+  [ ! -s "$OUT/HALT" ] || h="$h
+$(cat "$OUT/HALT")"
+  echo "$h" >"$OUT/HALT"
+  say "$1 HALT clock (N=$2 seed=$3: busy clock ${clk% *} MHz, below 98% of the pin $((AP_PIN_KHZ / 1000)) MHz, SPEC §6; the rung's verdict stays recorded ($OUT/$STAGE-$1/N$2-s$3.clock.json); investigate and report, the user rules, then rm $OUT/HALT; to go on past later ones, write the reason to $OUT/clock-ack-$STAGE-$1 first)"
 }
 
 # cell_arm CELL POINT ARM WARMUP TAGP LIVE KMULT RUNG...: one cell x arm, seeds and all, into $OUT/STAGE-ARM-seeds.json.
@@ -383,21 +438,30 @@ control() {
     env E15_TAG=a2 E15_WARMUP_S="$2" "${km[@]}" E15_WS_DELTA_MB="$dl" $RUNG control "$top" "$1"
 }
 
-# freq and Ap: turbo off for the stage (turbo_off), back on and checked against the manifest's recorded no_turbo (also
-# from the EXIT trap). Their lines name the arm e24-resident in freq, "-" (the stage) in Ap; the log is STAGE-turbo.log.
+# freq: turbo off for the stage (turbo_off), back on and checked against the manifest's recorded no_turbo (also from the
+# EXIT trap). Ap: the clock pinned for the stage (pin_on), unpinned and checked against the manifest's recorded policy0
+# range (also from the EXIT trap). Their lines name the arm e24-resident in freq, "-" (the stage) in Ap; the log is
+# STAGE-turbo.log.
 TURBO_OFF=0
+PINNED=0
 TURBO_LOG=$OUT/$STAGE-turbo.log
 TURBO_WHO=-
 [ "$STAGE" != freq ] || TURBO_WHO=e24-resident
 turbo_off() {
-  $TURBO off >>"$TURBO_LOG" 2>&1 || {
-    say "$TURBO_WHO TURBO turbo.sh off FAILED ($TURBO_LOG; exit 5: no intel_pstate, pin with cpupower, SPEC §9)"
+  local trc=0
+  $TURBO off >>"$TURBO_LOG" 2>&1 || trc=$?
+  if [ "$trc" != 0 ]; then
+    case "$trc" in
+    3) say "$TURBO_WHO TURBO turbo.sh off FAILED exit 3: the clock is pinned (cell A′'s turbo.sh pin is still recorded; one clock mode at a time): finish Ap, or turbo.sh unpin, first ($TURBO_LOG)" ;;
+    5) say "$TURBO_WHO TURBO turbo.sh off FAILED ($TURBO_LOG; exit 5: no intel_pstate, pin with cpupower, SPEC §9)" ;;
+    *) say "$TURBO_WHO TURBO turbo.sh off FAILED exit $trc ($TURBO_LOG)" ;;
+    esac
     exit 1
-  }
+  fi
   TURBO_OFF=1
   say "$TURBO_WHO TURBO off"
 }
-# shellcheck disable=SC2329 # turbo_back and on_exit run from the EXIT trap
+# shellcheck disable=SC2329 # turbo_back, pin_back and on_exit run from the EXIT trap
 turbo_back() {
   [ "$TURBO_OFF" = 1 ] || return 0
   TURBO_OFF=0
@@ -418,13 +482,62 @@ turbo_check() {
   fi
   say "$TURBO_WHO TURBO $1: no_turbo $got, matches the manifest"
 }
+# policy0: turbo.sh status's policy0 "scaling_min_freq scaling_max_freq".
+policy0() {
+  $TURBO status 2>>"$TURBO_LOG" | awk '$1 == "scaling_min_freq" { mn = $2 } $1 == "scaling_max_freq" { mx = $2 } END { print mn " " mx }'
+}
+pin_on() {
+  local prc=0
+  $TURBO pin "$AP_PIN_KHZ" >>"$TURBO_LOG" 2>&1 || prc=$?
+  if [ "$prc" != 0 ]; then
+    case "$prc" in
+    3) say "$TURBO_WHO PIN turbo.sh pin $AP_PIN_KHZ FAILED exit 3: turbo is off (freq's turbo.sh off is still recorded, or no_turbo is 1; one clock mode at a time): finish freq, or turbo.sh on, first ($TURBO_LOG)" ;;
+    *) say "$TURBO_WHO PIN turbo.sh pin $AP_PIN_KHZ FAILED exit $prc ($TURBO_LOG)" ;;
+    esac
+    exit 1
+  fi
+  PINNED=1
+  say "$TURBO_WHO PIN $AP_PIN_KHZ kHz"
+}
+# shellcheck disable=SC2329
+pin_back() {
+  [ "$PINNED" = 1 ] || return 0
+  PINNED=0
+  $TURBO unpin >>"$TURBO_LOG" 2>&1 || {
+    say "$TURBO_WHO PIN turbo.sh unpin FAILED ($TURBO_LOG): restore by hand"
+    return 1
+  }
+  pin_check unpinned
+}
+# pin_check WHAT: turbo.sh status's policy0 scaling_min_freq and scaling_max_freq must be the ones the manifest's last
+# turbo.sh pin line recorded (chainlib.py pin-prev).
+pin_check() {
+  local got want
+  got=$(policy0)
+  want=$($CL pin-prev "$MANIFEST" 2>/dev/null)
+  want=${want% *}
+  if [ -z "$want" ] || [ "$got" != "$want" ]; then
+    say "$TURBO_WHO PIN MISMATCH policy0 scaling_min_freq/scaling_max_freq ${got:-unknown}, the manifest recorded ${want:-nothing}"
+    return 1
+  fi
+  say "$TURBO_WHO PIN $1: policy0 scaling_min_freq/scaling_max_freq $got, matches the manifest"
+}
+# need_pin LABEL: before every Ap step, turbo.sh status must show policy0 scaling_min_freq = scaling_max_freq = the pin;
+# else a rig error (1), nothing run.
+need_pin() {
+  local got
+  got=$(policy0)
+  [ "$got" = "$AP_PIN_KHZ $AP_PIN_KHZ" ] && return 0
+  say "$1 RIG_ERROR turbo.sh status shows policy0 scaling_min_freq/scaling_max_freq ${got:-unknown}, not the pin $AP_PIN_KHZ kHz: nothing run"
+  return 1
+}
 # freq_rungs: SPEC §9's rungs 160 and 256 (tag noturbo, seed 1, warm-up 1200), each judged (judge.py DIR e24-resident),
-# against the live noturbo baseline. Their .done are freq's in either stage (DONE_AS=freq): each runs once.
+# against the live noturbo baseline.
 freq_rungs() {
   local n
   for n in 160 256; do
-    DONE_AS=freq is_done "N$n" || need_live default e24-resident noturbo
-    DONE_AS=freq rung_step "e24-resident N=$n (turbo off)" "N$n" e24-resident "$RUNS/default/e24-resident/N$n-noturbo" \
+    is_done "N$n" || need_live default e24-resident noturbo
+    rung_step "e24-resident N=$n (turbo off)" "N$n" e24-resident "$RUNS/default/e24-resident/N$n-noturbo" \
       env E15_TAG=noturbo E15_SEED=1 E15_WARMUP_S=1200 $RUNG e24-resident "$n" default || return 1
   done
 }
@@ -432,6 +545,7 @@ freq_rungs() {
 on_exit() {
   local st=$?
   turbo_back || st=1
+  pin_back || st=1
   exit "$st"
 }
 trap on_exit EXIT
@@ -484,32 +598,34 @@ freq)
 Ap)
   left=0
   for arm in "${ARMS[@]}"; do is_done "default-$arm" && is_done "$arm" || left=1; done
-  case " ${ARMS[*]} " in *" e24-resident "*) DONE_AS=freq is_done N160 && DONE_AS=freq is_done N256 || left=1 ;; esac
   if [ "$left" = 0 ]; then
     for arm in "${ARMS[@]}"; do skip_line "$arm" "$arm"; done
-    turbo_check "rerun check" || exit 1 # ruling R12, as freq
+    pin_check "rerun check" || exit 1 # ruling R12, as freq: the unpinned range, the clock not changed
     exit 0
   fi
-  # SPEC §10.1: cells.Ap is written from A′'s calibrations and sealed before its first measured rung
+  [[ "$AP_PIN_KHZ" =~ ^[1-9][0-9]*$ ]] || refuse - "E24_AP_PIN_KHZ '$AP_PIN_KHZ' is not a whole number of kHz"
+  # the clock check's base frequency (SPEC §6), read once: without it no rung's clock can be checked
+  BASE_KHZ=$(cat "$SYS/devices/system/cpu/cpu0/cpufreq/base_frequency" 2>/dev/null)
+  if ! [[ "$BASE_KHZ" =~ ^[1-9][0-9]*$ ]]; then
+    say "- RIG_ERROR no base_frequency in $SYS/devices/system/cpu/cpu0/cpufreq/base_frequency ('$BASE_KHZ'): the clock check (SPEC §6) needs it; nothing run"
+    exit 1
+  fi
+  say "- base_frequency $BASE_KHZ kHz, pin $AP_PIN_KHZ kHz, clock floor $(awk -v p="$AP_PIN_KHZ" 'BEGIN { printf "%.0f", 0.98 * p / 1000 }') MHz"
+  # SPEC §10.1: cells.Ap is written from A′'s calibrations and sealed before its first measured rung (ruling R27)
   ap_gate() {
-    $CL sealed "$PRED" ap_sealed || refuse - "predictions.json ($PRED) is not \"ap_sealed\": true: A′'s turbo-off calibrations are done (live noturbo); write cells.Ap from them and cell A's rungs, seal it (SPEC §10.1), then rerun Ap"
+    $CL sealed "$PRED" ap_sealed || refuse - "predictions.json ($PRED) is not \"ap_sealed\": true: A′'s pinned-clock calibrations are done (live pinned); write cells.Ap from them and cell A's rungs, seal it (SPEC §10.1), then rerun Ap"
   }
   cal_left=0
   for arm in "${ARMS[@]}"; do is_done "default-$arm" || cal_left=1; done
-  [ "$cal_left" = 1 ] || ap_gate # calibrated already: refuse before switching turbo
-  turbo_off
+  [ "$cal_left" = 1 ] || ap_gate # calibrated already: refuse before the clock is pinned
+  pin_on
   for arm in "${ARMS[@]}"; do
-    step "$arm default (turbo off)" "default-$arm" baseline default "$arm" noturbo || exit 1
+    is_done "default-$arm" || need_pin "$arm default (pinned)" || exit 1
+    step "$arm default (pinned)" "default-$arm" baseline default "$arm" pinned || exit 1
   done
-  case " ${ARMS[*]} " in *" e24-resident "*)
-    # Ap's resident calibration is the §9 check's baseline (SPEC §8 step 4): freq's baseline step is done
-    [ -e "$OUT/freq-baseline.done" ] || cp -p "$OUT/Ap-default-e24-resident.done" "$OUT/freq-baseline.done"
-    ;;
-  esac
   ap_gate
-  case " ${ARMS[*]} " in *" e24-resident "*) freq_rungs || exit 1 ;; esac
   for arm in "${ARMS[@]}"; do
-    cell_arm Ap default "$arm" 1200 p noturbo "" "${LADDER_AB[@]}" || exit $?
+    cell_arm Ap default "$arm" 1200 p pinned "" "${LADDER_AB[@]}" || exit $?
   done
   ;;
 cal-capped)
