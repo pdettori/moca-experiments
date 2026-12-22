@@ -43,7 +43,7 @@ MODEL_LABELS = ("cpu", "memory_host")
 BUDGET_ARM = "e24-lease"
 CLAIMS = ("c_resident_memory", "c_others_plus2", "b_within_one_of_a", "a_resident_lease_cpu")
 CAPPED_CELLS = ("B", "C")  # the capped host's cells: sealed with capped_sealed (SPEC §10)
-AP_CELL = "Ap"  # cell A′, turbo off: sealed with ap_sealed (SPEC §10.1), hand-written only
+AP_CELL = "Ap"  # cell A′, the clock pinned at 2.7 GHz: sealed with ap_sealed (SPEC §10.1), hand-written only
 FREQ = ("n160_max", "n256_max")
 DEFAULT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "predictions.json")
 

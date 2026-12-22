@@ -356,6 +356,7 @@ numbers below are the spec's.
   | `cal-full` | full | `baseline.sh default ARM`, per arm |
   | `A` | full | default ladders, 3 arms, with seeds |
   | `freq` | full | turbo off; `baseline.sh default e24-resident` (tag `noturbo`); rungs 160 and 256; turbo on |
+  | `Ap` | full | cell A′ (SPEC §6, revised 2026-12-22): `turbo.sh pin 2700000`; `baseline.sh default ARM`, 3 arms (live `pinned`); the `ap_sealed` check; default ladders, 3 arms, tag prefix `p`, with seeds, a clock check after every rung (HALT below 98% of the pin); `turbo.sh unpin`. Shares no step with `freq` |
   | `cal-capped` | capped | `baseline.sh default e24-resident`; `baseline.sh lowduty ARM`, 3 arms |
   | `B` | capped | default ladder, `e24-resident` only, with seeds |
   | `C` | capped | lowduty ladders, 3 arms, warm-up 3600, with seeds |

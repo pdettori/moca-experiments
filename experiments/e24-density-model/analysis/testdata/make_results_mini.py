@@ -38,7 +38,7 @@ RUNGS = [
     ("C", "lowduty", "e24-sbx", 3072, "", True, None, 36.0, 0.70, 0.84, 110.0, 1.18, 0.15, 0.015, 0, 1.06),
     ("C", "lowduty", "e24-lease", 1024, "", True, None, 12.0, 0.25, 0.35, 80.0, 1.08, 0.40, 0.015, 2, 1.03),
     ("C", "lowduty", "e24-lease", 1280, "", False, "cpu", 25.0, 0.81, 0.90, 40.0, 1.27, 0.33, 0.015, 7, 1.08),
-    # cell A′ (turbo off): tag prefix p, cell A's directories stay
+    # cell A′ (the clock pinned at 2.7 GHz): tag prefix p, cell A's directories stay
     ("Ap", "default", "e24-resident", 256, "p", True, None, 33.0, 0.66, 0.80, 338.0, 1.08, 0.92, 0.095, 0, 1.03),
     ("Ap", "default", "e24-resident", 320, "p", True, None, 41.0, 0.82, 0.92, 334.0, 1.18, 0.91, 0.095, 0, 1.06),
     ("Ap", "default", "e24-resident", 384, "p", False, "cpu", 49.0, 0.97, 0.99, 330.0, 1.34, 0.90, 0.095, 0, 1.15),
