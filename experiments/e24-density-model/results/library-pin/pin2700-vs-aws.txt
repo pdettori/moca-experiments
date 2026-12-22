@@ -1,0 +1,14 @@
+read         n=4 distinct=3 run 3..69  sum metal/aws=1.33 cpu/run=95%
+write        n=8 distinct=8 run 3..1085  sum metal/aws=1.32 cpu/run=78%
+search       n=5 distinct=4 run 4..325  sum metal/aws=1.36 cpu/run=99%
+test         n=6 distinct=6 run 208..13326  sum metal/aws=1.38 cpu/run=97%
+interpreter  n=5 distinct=5 run 119..37752  sum metal/aws=1.41 cpu/run=100%
+lint_check   n=5 distinct=5 run 29..3304  sum metal/aws=1.37 cpu/run=100%
+vcs          n=11 distinct=10 run 3..3440  sum metal/aws=1.39 cpu/run=99%
+shell_read   n=8 distinct=6 run 3..690  sum metal/aws=1.39 cpu/run=98%
+file_ops     n=5 distinct=5 run 3..344  sum metal/aws=1.38 cpu/run=99%
+wait         n=3 distinct=3 run 103..10003  sum metal/aws=1.00 cpu/run=0%
+process      n=3 distinct=3 run 3..1837  sum metal/aws=1.01 cpu/run=3%
+network      n=3 distinct=3 run 5..6233  sum metal/aws=1.41 cpu/run=100%
+unparsed     n=3 distinct=2 run 5..1913  sum metal/aws=1.41 cpu/run=100%
+other        n=3 distinct=3 run 6..1914  sum metal/aws=1.41 cpu/run=100%
