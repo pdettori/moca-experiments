@@ -22,36 +22,36 @@
 #   Ap          full    cell A′ (SPEC §6, added 2026-12-20; clock revised 2026-12-22), the clock pinned for the whole
 #                       cell: cpu0's base_frequency read once (absent: a rig error, nothing run); turbo.sh pin
 #                       E24_AP_PIN_KHZ (default 2700000); baseline.sh default ARM per arm, each live as pinned; the
-#                       ap_sealed check (below); cell A's default ladders, three arms, with seeds, tag prefix p (cell A's
-#                       directories stay), no control rung (A2 is cell A's); turbo.sh unpin and its check (EXIT trap,
-#                       also on a failed step): turbo.sh status's policy0 scaling_min_freq and scaling_max_freq must be
-#                       the ones the manifest's last turbo.sh pin line recorded. Before every Ap step (each calibration,
-#                       each ladder call) turbo.sh status must show policy0 scaling_min_freq = scaling_max_freq = the pin,
-#                       else a rig error (nothing runs). Ap shares no step with freq (SPEC §9: freq runs on its own).
-#                       The clock check, after every Ap ladder call (every counted rung, every seed, drift repeats too):
-#                       infolib.py clock on the counted record's directory: the mean aperf_mperf of its perf.jsonl rows
-#                       inside the measured window (origin as info.sh derives it, + its params.json warmup_s, for
-#                       window_s) x base_frequency / 1000 is the busy clock, written to $OUT/Ap-ARM/N<n>-s<seed>.clock.json
-#                       (clock_mhz, pin_mhz, rows, aperf_mperf_mean, ...) and put on the rung's holds line (clock_mhz=).
-#                       No row in the window: a rig error, the row moved aside (N<n>-s<seed>.json.noclock) so a rerun
-#                       runs the rung again. Below 0.98 x the pin (2646 MHz at 2.7 GHz): the rung's verdict stays
-#                       recorded; $OUT/HALT is written, "E24 Ap ARM HALT clock ..." printed (before a none's HALT line on
-#                       the same rung) and nothing runs after it (exit 4): the user rules. To go on past later ones, the
-#                       controller writes the reason to $OUT/clock-ack-Ap-ARM (first line), as for none-ack (below), then
-#                       removes HALT: that arm's later low clocks print "E24 Ap ARM N=<n> seed=<s> clock ACKED (<reason>)"
-#                       and go on
+#                       ap_sealed check (below); cell A's default ladders, three arms, with seeds, tag prefix p (cell
+#                       A's directories stay), no control rung (A2 is cell A's); turbo.sh unpin and its check (EXIT
+#                       trap, also on a failed step or a turbo.sh pin that failed part-way): turbo.sh status's policy0
+#                       scaling_min_freq and scaling_max_freq must be the ones the manifest's last turbo.sh pin line
+#                       recorded. Before every Ap step (each calibration, each ladder call) turbo.sh status must show
+#                       policy0 scaling_min_freq = scaling_max_freq = the pin, else a rig error (nothing runs). Ap
+#                       shares no step with freq (SPEC §9: freq runs on its own). The clock check, after every Ap ladder
+#                       call (every counted rung, every seed, drift repeats too): infolib.py clock on the counted
+#                       record's directory: the mean aperf_mperf of its perf.jsonl rows inside the measured window
+#                       (origin as info.sh derives it, + its params.json warmup_s, for window_s) x base_frequency / 1000
+#                       is the busy clock, written to $OUT/Ap-ARM/N<n>-s<seed>.clock.json (clock_mhz, pin_mhz, rows,
+#                       aperf_mperf_mean, ...) and put on the rung's holds line (clock_mhz=). No row in the window: a
+#                       rig error, the row moved aside (N<n>-s<seed>.json.noclock) so a rerun runs the rung again. Below
+#                       0.98 x the pin (2646 MHz at 2.7 GHz): the rung's verdict stays recorded; $OUT/HALT is written,
+#                       "E24 Ap ARM HALT clock ..." printed (before a none's HALT line on the same rung) and nothing
+#                       runs after it (exit 4): the user rules. To go on past later ones, the controller writes the
+#                       reason to $OUT/clock-ack-Ap-ARM (first line), as for none-ack (below), then removes HALT: that
+#                       arm's later low clocks print "E24 Ap ARM N=<n> seed=<s> clock ACKED (<reason>)" and go on
 #   cal-capped  capped  baseline.sh default e24-resident; baseline.sh lowduty ARM, three arms
 #   B           capped  cell B: default ladder, e24-resident only, tag prefix b (cell A's directories stay), with seeds
 #   C           capped  cell C: lowduty ladders, three arms, warm-up 3600 (ladder.sh's repeat: 7200, K doubled); control
 # ARMs: a subset of the stage's (default all: e24-resident e24-sbx e24-lease; freq and B e24-resident).
 #
-# Guards, each a refusal (exit 2) before anything runs: a HALT left by a none label or Ap's clock check;
-# binaries.sha256 (every stage after bringup); host shape: bringup, smoke, cal-full, A, freq and Ap need MemTotal >
-# 300 GiB, cal-capped, B and C need `cap.sh verify` and MemAvailable at idle above SH_HOST_MEM_FLOOR_MB (1536) +
-# 2048 MiB (SPEC §6, recorded in capped-host.txt); predictions.json "sealed" for A, freq and Ap, "capped_sealed" for B
-# and C (ruling R1). Ap's own "ap_sealed" (cells.Ap) is checked after its calibrations, before its first measured
-# rung: SPEC §10.1 writes cells.Ap from A′'s pinned-clock calibration, so an unsealed Ap calibrates, then refuses
-# (exit 2, the pin released; ruling R27). Ap refuses a non-numeric E24_AP_PIN_KHZ. Before a step runs, the N = 1 baseline it is judged on must be live
+# Guards, each a refusal (exit 2) before anything runs: a HALT left by a none label or Ap's clock check; binaries.sha256
+# (every stage after bringup); host shape: bringup, smoke, cal-full, A, freq and Ap need MemTotal > 300 GiB, cal-capped,
+# B and C need `cap.sh verify` and MemAvailable at idle above SH_HOST_MEM_FLOOR_MB (1536) + 2048 MiB (SPEC §6, recorded
+# in capped-host.txt); predictions.json "sealed" for A, freq and Ap, "capped_sealed" for B and C (ruling R1). Ap's own
+# "ap_sealed" (cells.Ap) is checked after its calibrations, before its first measured rung: SPEC §10.1 writes cells.Ap
+# from A′'s pinned-clock calibration, so an unsealed Ap calibrates, then refuses (exit 2, the pin released; ruling R27).
+# Ap refuses a non-numeric E24_AP_PIN_KHZ. Before a step runs, the N = 1 baseline it is judged on must be live
 # ($OUT/baseline-POINT-ARM.live: full, noturbo, pinned or capped, written by the baseline steps; freq and cal-capped
 # replace default/e24-resident's, Ap every default one). One clock mode at a time (turbo.sh): freq's turbo.sh off while
 # Ap's pin is still recorded fails (exit 3, a TURBO FAILED line saying so), as does Ap's pin while freq's off is.
@@ -67,16 +67,16 @@
 # overturn climbs on. Each call's ladder.json moves
 # to $OUT/STAGE-ARM/ladder-N<n>-s<seed>.json and its row to N<n>-s<seed>.json; the result is $OUT/STAGE-ARM-seeds.json.
 # A ladder exit other than 0 or 4 is a rig error (its ladder.json is never read: it may be stale). Exit 4 (label none,
-# SPEC §2), on any call, a seed run's too, writes $OUT/HALT first (before ladder.json is read; ruling R12), prints
-# "E24 STAGE ARM HALT none" and runs nothing after it (rm HALT after the investigation). An investigated none can be
+# SPEC §2), on any call, a seed run's too, writes $OUT/HALT first (before ladder.json is read; ruling R12), prints "E24
+# STAGE ARM HALT none" and runs nothing after it (rm HALT after the investigation). An investigated none can be
 # acknowledged for one (stage, arm): the controller writes $OUT/none-ack-STAGE-ARM by hand (first line: the reason),
 # then removes HALT. That (stage, arm)'s later exit 4s write no HALT: each is a failed rung for the climb, the step-down
 # and the seeds, label none kept in its row, ladder.json and seeds.json, with one line "E24 STAGE ARM N=<n> seed=<s>
 # none ACKED (<reason>)"; with no ladder.json row it is a rig error. Any other (stage, arm) still halts. A freq rerun
-# with every step done still checks turbo.sh status's no_turbo against the manifest (R12), without switching turbo; an Ap
-# rerun with every step done checks the unpinned policy0 range the same way, without changing the clock. Control (A2):
-# A and C end, once every arm of the cell is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up and K: C's
-# x2), TOP the highest rung any arm ran.
+# with every step done still checks turbo.sh status's no_turbo against the manifest (R12), without switching turbo; an
+# Ap rerun with every step done checks the unpinned policy0 range the same way, without changing the clock. Control
+# (A2): A and C end, once every arm of the cell is done, with rung.sh control TOP POINT (tag a2, the cell's warm-up and
+# K: C's x2), TOP the highest rung any arm ran.
 #
 # The resident guard on every e24 rung (SPEC §5; final review I3): ladder rungs are judged by ladder.sh; every other e24
 # rung step (smoke, the freq rungs) runs `judge.py RUNG_DIR ARM` after its rung, and the N = 1 ones (the banner rung,
@@ -137,8 +137,9 @@ unset E15_TAG E15_SEED E15_WARMUP_S E15_WINDOW_S E15_SPREAD_S E15_GRACE_S E15_K_
 
 utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 say() { echo "E24 $STAGE $*"; }
+# refuse WHO WHY...: the WHY words joined by spaces (a long message may come in parts).
 refuse() {
-  say "$1 REFUSED: $2"
+  say "$1 REFUSED: ${*:2}"
   exit 2
 }
 usage() {
@@ -165,7 +166,8 @@ done
 mkdir -p "$OUT"
 
 # --- guards (exit 2, before anything runs) ------------------------------------------------------------------------
-[ ! -e "$OUT/HALT" ] || refuse - "HALT present ($(tr '\n' ';' <"$OUT/HALT")): a none label (SPEC §2) or cell A′'s clock check (SPEC §6) stopped the chain; investigate, report, then rm $OUT/HALT"
+[ ! -e "$OUT/HALT" ] || refuse - "HALT present ($(tr '\n' ';' <"$OUT/HALT")): a none label (SPEC §2) or cell" \
+  "A′'s clock check (SPEC §6) stopped the chain; investigate, report, then rm $OUT/HALT"
 if [ "$STAGE" = bringup ]; then
   pin=$(sed -n 's/^E24_MOCA_PIN=//p' "$PINS" 2>/dev/null | tail -1)
   [[ "$pin" =~ ^[0-9a-f]{40}$ ]] && [ "$pin" != 0000000000000000000000000000000000000000 ] ||
@@ -343,7 +345,9 @@ ladder_call() {
     [ "$lrc" = 4 ] || return 1
   fi
   # the counted record's directory (the repeat's, the re-run's): the arm's next delta, and Ap's clock check
-  [ -z "$res" ] || cdir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dir"] or "")' "$rd/N$n-s$seed.json" 2>/dev/null)
+  [ -z "$res" ] ||
+    cdir=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dir"] or "")' "$rd/N$n-s$seed.json" \
+      2>/dev/null)
   cdir=${cdir:-$RUNS/$point/$arm/N$n${tag:+-$tag}}
   [ -z "$res" ] || [ "$STAGE" != Ap ] || clock_check "$arm" "$n" "$seed" "$cdir" "$rd" || crc=$?
   [ -z "$res" ] || say "$arm N=$n seed=$seed holds=${res% *} label=${res#* }${clk:+ clock_mhz=${clk% *}}"
@@ -359,16 +363,18 @@ ladder_call() {
 }
 
 # clock_check ARM N SEED DIR RD: cell A′'s clock check on the counted record's DIR (infolib.py clock, its sidecar
-# RD/N<n>-s<seed>.clock.json); sets clk ("MHZ ok|low"). 0 at the pin or a low clock acknowledged ($OUT/clock-ack-STAGE-ARM,
-# first line the reason: one ACKED line), 4 below 98% of the pin (clock_halt reports it), 1 a rig error: no clock (the
-# row is moved aside to N<n>-s<seed>.json.noclock, so a rerun runs the rung again).
+# RD/N<n>-s<seed>.clock.json); sets clk ("MHZ ok|low"). 0 at the pin or a low clock acknowledged
+# ($OUT/clock-ack-STAGE-ARM, first line the reason: one ACKED line), 4 below 98% of the pin (clock_halt reports it), 1 a
+# rig error: no clock (the row is moved aside to N<n>-s<seed>.json.noclock, so a rerun runs the rung again).
 clock_check() {
   local arm=$1 n=$2 seed=$3 dir=$4 rd=$5 err cack=$OUT/clock-ack-$STAGE-$1 creason
-  if ! clk=$($IL clock "$dir" "$BASE_KHZ" "$AP_PIN_KHZ" "$rd/N$n-s$seed.clock.json" 2>&1) || ! [[ "$clk" =~ ^[0-9.]+\ (ok|low)$ ]]; then
+  if ! clk=$($IL clock "$dir" "$BASE_KHZ" "$AP_PIN_KHZ" "$rd/N$n-s$seed.clock.json" 2>&1) ||
+    ! [[ "$clk" =~ ^[0-9.]+\ (ok|low)$ ]]; then
     err=$(tail -1 <<<"$clk")
     clk=""
     mv "$rd/N$n-s$seed.json" "$rd/N$n-s$seed.json.noclock" 2>/dev/null
-    say "$arm N=$n seed=$seed RIG_ERROR no busy clock for $dir (${err:-infolib.py clock failed}): the row is moved aside (N$n-s$seed.json.noclock), a rerun runs the rung again"
+    say "$arm N=$n seed=$seed RIG_ERROR no busy clock for $dir (${err:-infolib.py clock failed}): the row is moved" \
+      "aside (N$n-s$seed.json.noclock), a rerun runs the rung again"
     return 1
   fi
   [ "${clk#* }" = low ] || return 0
@@ -386,7 +392,9 @@ clock_halt() {
   [ ! -s "$OUT/HALT" ] || h="$h
 $(cat "$OUT/HALT")"
   echo "$h" >"$OUT/HALT"
-  say "$1 HALT clock (N=$2 seed=$3: busy clock ${clk% *} MHz, below 98% of the pin $((AP_PIN_KHZ / 1000)) MHz, SPEC §6; the rung's verdict stays recorded ($OUT/$STAGE-$1/N$2-s$3.clock.json); investigate and report, the user rules, then rm $OUT/HALT; to go on past later ones, write the reason to $OUT/clock-ack-$STAGE-$1 first)"
+  say "$1 HALT clock (N=$2 seed=$3: busy clock ${clk% *} MHz, below 98% of the pin $((AP_PIN_KHZ / 1000)) MHz, SPEC" \
+    "§6; the rung's verdict stays recorded ($OUT/$STAGE-$1/N$2-s$3.clock.json); investigate and report, the user" \
+    "rules, then rm $OUT/HALT; to go on past later ones, write the reason to $OUT/clock-ack-$STAGE-$1 first)"
 }
 
 # cell_arm CELL POINT ARM WARMUP TAGP LIVE KMULT RUNG...: one cell x arm, seeds and all, into $OUT/STAGE-ARM-seeds.json.
@@ -452,7 +460,8 @@ turbo_off() {
   $TURBO off >>"$TURBO_LOG" 2>&1 || trc=$?
   if [ "$trc" != 0 ]; then
     case "$trc" in
-    3) say "$TURBO_WHO TURBO turbo.sh off FAILED exit 3: the clock is pinned (cell A′'s turbo.sh pin is still recorded; one clock mode at a time): finish Ap, or turbo.sh unpin, first ($TURBO_LOG)" ;;
+    3) say "$TURBO_WHO TURBO turbo.sh off FAILED exit 3: the clock is pinned (cell A′'s turbo.sh pin is still" \
+      "recorded; one clock mode at a time): finish Ap, or turbo.sh unpin, first ($TURBO_LOG)" ;;
     5) say "$TURBO_WHO TURBO turbo.sh off FAILED ($TURBO_LOG; exit 5: no intel_pstate, pin with cpupower, SPEC §9)" ;;
     *) say "$TURBO_WHO TURBO turbo.sh off FAILED exit $trc ($TURBO_LOG)" ;;
     esac
@@ -484,24 +493,36 @@ turbo_check() {
 }
 # policy0: turbo.sh status's policy0 "scaling_min_freq scaling_max_freq".
 policy0() {
-  $TURBO status 2>>"$TURBO_LOG" | awk '$1 == "scaling_min_freq" { mn = $2 } $1 == "scaling_max_freq" { mx = $2 } END { print mn " " mx }'
+  $TURBO status 2>>"$TURBO_LOG" |
+    awk '$1 == "scaling_min_freq" { mn = $2 } $1 == "scaling_max_freq" { mx = $2 } END { print mn " " mx }'
 }
+# PINNED: 0 not pinned, 1 turbo.sh pin running or failed (armed before the call, so a failure or a signal part-way
+# still releases what it changed), 2 pinned. PIN_STATE is turbo.sh's record of the values before the pin: turbo.sh
+# writes it before its first change, so without it a failed pin changed nothing.
+PIN_STATE=${E24_STATE_DIR:-$(dirname "$MANIFEST")}/e24-pin.prev
 pin_on() {
-  local prc=0
+  local prc=0 part=""
+  PINNED=1
   $TURBO pin "$AP_PIN_KHZ" >>"$TURBO_LOG" 2>&1 || prc=$?
   if [ "$prc" != 0 ]; then
+    [ ! -f "$PIN_STATE" ] || part="; the clock may be partly pinned: released on the way out (turbo.sh unpin)"
     case "$prc" in
-    3) say "$TURBO_WHO PIN turbo.sh pin $AP_PIN_KHZ FAILED exit 3: turbo is off (freq's turbo.sh off is still recorded, or no_turbo is 1; one clock mode at a time): finish freq, or turbo.sh on, first ($TURBO_LOG)" ;;
-    *) say "$TURBO_WHO PIN turbo.sh pin $AP_PIN_KHZ FAILED exit $prc ($TURBO_LOG)" ;;
+    3) say "$TURBO_WHO PIN turbo.sh pin $AP_PIN_KHZ FAILED exit 3: turbo is off (freq's turbo.sh off is still" \
+      "recorded, or no_turbo is 1; one clock mode at a time): finish freq, or turbo.sh on, first ($TURBO_LOG)$part" ;;
+    *) say "$TURBO_WHO PIN turbo.sh pin $AP_PIN_KHZ FAILED exit $prc ($TURBO_LOG)$part" ;;
     esac
     exit 1
   fi
-  PINNED=1
+  PINNED=2
   say "$TURBO_WHO PIN $AP_PIN_KHZ kHz"
 }
 # shellcheck disable=SC2329
 pin_back() {
-  [ "$PINNED" = 1 ] || return 0
+  [ "$PINNED" != 0 ] || return 0
+  [ "$PINNED" = 2 ] || [ -f "$PIN_STATE" ] || {
+    PINNED=0
+    return 0
+  }
   PINNED=0
   $TURBO unpin >>"$TURBO_LOG" 2>&1 || {
     say "$TURBO_WHO PIN turbo.sh unpin FAILED ($TURBO_LOG): restore by hand"
@@ -517,7 +538,8 @@ pin_check() {
   want=$($CL pin-prev "$MANIFEST" 2>/dev/null)
   want=${want% *}
   if [ -z "$want" ] || [ "$got" != "$want" ]; then
-    say "$TURBO_WHO PIN MISMATCH policy0 scaling_min_freq/scaling_max_freq ${got:-unknown}, the manifest recorded ${want:-nothing}"
+    say "$TURBO_WHO PIN MISMATCH policy0 scaling_min_freq/scaling_max_freq ${got:-unknown}, the manifest recorded" \
+      "${want:-nothing}"
     return 1
   fi
   say "$TURBO_WHO PIN $1: policy0 scaling_min_freq/scaling_max_freq $got, matches the manifest"
@@ -528,7 +550,8 @@ need_pin() {
   local got
   got=$(policy0)
   [ "$got" = "$AP_PIN_KHZ $AP_PIN_KHZ" ] && return 0
-  say "$1 RIG_ERROR turbo.sh status shows policy0 scaling_min_freq/scaling_max_freq ${got:-unknown}, not the pin $AP_PIN_KHZ kHz: nothing run"
+  say "$1 RIG_ERROR turbo.sh status shows policy0 scaling_min_freq/scaling_max_freq ${got:-unknown}, not the pin" \
+    "$AP_PIN_KHZ kHz: nothing run"
   return 1
 }
 # freq_rungs: SPEC §9's rungs 160 and 256 (tag noturbo, seed 1, warm-up 1200), each judged (judge.py DIR e24-resident),
@@ -544,8 +567,9 @@ freq_rungs() {
 # shellcheck disable=SC2329
 on_exit() {
   local st=$?
-  turbo_back || st=1
-  pin_back || st=1
+  # a failed restore is exit 1, except after a halt: exit 4 (HALT is written) stays the run's outcome
+  turbo_back || [ "$st" = 4 ] || st=1
+  pin_back || [ "$st" = 4 ] || st=1
   exit "$st"
 }
 trap on_exit EXIT
@@ -607,13 +631,17 @@ Ap)
   # the clock check's base frequency (SPEC §6), read once: without it no rung's clock can be checked
   BASE_KHZ=$(cat "$SYS/devices/system/cpu/cpu0/cpufreq/base_frequency" 2>/dev/null)
   if ! [[ "$BASE_KHZ" =~ ^[1-9][0-9]*$ ]]; then
-    say "- RIG_ERROR no base_frequency in $SYS/devices/system/cpu/cpu0/cpufreq/base_frequency ('$BASE_KHZ'): the clock check (SPEC §6) needs it; nothing run"
+    say "- RIG_ERROR no base_frequency in $SYS/devices/system/cpu/cpu0/cpufreq/base_frequency ('$BASE_KHZ'): the" \
+      "clock check (SPEC §6) needs it; nothing run"
     exit 1
   fi
-  say "- base_frequency $BASE_KHZ kHz, pin $AP_PIN_KHZ kHz, clock floor $(awk -v p="$AP_PIN_KHZ" 'BEGIN { printf "%.0f", 0.98 * p / 1000 }') MHz"
+  say "- base_frequency $BASE_KHZ kHz, pin $AP_PIN_KHZ kHz, clock floor" \
+    "$(awk -v p="$AP_PIN_KHZ" 'BEGIN { printf "%.0f", 0.98 * p / 1000 }') MHz"
   # SPEC §10.1: cells.Ap is written from A′'s calibrations and sealed before its first measured rung (ruling R27)
   ap_gate() {
-    $CL sealed "$PRED" ap_sealed || refuse - "predictions.json ($PRED) is not \"ap_sealed\": true: A′'s pinned-clock calibrations are done (live pinned); write cells.Ap from them and cell A's rungs, seal it (SPEC §10.1), then rerun Ap"
+    $CL sealed "$PRED" ap_sealed || refuse - "predictions.json ($PRED) is not \"ap_sealed\": true: A′'s pinned-clock" \
+      "calibrations are done (live pinned); write cells.Ap from them and cell A's rungs, seal it (SPEC §10.1), then" \
+      "rerun Ap"
   }
   cal_left=0
   for arm in "${ARMS[@]}"; do is_done "default-$arm" || cal_left=1; done

@@ -26,8 +26,8 @@ failed) counts as one step below the first rung.
 
 Cell A′ (SPEC §6, added 2026-12-20: cell A's point, arms and ladder at a fixed clock, pinned at 2.7 GHz since
 2026-12-22) is "Ap" in every table, as in the chain's file names (Ap-ARM-seeds.json) and predictions.json (cells.Ap);
-its rung dirs carry the tag p. The §9 rows read the noturbo rungs (N160-noturbo, N256-noturbo), which the chain's freq stage
-runs on its own (turbo off, its own N = 1 baseline; SPEC §9).
+its rung dirs carry the tag p. The §9 rows read the noturbo rungs (N160-noturbo, N256-noturbo), which the chain's freq
+stage runs on its own (turbo off, its own N = 1 baseline; SPEC §9).
 """
 import argparse
 import json

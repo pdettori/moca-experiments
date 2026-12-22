@@ -99,6 +99,10 @@ S
 # window (t0 = 1000 + warm-up + 0, 300, 600; 60 s each) at aperf_mperf IN and three outside it (one before, one
 # straddling its end, one at its end) at OUT, "IN OUT" the last line of $CSCEN matching "ARM N SEED IN OUT" (N, SEED
 # may be *), else "1.125 0.5" (2700 MHz at base 2400000 kHz inside); "-" writes no rows there.
+# Two more VERDICTs hold with a counted record elsewhere, as ladder.sh and rung-grace.sh leave it. repeat: the drift
+# repeat N<n>[-tag]-repeat is the row's dir, warm-up doubled, the clock inputs in its own window and low rows (1.0) in
+# the first warm-up's window; the first record N<n>[-tag] is low (1.0) in its window. grace: N<n>[-tag] is a symlink to
+# the re-run N<n>[-tag]-g900 (the clock inputs); the first record N<n>[-tag]-g300 is low (1.0) in its window.
 cat >"$T/ladder" <<'S'
 #!/usr/bin/env bash
 point=$1 arm=$2 n=$E15_LADDER_RUNGS seed=${E15_SEED:-1} tag=${E15_LADDER_TAG:-}
@@ -113,25 +117,49 @@ if [ -z "$v" ]; then
 fi
 holds=false lab=null by=fail rc=0
 case "$v" in
-hold | stale) holds=true by=top_of_ladder ;;
+hold | stale | repeat | grace) holds=true by=top_of_ladder ;;
 fail:*) lab="\"${v#fail:}\"" ;;
 none) lab='"none"' by=none rc=4 ;;
 rigerr) exit 1 ;;
 none-nojson) exit 4 ;;
 esac
 dir=$E24_RUNS/$point/$arm/N$n${tag:+-$tag}
-mkdir -p "$dir"
 c=$(awk -v a="$arm" -v n="$n" -v s="$seed" '$1 == a && ($2 == n || $2 == "*") && ($3 == s || $3 == "*") { v = $4 " " $5 } END { print v }' "$CSCEN")
 [ -n "$c" ] || c="1.125 0.5"
 wu=${E15_WARMUP_S:-1200}
-s0=$((1000 + wu))
-printf '{"t":0.5,"ts":1003.5,"t_launch":3.5}\n' >"$dir/samples.jsonl"
-printf '{"warmup_s": %s, "window_s": 900}\n' "$wu" >"$dir/params.json"
-: >"$dir/perf.jsonl"
-[ "${c% *}" = - ] || for k in 0 300 600; do printf '{"t0": %s, "secs": 60, "aperf_mperf": %s}\n' $((s0 + k)) "${c% *}"; done >>"$dir/perf.jsonl"
-[ "${c#* }" = - ] || for t in $((s0 - 70)) $((s0 + 870)) $((s0 + 900)); do printf '{"t0": %s, "secs": 60, "aperf_mperf": %s}\n' "$t" "${c#* }"; done >>"$dir/perf.jsonl"
+# fix DIR WARMUP IN OUT: DIR's clock inputs (origin 1000, the window [1000 + WARMUP, 1000 + WARMUP + 900]).
+fix() {
+  local s0=$((1000 + $2))
+  mkdir -p "$1"
+  printf '{"t":0.5,"ts":1003.5,"t_launch":3.5}\n' >"$1/samples.jsonl"
+  printf '{"warmup_s": %s, "window_s": 900}\n' "$2" >"$1/params.json"
+  : >"$1/perf.jsonl"
+  [ "$3" = - ] || for k in 0 300 600; do
+    printf '{"t0": %s, "secs": 60, "aperf_mperf": %s}\n' $((s0 + k)) "$3"
+  done >>"$1/perf.jsonl"
+  [ "$4" = - ] || for t in $((s0 - 70)) $((s0 + 870)) $((s0 + 900)); do
+    printf '{"t0": %s, "secs": 60, "aperf_mperf": %s}\n' "$t" "$4"
+  done >>"$1/perf.jsonl"
+}
+counted=$dir
+case "$v" in
+repeat)
+  fix "$dir" "$wu" 1.0 -
+  counted=$dir-repeat
+  fix "$counted" $((wu * 2)) "${c% *}" "${c#* }"
+  for k in 0 300 600; do
+    printf '{"t0": %s, "secs": 60, "aperf_mperf": 1.0}\n' $((1000 + wu + k))
+  done >>"$counted/perf.jsonl"
+  ;;
+grace)
+  fix "$dir-g300" "$wu" 1.0 -
+  fix "$dir-g900" "$wu" "${c% *}" "${c#* }"
+  ln -sfn "$(basename "$dir")-g900" "$dir"
+  ;;
+*) fix "$dir" "$wu" "${c% *}" "${c#* }" ;;
+esac
 printf '{"point": "%s", "arm": "%s", "e24": {"stopped_by": "%s", "rungs": [{"n": %s, "holds": %s, "label": %s, "dir": "%s"}]}}\n' \
-  "$point" "$arm" "$by" "$n" "$holds" "$lab" "$dir" >"$E24_RUNS/$point/$arm/ladder.json"
+  "$point" "$arm" "$by" "$n" "$holds" "$lab" "$counted" >"$E24_RUNS/$point/$arm/ladder.json"
 [ "$v" != stale ] || exit 1
 exit "$rc"
 S
@@ -160,12 +188,15 @@ echo "cap $*" >>"$STUB_CALLS"
 exec bash "$REAL_CAP" "$@"
 S
 # The turbo.sh stub runs the real one; PIN_SHORT (after a pin) and UNPIN_BREAK (after an unpin) then write that kHz to
-# policy0's scaling_max_freq, as if something else changed the clock.
+# policy0's scaling_max_freq, as if something else changed the clock. PIN_PART=1: policy1's scaling_min_freq is not
+# writable while the pin runs (a write failure part-way: policy0 already pinned), writable again after it.
 cat >"$T/turbo" <<'S'
 #!/usr/bin/env bash
 echo "turbo $*" >>"$STUB_CALLS"
+[ "$1 ${PIN_PART:-}" != "pin 1" ] || chmod 444 "$POL_DIR/policy1/scaling_min_freq"
 bash "$REAL_TURBO" "$@"
 rc=$?
+[ "$1 ${PIN_PART:-}" != "pin 1" ] || chmod 644 "$POL_DIR/policy1/scaling_min_freq"
 [ "$1" != pin ] || [ -z "${PIN_SHORT:-}" ] || echo "$PIN_SHORT" >"$POL_DIR/policy0/scaling_max_freq"
 [ "$1" != unpin ] || [ -z "${UNPIN_BREAK:-}" ] || echo "$UNPIN_BREAK" >"$POL_DIR/policy0/scaling_max_freq"
 exit "$rc"
@@ -775,6 +806,50 @@ out=$(OUT_AT=$O5 run Ap e24-resident 2>&1)
 check "Ap while freq's turbo off is still recorded: exit 1, a clear PIN FAILED line, nothing run" \
   "$?/$(grep -c '^E24 Ap - PIN turbo.sh pin 2700000 FAILED exit 3: turbo is off' <<<"$out")/$(calls)" "1/1/turbo pin 2700000;"
 TB on
+reset
+out=$(OUT_AT=$O5 PIN_PART=1 run Ap e24-resident 2>&1)
+check "a pin that fails part-way (policy1's write refused, policy0 already pinned): exit 1, the FAILED line says so, the way out unpins every policy and checks it" \
+  "$?/$(grep -c '^E24 Ap - PIN turbo.sh pin 2700000 FAILED exit [0-9]* (.*); the clock may be partly pinned: released on the way out (turbo.sh unpin)$' <<<"$out")/$(calls)/$(pol)/$(cat "$POL/policy1/scaling_min_freq")/$(cat "$POL/policy1/scaling_max_freq")/$([ -e "$T/state/e24-pin.prev" ] && echo state)/$(grep -c '^E24 Ap - PIN unpinned: .* 800000 3800000, matches the manifest$' <<<"$out")" \
+  "1/1/turbo pin 2700000;turbo unpin;turbo status;/800000/3800000/800000/3800000//1"
+# A sixth chain state ($O6): Ap's resident calibrated (pinned). Its counted records: N256 seed 1 a drift repeat (warm-up
+# 2400), N320 seed 1 a grace-end re-run (N320-p -> N320-p-g900); each first record and the repeat's 1200 s window low.
+O6=$T/out6
+mkdir -p "$O6"
+cp "$T/out/binaries.sha256" "$O6/"
+echo pinned >"$O6/baseline-default-e24-resident.live"
+echo 2026-12-22T00:00:00Z >"$O6/Ap-default-e24-resident.done"
+printf '%s\n' 'e24-resident * * upto:320' 'e24-resident 256 1 repeat' 'e24-resident 320 1 grace' >"$T/scen"
+: >"$T/cscen"
+reset
+out=$(OUT_AT=$O6 run Ap e24-resident 2>&1)
+check "a drift repeat and a grace re-run at the pin: exit 0, no HALT, the arm done" \
+  "$?/$([ -e "$O6/HALT" ] && echo halt)/$(grep -c '^E24 Ap e24-resident DONE' <<<"$out")" "0//1"
+check "drift repeat: the clock is the counted record's (N256-p-repeat), in its own doubled warm-up's window [3400, 4300]" \
+  "$(jget "$O6/Ap-e24-resident/N256-s1.clock.json" '(d["dir"].split("/")[-1], d["window"], d["rows"], d["clock_mhz"])')" \
+  "('N256-p-repeat', [3400.0, 4300.0], 3, 2700.0)"
+check "grace re-run: the clock read through N320-p, the re-run's (N320-p-g900), not the first record's" \
+  "$(jget "$O6/Ap-e24-resident/N320-s1.clock.json" '(d["dir"].split("/")[-1], __import__("os").path.basename(__import__("os").path.realpath(d["dir"])), d["window"], d["rows"], d["clock_mhz"])')" \
+  "('N320-p', 'N320-p-g900', [2200.0, 3100.0], 3, 2700.0)"
+# A seventh chain state ($O7): the floor's boundary. N256 at 2646.0 MHz (= 0.98 x 2700) goes on; N320 at 2645.9 halts.
+O7=$T/out7
+mkdir -p "$O7"
+cp "$T/out/binaries.sha256" "$O7/"
+echo pinned >"$O7/baseline-default-e24-resident.live"
+echo 2026-12-22T00:00:00Z >"$O7/Ap-default-e24-resident.done"
+printf 'e24-resident * * upto:1024\n' >"$T/scen"
+printf '%s\n' 'e24-resident 256 1 1.1025 0.5' 'e24-resident 320 1 1.102458333333 0.5' >"$T/cscen"
+reset
+out=$(OUT_AT=$O7 UNPIN_BREAK=3000000 run Ap e24-resident 2>&1)
+rc=$?
+check "the floor: 2646.0 MHz (exactly 98% of the pin) goes on, 2645.9 MHz halts" \
+  "$(grep -c '^E24 Ap e24-resident N=256 seed=1 holds=true label=- clock_mhz=2646.0$' <<<"$out")/$(grep -c 'HALT clock (N=256' <<<"$out")/$(grep -c '^E24 Ap e24-resident HALT clock (N=320 seed=1: busy clock 2645.9 MHz' <<<"$out")" \
+  "1/0/1"
+check "a halt whose unpin check then fails (MISMATCH) still exits 4" \
+  "$rc/$(grep -c '^E24 Ap - PIN MISMATCH policy0 scaling_min_freq/scaling_max_freq 800000 3000000' <<<"$out")/$([ -s "$O7/HALT" ] && echo halt)" \
+  "4/1/halt"
+echo 3800000 >"$POL/policy0/scaling_max_freq"
+: >"$T/scen"
+: >"$T/cscen"
 reset
 out=$(OUT_AT=$O4 run freq 2>&1)
 check "freq after Ap: its own turbo-off baseline and rungs 160 and 256, turbo on, status (it shares no step with Ap)" \

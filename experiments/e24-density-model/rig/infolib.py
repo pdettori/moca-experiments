@@ -1,5 +1,5 @@
-"""infolib.py -- the JSON reads of experiments/e24-density-model/rig/info.sh (the information rungs), and chain.sh's cell
-A′ clock check. Stdlib only.
+"""infolib.py -- the JSON reads of experiments/e24-density-model/rig/info.sh (the information rungs), and chain.sh's
+cell A′ clock check. Stdlib only.
 
   python3 infolib.py origin SAMPLES LAUNCH
       -> the rung's own start time, sample.sh's ORIGIN_EPOCH (the epoch rung.sh takes just before it execs the driver,
@@ -12,10 +12,11 @@ A′ clock check. Stdlib only.
          aperf_mperf of DIR's perf.jsonl rows inside the measured window x BASE_KHZ (cpu0's base_frequency) / 1000. The
          window is [origin + warmup_s, origin + warmup_s + window_s] (origin as above, warmup_s and window_s from DIR's
          params.json: a drift repeat's doubled warm-up is its own); a row is inside when its whole sample, [t0, t0 +
-         secs], is (t0 is perfsample.sh's whole-second date +%s, so the start is compared floored). Writes OUT (clock_mhz,
-         pin_mhz, floor_mhz, below, rows, aperf_mperf_mean, base_khz, origin, window, dir) and prints "CLOCK_MHZ ok" or
-         "CLOCK_MHZ low" (below 0.98 x PIN_KHZ / 1000). Exit 1, with no OUT, when DIR has no samples.jsonl first line,
-         no warmup_s or window_s, or no perf.jsonl row with an aperf_mperf inside the window (fails closed).
+         secs], is (t0 is perfsample.sh's whole-second date +%s, so the start is compared floored). Writes OUT
+         (clock_mhz, pin_mhz, floor_mhz, below, rows, aperf_mperf_mean, base_khz, origin, window, dir) and prints
+         "CLOCK_MHZ ok" or "CLOCK_MHZ low" (below 0.98 x PIN_KHZ / 1000). Exit 1, with no OUT, when DIR has no
+         samples.jsonl first line, no warmup_s or window_s, or no perf.jsonl row with an aperf_mperf inside the window
+         (fails closed).
   python3 infolib.py turbostat FILE
       -> "C6 BZY": the mean C6% and Bzy_MHz over turbostat's summary rows (CPU "-"), each "null" when no row has it.
   python3 infolib.py row DIR N
@@ -105,7 +106,8 @@ def cmd_clock(d, base_khz, pin_khz, out):
         if am is not None and t0 >= math.floor(start) and t0 + secs <= end:
             ratios.append(float(am))
     if not ratios:
-        sys.exit("infolib: no perf.jsonl row with an aperf_mperf inside the window [%.3f, %.3f] in %s" % (start, end, d))
+        sys.exit("infolib: no perf.jsonl row with an aperf_mperf inside the window [%.3f, %.3f] in %s"
+                 % (start, end, d))
     am = mean(ratios)
     mhz, pin_mhz = am * float(base_khz) / 1000.0, float(pin_khz) / 1000.0
     floor_mhz = CLOCK_FLOOR * pin_mhz
