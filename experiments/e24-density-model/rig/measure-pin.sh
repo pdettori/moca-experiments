@@ -4,6 +4,8 @@
 #   1. at shipped clocks, a control: its run_ms must reproduce E15's metal library (results/metal/library.json), so the
 #      tool is shown to measure the same thing on today's stack;
 #   2. with every cpufreq policy pinned at E24_AP_PIN_KHZ (default 2700000, turbo.sh pin), released on every exit.
+# Both runs use E15's own stack (no E24/E17B: measure_library.sh's resident-inf worker is E15's build), as the metal
+# library was measured, so the control is like for like and the pinned/shipped ratio is the clock alone.
 # Raw rows: /srv/e15/e24/library/{shipped,pin2700}/library-raw.jsonl. The pinned library is built from (2) on the laptop
 # with E15's build_library.py and committed.
 #
@@ -33,10 +35,10 @@ trap on_exit EXIT
 trap 'exit 1' INT TERM
 say "START ML sha256 $(sha256sum "$ML" | cut -c1-16)"
 mkdir -p "$OUT/library/shipped" "$OUT/library/pin2700"
-E24=1 E15_HOST_PROFILE=fresh-metal OUTDIR=$OUT/library/shipped bash "$ML" || { say "shipped FAILED"; exit 1; }
+E15_HOST_PROFILE=fresh-metal OUTDIR=$OUT/library/shipped bash "$ML" || { say "shipped FAILED"; exit 1; }
 say "shipped OK"
 PINNED=1
 $TURBO pin "$PIN" || { say "PIN FAILED"; exit 1; }
 say "PIN $PIN"
-E24=1 E15_HOST_PROFILE=fresh-metal OUTDIR=$OUT/library/pin2700 bash "$ML" || { say "pin2700 FAILED"; exit 1; }
+E15_HOST_PROFILE=fresh-metal OUTDIR=$OUT/library/pin2700 bash "$ML" || { say "pin2700 FAILED"; exit 1; }
 say "pin2700 OK"
