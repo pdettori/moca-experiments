@@ -18,6 +18,15 @@ ML=${1:?usage: measure-pin.sh MEASURE_LIBRARY_SH}
 OUT=${E24_OUT:-/srv/e15/e24}
 PIN=${E24_AP_PIN_KHZ:-2700000}
 TURBO="bash /srv/e15/src/e24/rig/turbo.sh"
+# fresh-metal: grpcurl and the toolchain are bootstrap.sh's, in /srv/e15/bin (rung.sh puts it on PATH the same way).
+PATH=/srv/e15/bin:$PATH
+# rows_ok DIR: every raw row measured (no transport error, no bad row, the expected exit), else a FAILED line.
+rows_ok() {
+  python3 -c 'import json,sys
+rows=[json.loads(l) for l in open(sys.argv[1])]
+bad=[r for r in rows if "bad" in r or r.get("transport_error") or r.get("exit")!=r.get("expected_exit")]
+print(len(rows), len(bad)); sys.exit(1 if bad or not rows else 0)' "$1/library-raw.jsonl"
+}
 say() { echo "E24 measure-pin $* $(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
 [ ! -e "$OUT/HALT" ] || { say "REFUSED: $OUT/HALT exists"; exit 2; }
 # shellcheck disable=SC2009 # pgrep -f would match this script's own caller's bash -c (memory: remote pgrep self-match)
@@ -36,9 +45,11 @@ trap 'exit 1' INT TERM
 say "START ML sha256 $(sha256sum "$ML" | cut -c1-16)"
 mkdir -p "$OUT/library/shipped" "$OUT/library/pin2700"
 E15_HOST_PROFILE=fresh-metal OUTDIR=$OUT/library/shipped bash "$ML" || { say "shipped FAILED"; exit 1; }
-say "shipped OK"
+n=$(rows_ok "$OUT/library/shipped") || { say "shipped FAILED: rows, bad = $n"; exit 1; }
+say "shipped OK (rows, bad = $n)"
 PINNED=1
 $TURBO pin "$PIN" || { say "PIN FAILED"; exit 1; }
 say "PIN $PIN"
 E15_HOST_PROFILE=fresh-metal OUTDIR=$OUT/library/pin2700 bash "$ML" || { say "pin2700 FAILED"; exit 1; }
-say "pin2700 OK"
+n=$(rows_ok "$OUT/library/pin2700") || { say "pin2700 FAILED: rows, bad = $n"; exit 1; }
+say "pin2700 OK (rows, bad = $n)"
