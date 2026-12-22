@@ -212,8 +212,8 @@ first, below it memory does.
   CPU-executing class's median moved together (1.10–1.16), while `wait` stayed at 1.001 and IPC at 4.4–4.6.
 - **What it falsified.** §4.1's reasoning that the 1.25 limit lands at physical-core saturation came from E15's
   pooled tail. The per-class p95 is stricter and binds on the turbo clock first, at about a quarter of CPU.
-- **What A′ is for.** Cell A, as sealed, measures the host at shipped clocks. Cell A′ runs the same point, arms and
-  ladder at a fixed clock (first written as turbo off; pinned at 2.7 GHz since 2026-12-22, below). Its N = 1
+- **What A′ is for.** Cell A, as sealed, measures the host at shipped clocks. Cell A′ runs the same corpus, arms and
+  ladder (in its own point since revision b, below) at a fixed clock (first written as turbo off; pinned at 2.7 GHz since 2026-12-22, below). Its N = 1
   calibrations are its own, at the same clock, so slowdown is measured against an idle host at the same clock. The
   limit should then fall where the cores are shared: the "saturate CPU" reading.
 - **If A′'s first failure is also labelled `none`,** something other than the clock binds below core saturation.
