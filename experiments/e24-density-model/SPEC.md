@@ -198,7 +198,7 @@ not judged.
 | **A** | full | default | `resident-inf`, `sbx`, `lease` | CPU, every arm. Resident's N_max is the replacement for E15's 128 |
 | **B** | capped | default | `resident-inf` | CPU. Shows the cap does not matter at 9.5% duty |
 | **C** | capped | lowduty | `resident-inf`, `sbx`, `lease` | memory for `resident-inf` (~1,200 sessions at ~150 MiB/VM); CPU or ladder top for `sbx` and `lease` |
-| **A′** | full, **clock pinned at 2.7 GHz** | default | `resident-inf`, `sbx`, `lease` | CPU, at physical-core saturation. Added 2026-12-20, clock revised 2026-12-22 (below) |
+| **A′** | full, **clock pinned at 2.7 GHz** | `pin2700` (default's corpus, the library re-measured at the pin) | `resident-inf`, `sbx`, `lease` | CPU, at physical-core saturation. Added 2026-12-20, clock revised 2026-12-22, library and point 2026-12-22b (below) |
 
 Planning estimates, not predictions: on the capped host memory and CPU cross near 4% duty. Above it CPU runs out
 first, below it memory does.
@@ -238,6 +238,26 @@ last step, also on a failed step.
   the user rules before A′ goes on. Each A′ calibration and rung also checks `turbo.sh status` shows the pin.
 - **The §9 check is no longer part of A′.** It runs as sealed, turbo off, in its own stage after A′, with its own
   N = 1 baseline (§8, §9).
+
+**A′'s library, revision 2026-12-22b (user decision, before A′'s seal).** A′ replays a command library re-measured
+at the pin, in its own point `pin2700`.
+- **What was found.** The first pinned calibration (resident, then stopped) showed every rule anchored on planned
+  durations, and the planned durations come from the library's `run_ms`, measured at shipped clocks. At the pin,
+  CPU-bound classes ran 1.31–1.41× planned at N = 1 (wait 1.00). The rule's N = 1 correction m_class is additive,
+  so long CPU-bound calls read slowed with no load: at N = 1, a 176 s `build` call 1.23 and a `lint_check` call 1.29.
+  A per-class ratio over-corrects (0.71–0.88), because calls in a class differ in CPU share. The per-call timeout
+  (1.5 × planned above 240 s) and the 250 ms sub-second limit sat on the same anchor. Cell A is not affected: at
+  shipped clocks N = 1 runs at 1.00 of planned.
+- **The fix.** E15's `measure_library.sh` re-run at the pin (`rig/measure-pin.sh`, with a shipped-clock control that
+  reproduced E15's metal library within 1.5% per class); `library/library-pin2700.json` is E15's metal library with
+  the pinned `run_ms`/`cpu_ms` (`results/library-pin/`). The driver then fills each call's planned duration with
+  invocations measured at the clock they run at, so N = 1 is again about 1.00 of planned and §4's rule, the
+  timeout and pace apply unchanged.
+- **What it changes.** A′'s calls keep cell A's corpus, schedule and durations, and so about cell A's CPU-seconds per
+  call, with fewer cycles each. A′ reads "the same work in CPU time, at a fixed clock".
+- **The point.** `pin2700`: the default corpus and template, `library-pin2700.json`, E24's three arms and control. Its
+  library is in its settings, so its point signature, baselines and run directories are its own; cell A's are not
+  touched. A′'s calibrations and ladders run at `pin2700`, only while pinned.
 
 ## 7. Ladders and warm-ups
 
@@ -409,6 +429,7 @@ per N = 1 calibration.
 **Taken by the user, 2026-12-22**
 - Cell A′ runs pinned at 2.7 GHz, not turbo off, with a per-rung clock check; the §9 check runs on its own (§6, §8,
   §9).
+- Cell A′ replays the command library re-measured at the pin, in its own point `pin2700` (§6, revision b).
 
 **Taken by the user, 2026-12-17 (paper side)**
 - A resource-level density model generates cells A and C's predictions, sealed with the hand-written ones and scored
