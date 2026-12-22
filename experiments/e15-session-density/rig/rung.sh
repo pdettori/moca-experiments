@@ -18,6 +18,8 @@
 #          | pycache-l2 | squeeze-l2   (E17d: E17D=1, fresh-metal; sbx ship-300 ship-300-l2, and ship-300 ship-300-l2)
 #          | pycache-baked   (E20: E20=1, fresh-metal; pycache on the baked fixture's template and leaves)
 #          (E24: E24=1, fresh-metal; default and lowduty run e24-resident e24-sbx e24-lease control)
+#          | pin2700   (E24: E24=1, fresh-metal; cell A′: default's corpus and template, the library re-measured at the
+#            2.7 GHz pin; only while every cpufreq policy is pinned at 2700000 kHz, else refused)
 #
 # Environment (defaults are SPEC §10.2's):
 #   E15_WARMUP_S 600 (fresh-metal resident arms 1200; lib.sh e15_default_warmup)   E15_WINDOW_S 900   E15_SPREAD_S 60   E15_GRACE_S 300   E15_SEED 1
@@ -118,6 +120,26 @@ case " $E15_P_ARMS " in *" $ARM "*) ;; *)
   exit 2
   ;;
 esac
+# E24's pin2700 (points.sh E15_P_PIN_KHZ; experiments/e24-density-model/SPEC.md §6, revision 2026-12-22b): its rungs run
+# only while the clock is pinned there, i.e. inside chain.sh Ap's turbo.sh pin. Every cpufreq policy under E15_SYS
+# (default /sys) must have scaling_min_freq = scaling_max_freq = E15_P_PIN_KHZ, else refused (exit 2) before any host
+# change. Never read at any other point.
+if [ -n "${E15_P_PIN_KHZ:-}" ]; then
+  pin_bad=""
+  pin_n=0
+  for pol in "${E15_SYS:-/sys}"/devices/system/cpu/cpufreq/policy*; do
+    [ -d "$pol" ] || continue
+    pin_n=$((pin_n + 1))
+    pmin=$(cat "$pol/scaling_min_freq" 2>/dev/null || echo unreadable)
+    pmax=$(cat "$pol/scaling_max_freq" 2>/dev/null || echo unreadable)
+    [ "$pmin $pmax" = "$E15_P_PIN_KHZ $E15_P_PIN_KHZ" ] || pin_bad+=" ${pol##*/} $pmin-$pmax"
+  done
+  [ "$pin_n" -gt 0 ] || pin_bad=" no cpufreq policy under ${E15_SYS:-/sys}/devices/system/cpu/cpufreq"
+  [ -z "$pin_bad" ] || {
+    echo "rung.sh: POINT $POINT runs only with the clock pinned at $E15_P_PIN_KHZ kHz (every cpufreq policy's scaling_min_freq = scaling_max_freq; cell A′, chain.sh Ap's turbo.sh pin), got:$pin_bad" >&2
+    exit 2
+  }
+fi
 
 # E17b squeeze knob (points.sh squeeze): validated here, before any host change.
 SQUEEZE_MB=${E15_SQUEEZE_MEMMAX_MB:-}

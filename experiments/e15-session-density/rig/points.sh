@@ -19,11 +19,13 @@
 #                         N=1 baseline (rung.sh); 0 for default itself and for mem512
 #     E15_P_FIXTURE       E20 only (E20=1; unset otherwise): the rootfs fixture of the point's E20 snapshot leaves
 #                         (lib.sh worker_snapimg): baked at pycache-baked, orig at every other point
+#     E15_P_PIN_KHZ       E24's pin2700 only (unset otherwise): the clock its rungs need, every cpufreq policy's
+#                         scaling_min_freq = scaling_max_freq = this kHz (rung.sh refuses the rung otherwise)
 #     E15_P_PROBE_CAP_MS  the class probe's cap on planned durations (classprobe.sh -> make_probe.py
 #                         --cap-ms); set by the pycache points only, unset otherwise (classprobe.sh:
 #                         30000, make_probe.py's own default)
 #     E15_P_SETTINGS      the point's settings line (point name, corpus, library, template, image
-#                         size, dataset, scan; then probe_cap_ms only where the cap is set); its
+#                         size, dataset, scan; then probe_cap_ms, probe_classes and pin_khz only where set); its
 #                         sha256 is the point signature
 #   e15_point_sig POINT   echo the point signature: sha256 of E15_P_SETTINGS. rung.sh records it in
 #                         params.json/record.json, baseline.py in baseline.json, and rung.sh refuses
@@ -78,6 +80,12 @@
 #
 # E24 (E24=1 and fresh-metal; experiments/e24-density-model/SPEC.md §6): default and lowduty run e24-resident, e24-sbx,
 # e24-lease and control; their settings, and so their point_sig, are E15's and E16's.
+# pin2700 (E24: E24=1 and fresh-metal only, else returns 1; experiments/e24-density-model/SPEC.md §6, revision
+# 2026-12-22b): cell A′'s point. The default point's corpus and template, replaying the command library re-measured with
+# the clock pinned at 2.7 GHz ($E15_ROOT/src/e24/library/library-pin2700.json, where E24's sync.sh stages it), arms
+# e24-resident e24-sbx e24-lease control, no fallback. E15_P_PIN_KHZ=2700000 (set at this point only, unset otherwise):
+# rung.sh refuses a rung here unless every cpufreq policy is pinned at it. The library and the pin are in its settings,
+# so its point_sig, N = 1 baselines and run directories are its own; default's are not touched.
 
 E15_MEM512_SCAN_CLASSES=read,shell_read,search,test,interpreter,lint_check
 E15_MEM512_SCAN_CMD='cat /workspace/data.bin >/dev/null'
@@ -99,6 +107,8 @@ e15_point() {
   # E20 (E20=1): the rootfs fixture of the point's snapshot leaves; never set, and never left over, with E20 unset.
   unset E15_P_FIXTURE
   [ "${E20:-}" != 1 ] || E15_P_FIXTURE=orig
+  # E24's pin2700 only: never set, and never left over, at any other point.
+  unset E15_P_PIN_KHZ
   case "$1" in
   default)
     E15_P_ARMS="sbx resident-inf resident-300 control"
@@ -178,6 +188,14 @@ e15_point() {
     # one plans calls the corpus never has (E17D-D2).
     E15_P_PROBE_CLASSES="py_requery py_refit py_short"
     ;;
+  pin2700)
+    [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E24:-}" = 1 ] || return 1
+    E15_P_ARMS="e24-resident e24-sbx e24-lease control"
+    E15_P_CORPUS=default
+    E15_P_LIBRARY=$E15_ROOT/src/e24/library/library-pin2700.json
+    E15_P_FALLBACK=0
+    E15_P_PIN_KHZ=2700000
+    ;;
   *) return 1 ;;
   esac
   # E17b (E17B=1, fresh-metal): the shipped-lease arms run the points sbx runs for criteria 1 and 2 (default, smoke, pycache*).
@@ -208,6 +226,7 @@ e15_point() {
   E15_P_SETTINGS+=" scan_classes=$E15_P_SCAN_CLASSES scan_cmd=$E15_P_SCAN_CMD"
   [ -z "${E15_P_PROBE_CAP_MS:-}" ] || E15_P_SETTINGS+=" probe_cap_ms=$E15_P_PROBE_CAP_MS"
   [ -z "${E15_P_PROBE_CLASSES:-}" ] || E15_P_SETTINGS+=" probe_classes=${E15_P_PROBE_CLASSES// /,}"
+  [ -z "${E15_P_PIN_KHZ:-}" ] || E15_P_SETTINGS+=" pin_khz=$E15_P_PIN_KHZ"
 }
 
 # e15_is_squeeze POINT: one of the E17b squeeze points (their rungs take E15_SQUEEZE_MEMMAX_MB; their ladder stops

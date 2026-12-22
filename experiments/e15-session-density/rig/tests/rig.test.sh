@@ -5132,6 +5132,135 @@ SH
 }
 test_e24_ladder
 # <<< E24 v0.2 Task 8 <<<
+
+# >>> E24 v0.2 Task PT >>>
+# --- E24 cell A′'s point pin2700 (experiments/e24-density-model/SPEC.md §6, revision 2026-12-22b; ruling R31) ---------
+# pin2700 is the default point's corpus and template replaying the library re-measured at the 2.7 GHz pin, E24's arms
+# and control, no fallback, under E24=1 on fresh-metal only. Its library and its pin (E15_P_PIN_KHZ, set here only) are
+# in its settings, so its point_sig is its own; every other point resolves, and signs, as before. rung.sh runs it only
+# while every cpufreq policy (E15_SYS) has scaling_min_freq = scaling_max_freq = 2700000.
+test_e24_pin2700_point() {
+  local s pol p
+  check "pin2700: default's corpus and template, the pinned library, E24's arms and control, no fallback, the pin" \
+    "$(t24 fresh-metal 'e15_point pin2700; echo "$E15_P_ARMS|$E15_P_CORPUS|${E15_P_LIBRARY#"$E15_ROOT"/}|${E15_P_TEMPLATE#"$E15_ROOT"/}|$E15_P_TEMPLATE_STAMP|$E15_P_IMAGE_MB|$E15_P_DATASET_MIB|$E15_P_DATASET_SEED|$E15_P_SCAN_CLASSES|$E15_P_SCAN_CMD|$E15_P_FALLBACK|$E15_P_PIN_KHZ|${E15_P_PROBE_CAP_MS-unset}"')" \
+    "e24-resident e24-sbx e24-lease control|default|src/e24/library/library-pin2700.json|template/workspace.img|template|256|0|1|||0|2700000|unset"
+  check "pin2700: the library is /srv/e15/src/e24/library/library-pin2700.json on the rig root (where E24's sync.sh stages it)" \
+    "$(env -u E17B E24=1 E15_HOST_PROFILE=fresh-metal E15_ROOT=/srv/e15 E15_TEST_PINS="$TMP/e24-test-pins.sh" bash -c 'source "$1"; source "$2"; e15_point pin2700; echo "$E15_P_LIBRARY $E15_P_TEMPLATE"' _ "$RIG/lib.sh" "$RIG/points.sh" 2>&1)" \
+    "/srv/e15/src/e24/library/library-pin2700.json /srv/e15/template/workspace.img"
+  check "pin2700: its settings name its library and its pin" "$(t24 fresh-metal 'e15_point pin2700; echo "$E15_P_SETTINGS"')" \
+    "point=pin2700 corpus=default library=src/e24/library/library-pin2700.json template=template/workspace.img image_mb=256 dataset_mib=0 dataset_seed=1 scan_classes= scan_cmd= pin_khz=2700000"
+  s=$(t24 fresh-metal 'e15_point pin2700; echo "$E15_P_SETTINGS"')
+  check "pin2700: its point_sig is its settings' sha256 and not default's (nor lowduty's)" \
+    "$([ "$(t24 fresh-metal 'e15_point_sig pin2700')" = "$(sha_s "$s")" ] && echo sig-of-settings)/$(t24 fresh-metal 'for p in pin2700 default lowduty; do e15_point_sig $p; done' | sort -u | grep -cE '^[0-9a-f]{64}$')" \
+    "sig-of-settings/3"
+  check "pin2700: default's and lowduty's point_sig under E24=1 are their goldens (E15's, E16's), before and after pin2700 in one shell" \
+    "$(t24 fresh-metal 'e15_point_sig default; e15_point_sig lowduty; e15_point_sig pin2700 >/dev/null; e15_point_sig default; e15_point_sig lowduty' | tr '\n' ' ')" \
+    "$(for p in default lowduty default lowduty; do sed -n 's/^point_sig=//p' "$GOLD/point-$p.txt"; done | tr '\n' ' ')"
+  check "pin2700: default under E24 unset is its golden too" "$(t17m fresh-metal unset 'e15_point_sig default')" \
+    "$(sed -n 's/^point_sig=//p' "$GOLD/point-default.txt")"
+  check "pin2700: E15_P_PIN_KHZ does not leak into the next point in the same shell, and no other point sets it" \
+    "$(t24 fresh-metal 'for p in default lowduty short long no-infra no-chains smoke mem512 pycache; do e15_point pin2700; e15_point $p; printf "%s " "${E15_P_PIN_KHZ-unset}"; done')" \
+    "unset unset unset unset unset unset unset unset unset "
+  check "pin2700: an unknown point without E24=1 (E17B=1 or unset) and on aws-prelim" \
+    "$(t17m fresh-metal 1 'e15_point pin2700 || echo unknown')/$(t17m fresh-metal unset 'e15_point pin2700 || echo unknown')/$(t24 aws-prelim 'e15_point pin2700 || echo unknown; e15_point_arms pin2700 || echo unknown' | tr '\n' ' ')" \
+    "unknown/unknown/unknown unknown "
+  check "pin2700: setup.sh's template list is unchanged (pin2700 runs default's template)" "$(t24 fresh-metal 'e15_templates' | tr '\n' ' ')" "default mem512 "
+
+  # rung.sh at pin2700: a fake cpufreq tree (two policies) under E15_SYS
+  local FS="$TMP/e24pt-sys" PT=pin2700
+  pol=$FS/devices/system/cpu/cpufreq
+  ptpol() { # MIN0 MAX0 MIN1 MAX1: the two policies' scaling ranges
+    rm -rf "$FS"
+    mkdir -p "$pol/policy0" "$pol/policy1"
+    echo "$1" >"$pol/policy0/scaling_min_freq"
+    echo "$2" >"$pol/policy0/scaling_max_freq"
+    echo "$3" >"$pol/policy1/scaling_min_freq"
+    echo "$4" >"$pol/policy1/scaling_max_freq"
+  }
+  mkdir -p "$RS/src/e24/library"
+  cp "$RIG/../../e24-density-model/library/library-pin2700.json" "$RS/src/e24/library/library-pin2700.json"
+  ptpol 800000 3800000 800000 3800000
+  SRUNG_POINT=$PT e24rung e24-sbx E15_SYS="$FS" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "pin2700 rung: the clock not pinned: refused (exit 2) before any host change, naming the pin and both policies" \
+    "$?/$(grep -c 'rung.sh: POINT pin2700 runs only with the clock pinned at 2700000 kHz .*got: policy0 800000-3800000 policy1 800000-3800000$' "$TMP/ship-rung.out")/$(grep -c . "$SSYS")/$(grep -c . "$SORD")/$([ -e "$RS/runs/pin2700" ] && echo dir)" \
+    "2/1/0/0/"
+  ptpol 2700000 2700000 800000 3800000
+  SRUNG_POINT=$PT e24rung e24-sbx E15_SYS="$FS" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "pin2700 rung: policy0 pinned, policy1 not: refused, naming policy1 only" \
+    "$?/$(grep -c 'got: policy1 800000-3800000$' "$TMP/ship-rung.out")/$(grep -c . "$SSYS")" "2/1/0"
+  rm -rf "$FS"
+  SRUNG_POINT=$PT e24rung e24-sbx E15_SYS="$FS" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "pin2700 rung: no cpufreq policy at all: refused (fails closed)" \
+    "$?/$(grep -c 'got: no cpufreq policy under ' "$TMP/ship-rung.out")/$(grep -c . "$SSYS")" "2/1/0"
+  ptpol 2700000 2700000 2700000 2700000
+  SRUNG_POINT=$PT e24rung e24-sbx E15_SYS="$FS" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "pin2700 rung: every policy pinned at 2700000: the rung runs (exit 0) into runs/pin2700, nothing under runs/default" \
+    "$?/$([ -f "$RS/runs/pin2700/e24-sbx/N1/params.json" ] && echo params)/$([ -e "$RS/runs/default" ] && echo default)" "0/params/"
+  p=$RS/runs/pin2700/e24-sbx/N1/params.json
+  check "pin2700 rung: params.json records the point, its settings (the pin), its signature and the pinned library's sha256" \
+    "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["point"], d["point_settings"].split()[-1], d["point_sig"] == sys.argv[2], d["library_sha256"] == sys.argv[3], d["library"].endswith("/src/e24/library/library-pin2700.json"))' "$p" "$(t24 fresh-metal 'e15_point_sig pin2700')" "$(e24_sha "$RS/src/e24/library/library-pin2700.json")" 2>&1)" \
+    "pin2700 pin_khz=2700000 True True True"
+  check "pin2700 rung: the library is the committed one (sha256 3d2049f5d998...)" \
+    "$(e24_sha "$RS/src/e24/library/library-pin2700.json" | cut -c1-12)" "3d2049f5d998"
+  ptpol 800000 3800000 800000 3800000
+  e24rung e24-sbx E15_SYS="$FS" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "pin2700 rung: the default point never reads the clock (unpinned: its rung runs, exit 0)" \
+    "$?/$([ -f "$RS/runs/default/e24-sbx/N1/params.json" ] && echo params)" "0/params"
+  SRUNG_POINT=$PT srung sbx E15_SYS="$FS"
+  check "pin2700 rung: with E24 unset pin2700 is an unknown POINT (exit 2)" \
+    "$?/$(grep -c "rung.sh: unknown POINT 'pin2700'" "$TMP/ship-rung.out")" "2/1"
+  rm -rf "$FS" "$RS/src/e24/library"
+
+  # classprobe.sh and baseline.sh at pin2700: the default corpus with the pinned library (make_probe.py and baseline.py
+  # stubs log their argv and environment; the rung stub logs its call)
+  local CPT="$TMP/e15-rig-test.pt"
+  rm -rf "$CPT"
+  mkdir -p "$CPT/src/e15/analysis" "$CPT/src/e24/library" "$CPT/corpora/default"
+  printf '{"session":"s","calls":[]}\n' >"$CPT/corpora/default/corpus.jsonl"
+  : >"$CPT/src/e24/library/library-pin2700.json"
+  cat >"$CPT/src/e15/analysis/make_probe.py" <<'PY'
+import os, sys
+with open(os.environ["PT_LOG"], "a") as f:
+    f.write("make_probe %s\n" % " ".join(sys.argv[1:]))
+os.makedirs(sys.argv[3], exist_ok=True)
+open(os.path.join(sys.argv[3], "classes.txt"), "w").close()
+PY
+  check "pin2700 classprobe: make_probe.py draws from the default corpus with the pinned library, into runs/pin2700" \
+    "$(: >"$TMP/pt.log"; env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_HOST_PROFILE=fresh-metal E15_ROOT="$CPT" E15_TEST_ROOT="$CPT" PT_LOG="$TMP/pt.log" E15_MANIFEST="$TMP/pt.md" bash "$RIG/classprobe.sh" pin2700 e24-sbx >/dev/null 2>&1; echo $?)/$(sed "s#$CPT#<R>#g" "$TMP/pt.log")" \
+    "0/make_probe <R>/corpora/default/corpus.jsonl <R>/src/e24/library/library-pin2700.json <R>/runs/pin2700/e24-sbx/probe-corpora --per-class 20 --seed 1 --cap-ms 30000"
+  check "pin2700 classprobe: refused as an unknown point with E24 unset (exit 2)" \
+    "$(env -u E17B -u E24 E15_HOST_PROFILE=fresh-metal E15_ROOT="$CPT" E15_TEST_ROOT="$CPT" PT_LOG="$TMP/pt.log" E15_MANIFEST="$TMP/pt.md" bash "$RIG/classprobe.sh" pin2700 sbx >/dev/null 2>&1; echo $?)" "2"
+  cat >"$CPT/rung" <<'SH'
+#!/usr/bin/env bash
+echo "rung $* tag=${E15_TAG:-} seed=${E15_SEED:-}" >>"$PT_LOG"
+d=$E15_ROOT/runs/$3/$1/N$2${E15_TAG:+-$E15_TAG}
+mkdir -p "$d"
+printf '{"holds": true}\n' >"$d/record.json"
+SH
+  cat >"$CPT/classprobe" <<'SH'
+#!/usr/bin/env bash
+echo "classprobe $*" >>"$PT_LOG"
+echo "$E15_ROOT/runs/$1/$2/N1-probe-read"
+SH
+  cat >"$CPT/src/e15/analysis/baseline.py" <<'PY'
+import os, sys
+with open(os.environ["PT_LOG"], "a") as f:
+    f.write("baseline.py %s corpus=%s\n" % (" ".join(sys.argv[1:]), os.environ.get("E15_BASELINE_CORPUS")))
+open(sys.argv[1], "w").write('{"probe_failed": null}\n')
+print(1.0)
+PY
+  printf 'import sys\ndef window_added_ms(rows): return [1] * 30\n' >"$CPT/src/e15/analysis/holds.py"
+  printf 'def read_jsonl(p): return []\n' >"$CPT/src/e15/analysis/record.py"
+  : >"$TMP/pt.log"
+  env -u E17B E24=1 E15_TEST_PINS="$TMP/e24-test-pins.sh" E15_HOST_PROFILE=fresh-metal E15_ROOT="$CPT" E15_TEST_ROOT="$CPT" PT_LOG="$TMP/pt.log" \
+    E15_MANIFEST="$TMP/pt.md" E15_RUNG="$CPT/rung" E15_CLASSPROBE="$CPT/classprobe" bash "$RIG/baseline.sh" pin2700 e24-sbx >"$TMP/pt-b.out" 2>&1
+  check "pin2700 baseline.sh: its seeds and probe at pin2700, baseline.py on the default corpus, baseline.json under runs/pin2700 only" \
+    "$?/$(sed -e "s#$CPT#<R>#g" -e 's/ <R>\/runs\/pin2700\/e24-sbx\/N1-s[0-9]//g' "$TMP/pt.log" | tr '\n' ';')/$([ -f "$CPT/runs/pin2700/e24-sbx/N1/baseline.json" ] && echo json)/$([ -e "$CPT/runs/default" ] && echo default)" \
+    "0/rung e24-sbx 1 pin2700 tag=s1 seed=1;rung e24-sbx 1 pin2700 tag=s2 seed=2;rung e24-sbx 1 pin2700 tag=s3 seed=3;classprobe pin2700 e24-sbx;baseline.py <R>/runs/pin2700/e24-sbx/N1/baseline.json --probe <R>/runs/pin2700/e24-sbx/N1-probe-read corpus=<R>/corpora/default/corpus.jsonl;/json/"
+  rm -rf "$CPT"
+}
+test_e24_pin2700_point
+# <<< E24 v0.2 Task PT <<<
 check "ship-300-l2: record.py judges its footprint drift as the other lease arms (RESIDENT)" \
   "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import record; print("ship-300-l2" in record.RESIDENT)' "$RIG/../analysis" 2>&1)" "True"
 rm -rf "$RS" "$RSS"
