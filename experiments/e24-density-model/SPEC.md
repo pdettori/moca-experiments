@@ -198,7 +198,7 @@ not judged.
 | **A** | full | default | `resident-inf`, `sbx`, `lease` | CPU, every arm. Resident's N_max is the replacement for E15's 128 |
 | **B** | capped | default | `resident-inf` | CPU. Shows the cap does not matter at 9.5% duty |
 | **C** | capped | lowduty | `resident-inf`, `sbx`, `lease` | memory for `resident-inf` (~1,200 sessions at ~150 MiB/VM); CPU or ladder top for `sbx` and `lease` |
-| **A′** | full, **turbo off** | default | `resident-inf`, `sbx`, `lease` | CPU, at physical-core saturation. Added 2026-12-20 (below) |
+| **A′** | full, **clock pinned at 2.7 GHz** | default | `resident-inf`, `sbx`, `lease` | CPU, at physical-core saturation. Added 2026-12-20, clock revised 2026-12-22 (below) |
 
 Planning estimates, not predictions: on the capped host memory and CPU cross near 4% duty. Above it CPU runs out
 first, below it memory does.
@@ -213,11 +213,31 @@ first, below it memory does.
 - **What it falsified.** §4.1's reasoning that the 1.25 limit lands at physical-core saturation came from E15's
   pooled tail. The per-class p95 is stricter and binds on the turbo clock first, at about a quarter of CPU.
 - **What A′ is for.** Cell A, as sealed, measures the host at shipped clocks. Cell A′ runs the same point, arms and
-  ladder with turbo off (`intel_pstate/no_turbo` = 1 for the whole cell), so the clock is fixed. Its N = 1
-  calibrations are its own, with turbo off, so slowdown is measured against an idle host at the same clock. The
+  ladder at a fixed clock (first written as turbo off; pinned at 2.7 GHz since 2026-12-22, below). Its N = 1
+  calibrations are its own, at the same clock, so slowdown is measured against an idle host at the same clock. The
   limit should then fall where the cores are shared: the "saturate CPU" reading.
 - **If A′'s first failure is also labelled `none`,** something other than the clock binds below core saturation.
   That is investigated under the §2 anti-goal.
+
+**A′'s clock, revised 2026-12-22 (user decision, before A′'s seal and its first step).** A′ runs with the clock
+pinned at **2.7 GHz** (`turbo.sh pin 2700000`: every cpufreq policy's `scaling_min_freq` = `scaling_max_freq`), not
+turbo off. Turbo stays enabled. The pin is set before A′'s calibrations and released (`turbo.sh unpin`) after its
+last step, also on a failed step.
+- **Why not turbo off.** Base clock (2.4 GHz) is guaranteed but runs every call about 1.4× slower than shipped
+  clocks, so A′'s latencies would say little about a real host.
+- **Why 2.7 GHz.** Measured on the idle rig after cell A (busy loops, turbostat): all 96 threads busy at 2833 MHz,
+  48 one per core at 2996 MHz, both at the 385 W package power limit; maximum 3800, base 2400. Real code can draw
+  more power per cycle than a busy loop, so the pin sits about 5% under the all-thread value.
+- **What the information rungs showed** (resident, shipped clocks, seed 1, after cell A; information only, no N_max):
+  completed calls per session flat at 0.021–0.024/s from N = 256 to 512; worst p95 1.23 → 1.33 → 1.39 → 1.97 →
+  2.65 at 256, 320, 384, 448, 512; busy clock 3428 → 3148 MHz; core occupancy (hi) 0.45 → 0.99, labelled `cpu` only
+  at 512; host CPU PSI 0 at every rung. The tail beyond the clock ratio grows with core sharing, sharply past 384.
+- **The clock check.** After each A′ ladder rung, the window's mean aperf/mperf × the base frequency (cpu0's
+  `base_frequency`) is the rung's busy clock. Below 98% of the pin (2646 MHz), the rung is still recorded, and A′
+  halts: the clock was not fixed, so the result is not the fixed-clock reading. It is investigated and reported, and
+  the user rules before A′ goes on. Each A′ calibration and rung also checks `turbo.sh status` shows the pin.
+- **The §9 check is no longer part of A′.** It runs as sealed, turbo off, in its own stage after A′, with its own
+  N = 1 baseline (§8, §9).
 
 ## 7. Ladders and warm-ups
 
@@ -235,9 +255,9 @@ A cell's ladder runs to its first failure or its top. An N_max at the top is rep
 2. **Calibration, full host.** N = 1 per arm at default (seeds 1–5 and the per-class probe, as E15 metal): the class
    medians m_class.
 3. **Predictions** (§10), then the seal.
-4. **Cell A**, then **cell A′** (§6), with turbo off for the whole cell and turbo restored afterwards. Cell A′'s
-   resident N = 1 calibration is the §9 check's baseline, and the §9 rungs (160 and 256) are read from A′'s
-   resident ladder when it runs them; otherwise the §9 stage runs them.
+4. **Cell A**, then **cell A′** (§6), with the clock pinned at 2.7 GHz for the whole cell (its own N = 1
+   calibrations, then the seal of `cells.Ap`, then its ladders) and unpinned afterwards. Then the **§9 check**, in
+   its own stage: turbo off, its own resident N = 1 calibration, rungs 160 and 256, turbo restored.
 5. **Cap**: NUMA check, `mem=192G`, reboot, MemTotal and floor check.
 6. **Calibration, capped host**: N = 1 for `resident-inf` at default, and for all three arms at lowduty.
 7. **Cell B**, then **cell C**.
@@ -250,7 +270,8 @@ that the driver is `intel_pstate`, and otherwise pins the frequency with `cpupow
 off, then N = 160 and N = 256, seed 1 each. Prediction, sealed with §10: the median slowdown of CPU-executing calls
 of 10–60 s is ≤ 1.01 at 160 and ≤ 1.03 at 256 (turbo on, E15: 1.023 and 1.078). If it is not, the §1.1 explanation is
 wrong, and the report says so. Hyper-threading and cache sharing are then the named suspects, not tested here.
-This check is information: it changes no N_max. Cell A′ (§6) extends it to every arm and up its ladder.
+This check is information: it changes no N_max. Cell A′ (§6) reads a fixed clock across every arm and up its ladder,
+pinned at 2.7 GHz rather than turbo off (revised 2026-12-22), so it shares no step with this check.
 
 ## 10. Predictions
 
@@ -269,7 +290,7 @@ contiguous ladder rungs, and the label of §4.2. Plus the §9 prediction, and th
   fail near 30% host CPU, below the CPU label's threshold (user decision 2026-12-19, before the seal).
 
 **Cell A′** (§6, added 2026-12-20). Hand-written predictions per arm (an N_max range and a label), written from A′'s
-turbo-off calibration and cell A's measured rungs. They are sealed as `cells.Ap` with their own flag `ap_sealed`,
+pinned-clock calibration, cell A's measured rungs and the information rungs (§6). They are sealed as `cells.Ap` with their own flag `ap_sealed`,
 before A′'s first measured rung. No resource-model set is generated for A′. The model's sealed cell A prediction
 assumes the 48 physical cores bind, which is the fixed-clock host A′ runs. So it is also scored against A′, as
 information, beside its sealed score against cell A.
@@ -384,6 +405,10 @@ per N = 1 calibration.
 **Taken by the user, 2026-12-20**
 - Cell A stays as sealed. An investigated `none` may be acknowledged per (cell, arm) so the cell finishes (§2).
 - Cell A′, turbo off, is added after cell A (§6, §8, §10.1), to find the limit at a fixed clock.
+
+**Taken by the user, 2026-12-22**
+- Cell A′ runs pinned at 2.7 GHz, not turbo off, with a per-rung clock check; the §9 check runs on its own (§6, §8,
+  §9).
 
 **Taken by the user, 2026-12-17 (paper side)**
 - A resource-level density model generates cells A and C's predictions, sealed with the hand-written ones and scored
