@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# experiments/e24-density-model/rig/measure-pin.sh ML -- the command library re-measured at A′'s pinned clock (SPEC §6,
+# revision 2026-12-22b, user decision): E15's measure_library.sh (ML, its staged copy) run twice on the full host,
+#   1. at shipped clocks, a control: its run_ms must reproduce E15's metal library (results/metal/library.json), so the
+#      tool is shown to measure the same thing on today's stack;
+#   2. with every cpufreq policy pinned at E24_AP_PIN_KHZ (default 2700000, turbo.sh pin), released on every exit.
+# Raw rows: /srv/e15/e24/library/{shipped,pin2700}/library-raw.jsonl. The pinned library is built from (2) on the laptop
+# with E15's build_library.py and committed.
+#
+# Run by the controller only, detached:
+#   cd /srv/e15 && setsid -f bash -c 'exec bash /srv/e15/src/e24/rig/measure-pin.sh /srv/e15/e24/tools/measure_library.sh \
+#     >>/srv/e15/e24/measure-pin.out 2>&1' </dev/null
+# Refuses (exit 2) with a HALT, a chain or rung running, or a clock already pinned or turbo off. Exit 1 on a failed step.
+set -uo pipefail
+ML=${1:?usage: measure-pin.sh MEASURE_LIBRARY_SH}
+OUT=${E24_OUT:-/srv/e15/e24}
+PIN=${E24_AP_PIN_KHZ:-2700000}
+TURBO="bash /srv/e15/src/e24/rig/turbo.sh"
+say() { echo "E24 measure-pin $* $(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
+[ ! -e "$OUT/HALT" ] || { say "REFUSED: $OUT/HALT exists"; exit 2; }
+# shellcheck disable=SC2009 # pgrep -f would match this script's own caller's bash -c (memory: remote pgrep self-match)
+if ps -eo cmd | grep -E '[c]hain.sh|[r]ung.sh|[i]nfo.sh' | grep -vq 'bash -c'; then
+  say "REFUSED: a chain, rung or info run is running"
+  exit 2
+fi
+st=$($TURBO status)
+case "$st" in *"no_turbo 1"*) say "REFUSED: turbo is off"; exit 2 ;; esac
+[ "$(awk '$1 == "scaling_min_freq" { print $2 }' <<<"$st")" != "$(awk '$1 == "scaling_max_freq" { print $2 }' <<<"$st")" ] ||
+  { say "REFUSED: the clock is already pinned"; exit 2; }
+PINNED=0
+on_exit() { [ "$PINNED" = 0 ] || { $TURBO unpin && say "UNPINNED"; } || say "UNPIN FAILED: restore by hand"; }
+trap on_exit EXIT
+trap 'exit 1' INT TERM
+say "START ML sha256 $(sha256sum "$ML" | cut -c1-16)"
+mkdir -p "$OUT/library/shipped" "$OUT/library/pin2700"
+E24=1 E15_HOST_PROFILE=fresh-metal OUTDIR=$OUT/library/shipped bash "$ML" || { say "shipped FAILED"; exit 1; }
+say "shipped OK"
+PINNED=1
+$TURBO pin "$PIN" || { say "PIN FAILED"; exit 1; }
+say "PIN $PIN"
+E24=1 E15_HOST_PROFILE=fresh-metal OUTDIR=$OUT/library/pin2700 bash "$ML" || { say "pin2700 FAILED"; exit 1; }
+say "pin2700 OK"
