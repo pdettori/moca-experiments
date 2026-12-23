@@ -3,10 +3,10 @@
   "spec": "experiments/e24-density-model/SPEC.md",
   "section": "§10",
   "version": "0.2",
-  "status": "SEALED 2026-12-19 for cell A and the frequency check, approved by the user (PLAN Task 13). Hand-written cell A from E15 metal's measured tail (pooled p95 slowdown of calls >= 1 s: resident 1.20 at N = 384, 1.28 at 448; SBX 1.25 at 320, 1.30 at 384) and E24's calibration and smoke; the model's cell A from analysis/density-model/resource.py with resource-params.json as committed. Cells B and C (both sets) and the crossover duty follow the capped calibration (rulings R24, R25) and seal as capped_sealed.",
+  "status": "SEALED 2026-12-19 for cell A and the frequency check, approved by the user (PLAN Task 13). Hand-written cell A from E15 metal's measured tail (pooled p95 slowdown of calls >= 1 s: resident 1.20 at N = 384, 1.28 at 448; SBX 1.25 at 320, 1.30 at 384) and E24's calibration and smoke; the model's cell A from analysis/density-model/resource.py with resource-params.json as committed. Cells B and C (both sets) and the crossover duty follow the capped calibration (rulings R24, R25) and seal as capped_sealed. Cell A′ SEALED 2026-12-23 (ap_sealed), approved by the user, after A′'s pin2700 calibrations (N = 1 long-call p95 at the pin: resident 1.010, sbx 1.070, lease 1.056, against cell A's 1.044, 1.047, 1.060). Hand-written from the information rungs (cell A resident, shipped clocks): A′'s host CPU at N taken as cell A's x f_N / 3763 MHz (no clock stretch under load, about 0.084% per session); the tail beyond the clock ratio, read at that CPU, is 1.15 at N = 384, 1.27 at 448, 1.59 at 512, with core_occ_lo 0.61, 0.70, 0.77. So resident and lease [384, 448], sbx one rung lower on the low side (its LLC miss rate in cell A). Labels none: the claim is that at a fixed clock the 1.25 tail binds from core sharing (SMT siblings) at about 0.70-0.77 core occupancy, before the 0.80 the cpu label needs.",
   "sealed": true,
   "capped_sealed": false,
-  "ap_sealed": false,
+  "ap_sealed": true,
   "cells": {
     "A": {
       "e24-resident": {
@@ -53,16 +53,25 @@
     },
     "Ap": {
       "e24-resident": {
-        "range": null,
-        "label": null
+        "range": [
+          384,
+          448
+        ],
+        "label": "none"
       },
       "e24-sbx": {
-        "range": null,
-        "label": null
+        "range": [
+          320,
+          448
+        ],
+        "label": "none"
       },
       "e24-lease": {
-        "range": null,
-        "label": null
+        "range": [
+          384,
+          448
+        ],
+        "label": "none"
       }
     }
   },
