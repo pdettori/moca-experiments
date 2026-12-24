@@ -355,6 +355,12 @@ E15's 128 (§1.1).
 Also in `RESULTS.md` (user decision 2026-12-17):
 - **Memory per session**, per arm at every rung: summed VM memory ÷ N, with standby VMs reported separately (told
   apart through the worker log's restore events, as E16's VM-age analysis does).
+  - **`sbx`: no standby split** (user decision 2026-12-24, finding F3). sbx's per-Exec VMs recycle a few hundred
+    cgroup names (cell A, N = 192: 15,520 restores on 485 names), and the worker log's whole-second timestamps put
+    thousands of restores in the same second, so neither E16's nor E17's replay can tell which VM a memory sample
+    belongs to (half the samples unattributed). For `sbx` the report gives summed VM memory ÷ N with the mean live
+    and in-Exec VM counts beside it, and no standby figure. Most of sbx's VM memory is standbys: VMs restored for a
+    workspace ahead of its next Exec. `resident-inf` and `lease` keep the split.
 - **Cell A, long calls:** the slowdown of calls ≥ 30 s for `sbx` (per-command) against `resident-inf` at equal host
   CPU, as E15 metal's `compare_slowdown.py` tabulates.
 - **Prediction scores:** §10.1 and §10.2 scored separately, in or out of range, with signed ladder steps when out. When the results are in, `experiments/e15-session-density/results/metal/RESULTS-METAL.md` gets a
