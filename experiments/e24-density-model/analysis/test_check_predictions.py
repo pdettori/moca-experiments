@@ -224,17 +224,16 @@ def ap_cells():
             "e24-lease": {"range": [448, 512], "label": "cpu"}}
 
 
-def test_committed_predictions_are_valid_and_carry_the_ap_template():
-    """The sealed file stays valid; cell A′'s set is there as a template (null), its flag false."""
+def test_committed_predictions_are_valid_with_cell_ap_sealed():
+    """The committed file: cell A and freq sealed, cell A′ sealed (2026-12-23, ap_sealed) with every arm's range and
+    label set; valid with and without --ap. The model has no A′ set."""
     with open(COMMITTED) as f:
         p = json.load(f)
-    assert p["sealed"] is True and p["ap_sealed"] is False
-    assert C.check_predictions(p) == []
-    assert p["cells"]["Ap"] == {a: {"range": None, "label": None} for a in C.ARMS3}
+    assert p["sealed"] is True and p["ap_sealed"] is True
+    assert C.check_predictions(p) == [] and C.check_predictions(p, ap=True) == []
+    assert sorted(p["cells"]["Ap"]) == sorted(C.ARMS3)
+    assert all(p["cells"]["Ap"][a]["range"] and p["cells"]["Ap"][a]["label"] for a in C.ARMS3)
     assert "Ap" not in p["model"]["cells"]
-    errs = C.check_predictions(p, ap=True)  # the --ap check names every null of A′'s set
-    assert sorted(e for e in errs) == sorted("cells.Ap.%s.%s is null" % (a, k) for a in C.ARMS3
-                                             for k in ("range", "label"))
 
 
 def test_cell_ap_is_deferred_until_ap_sealed_or_ap():
