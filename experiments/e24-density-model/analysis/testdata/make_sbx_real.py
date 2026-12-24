@@ -6,8 +6,9 @@
 The source is cell A's e24-sbx N = 192 seed 1 rung (default/e24-sbx/N192, pulled from the rig; not committed). Kept,
 both up to CUT s after the rung's start: the worker.log lines the VM identity replays read (restore and destroy phases,
 the exec lines naming a VM), cut after the id and its space (restore, destroy) or after dur_ms (exec), and
-samples.jsonl's t, ts and vm_mem. params.json is a new minimal one (arm, n, a 20-55 s window inside the cut). Both are
-gzipped (vm_age reads .gz) with no timestamp, so a re-run writes the same bytes.
+samples.jsonl's t, ts, vm_mem and worker.inFlight (the worker's /stats, when the sample has it). params.json is a new
+minimal one (arm, n, a 20-55 s window inside the cut). Both are gzipped (vm_age reads .gz) with no timestamp, so a
+re-run writes the same bytes.
 
 What the cut shows: per-Exec VMs recycling pool-N cgroups (1,600-odd restores on about 460 names), with E16's LIFO
 replay explaining every sample up to +58 s and leaving its first samples unattributed at +59 s (test_results.py's
@@ -57,8 +58,10 @@ def main(argv=None):
         for line in f:
             r = json.loads(line) if line.strip() else {}
             if r.get("ts") is not None and r["ts"] - t0 <= a.cut_s:
-                rows.append(json.dumps({"t": r.get("t"), "ts": r["ts"], "vm_mem": r.get("vm_mem") or {}},
-                                       sort_keys=True) + "\n")
+                keep = {"t": r.get("t"), "ts": r["ts"], "vm_mem": r.get("vm_mem") or {}}
+                if isinstance(r.get("worker"), dict) and "inFlight" in r["worker"]:
+                    keep["worker"] = {"inFlight": r["worker"]["inFlight"]}
+                rows.append(json.dumps(keep, sort_keys=True) + "\n")
     leaks = [x for x in log if IPV4.search(x)]
     if leaks:
         raise SystemExit("make_sbx_real.py: an address in a kept line: %s" % leaks[0])

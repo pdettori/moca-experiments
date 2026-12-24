@@ -231,9 +231,20 @@ def rung_table(cells, runs):
                     f(r["occ_lo"]), f(r["occ_hi"]), f(r["psi_p95"]), f(None if avail is None else avail / 1024, "%.1f"),
                     f(r["distinct_trace_share"]), f(r["replayed_duty_median"], "%.4f"), ends or "-",
                     "-" if r["budget_evictions"] is None else str(r["budget_evictions"]),
-                    mib(mem.get("session_mib_per_session")), mib(mem.get("standby_mib")), T.mapping_note(mem.get("mapping")),
+                    *mem_cells(mem),
                     os.path.relpath(r["dir"], runs)]) + " |")
     return lines
+
+
+def mem_cells(mem):
+    """The rung table's VM MiB per session, standby MiB and VM mapping cells. e24-sbx's summed basis (SPEC §11):
+    summed VM memory ÷ N with the window's mean live and in-Exec VM counts, no standby figure and no mapping."""
+    if mem.get("basis") != T.SUMMED:
+        return (mib(mem.get("session_mib_per_session")), mib(mem.get("standby_mib")),
+                T.mapping_note(mem.get("mapping")))
+    counts = (f(mem["live_vms_mean"], "%.1f"), f(mem["in_exec_mean"], "%.1f"))
+    return ("%s summed (%s live, %s in Exec, means)" % ((mib(mem["session_mib_per_session"]),) + counts),
+            mem["standby_why"], "not used (summed)")
 
 
 def slowdown_section(cells):
@@ -407,11 +418,13 @@ def main(argv=None):
           "(the library re-measured at the pin; SPEC §6).", ""] + \
         headline(cells, meas)
     md += ["", "## Rungs", "", "Memory per session: the window median of the summed session-VM memory ÷ N; standby "
-           "VMs (never leased or exec'd yet) separately, not ÷ N. An e24-sbx VM is a session VM from the start of its "
-           "one Exec until its destroy; before that it is a standby. VM mapping, by arm: e24-resident and e24-lease, "
-           "E17's VM identity replay (vm_age_lease.mapping, lease cgroups retired, same-second restores reordered "
-           "when the samples need it); e24-sbx (\"E16 replay\"), " + T.E16_LESS + ". When the mapping is not valid "
-           "the MiB columns are empty.",
+           "VMs (never leased or exec'd yet) separately, not ÷ N. VM mapping: E17's VM identity replay "
+           "(vm_age_lease.mapping, lease cgroups retired, same-second restores reordered when the samples need it); "
+           "when it is not valid the MiB columns are empty. e24-sbx has no split (SPEC §11): its per-Exec VMs recycle "
+           "a few hundred cgroup names and the worker log's whole-second stamps cannot order their restores, so no "
+           "replay can name the VM a sample belongs to. Its cell is the window median of the summed VM memory "
+           "(samples.jsonl's vm_mem, standbys included) ÷ N, beside the window's mean live VM count (vm_mem's "
+           "cgroups) and mean in-Exec count (the worker's /stats inFlight), with no standby figure.",
            ""] + rung_table(cells, a.runs)
     md += ["", "## Cell A: calls of 30 s or more, e24-sbx against e24-resident at equal host CPU", "",
            "Each e24-sbx rung beside the e24-resident rung nearest it in host CPU (E15 metal's compare_slowdown); the "

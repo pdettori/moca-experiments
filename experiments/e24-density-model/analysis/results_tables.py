@@ -163,14 +163,38 @@ def mapping_note(m):
     return "ok" + extra
 
 
+SUMMED = "summed"  # e24-sbx's memory basis: SPEC §11's sbx note (F3, user decision 2026-12-24)
+NO_STANDBY = "none: e24-sbx's VMs cannot be identified (SPEC §11)"
+
+
+def summed_memory(d, n, params):
+    """SPEC §11 for e24-sbx (F3): no VM identity, so no session / standby split. Every reading is from samples.jsonl,
+    per window sample, with no replay: "session_mib_per_session" is the window median of the summed vm_mem (every
+    live VM cgroup's memory.current, standbys included) ÷ N; "live_vms_mean" the mean count of vm_mem's cgroups;
+    "in_exec_mean" the mean of the worker's /stats inFlight (the Execs in flight at the sample), over the window
+    samples that carry it (None when none does: the worker did not answer). A sample without vm_mem is left out, never
+    read as 0; "standby_mib" is None and "standby_why" says why."""
+    win = [s for s in vm_age.read_samples(d) if isinstance(s.get("vm_mem"), dict) and s.get("t") is not None
+           and params["warmup_s"] <= s["t"] <= params["warmup_s"] + params["window_s"]]
+    sums = [sum(s["vm_mem"].values()) for s in win]
+    infl = [s["worker"]["inFlight"] for s in win
+            if isinstance(s.get("worker"), dict) and isinstance(s["worker"].get("inFlight"), (int, float))]
+    return {"basis": SUMMED, "mapping": None, "standby_mib": None, "standby_why": NO_STANDBY,
+            "session_mib_per_session": statistics.median(sums) / MiB / n if sums and n else None,
+            "live_vms_mean": statistics.mean(len(s["vm_mem"]) for s in win) if win else None,
+            "in_exec_mean": statistics.mean(infl) if infl else None, "window_samples": len(win),
+            "in_exec_samples": len(infl)}
+
+
 def memory_per_session(d, n, params=None, m=None):
     """SPEC §11: the window median of the summed memory of the session VMs ÷ N, and of the standby VMs (not ÷ N).
-    VM identity from identity(d), by the rung's arm (params' "arm"); a VM is a session VM from its first use
-    (first_use). For e24-sbx that is its one Exec's start: a per-Exec VM waits as a standby, runs one Exec and is
-    destroyed. With no valid mapping, or no lease start / exec line naming any VM (every VM would read as a standby),
-    the MiB values are None (never guessed) and "reasons" says why. "mapping" is slim(identity(d)): no samples are
-    kept."""
+    e24-sbx (the rung's arm: params' "arm", else arm_of(d)) has no split: summed_memory. The lease-mode arms: VM
+    identity from identity(d); a VM is a session VM from its first use (first_use). With no valid mapping, or no lease
+    start / exec line naming any VM (every VM would read as a standby), the MiB values are None (never guessed) and
+    "reasons" says why. "mapping" is slim(identity(d)): no samples are kept."""
     params = params or judge._read_json(os.path.join(d, "params.json"))
+    if (params.get("arm") or arm_of(d)) == SBX_ARM:
+        return summed_memory(d, n, params)
     m = m or identity(d, params.get("arm"))
     out = {"session_mib_per_session": None, "standby_mib": None, "mapping": None}
     if m.get("error"):

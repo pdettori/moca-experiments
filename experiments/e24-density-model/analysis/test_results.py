@@ -96,9 +96,11 @@ def test_rung_table_has_guard_and_duty_columns(report):
     assert get["VM mapping"] == "ok"
     sbx = dict(zip(hdr, row(rungs, "A", "e24-sbx", "128", "1")))
     assert sbx["lease ends"] == "-"
-    # e24-sbx's identity is E16's replay (F3), named in the cell; its 2 Exec'd VMs of 150 MiB over N = 128
-    assert sbx["VM mapping"] == "ok, E16 replay"
-    assert sbx["VM MiB per session"] == "2.34" and sbx["standby MiB"] == "40.0"
+    # e24-sbx (SPEC §11, F3): summed VM memory (2 x 150 + 40 MiB) over N = 128, the mean live and in-Exec counts
+    # beside it, no standby figure and no mapping
+    assert sbx["VM MiB per session"] == "2.66 summed (3.0 live, 2.0 in Exec, means)"
+    assert sbx["standby MiB"] == T.NO_STANDBY == "none: e24-sbx's VMs cannot be identified (SPEC §11)"
+    assert sbx["VM mapping"] == "not used (summed)"
 
 
 def test_memory_per_session_separates_standbys():
@@ -139,14 +141,16 @@ def test_identity_replay_by_arm(tmp_path):
 
 def test_sbx_same_second_swap_is_not_reordered():
     """E16's replay has no same-second reorder (E17B-R53 is E17's): on e24-sbx the swapped fixture's two samples of
-    pool-0 after vm-3's destroy stay unattributed, so the mapping is not valid and no MiB is given."""
+    pool-0 after vm-3's destroy stay unattributed, so the mapping is not valid. Memory per session needs none: the
+    window's summed VM memory."""
     d = os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap")
-    m = T.memory_per_session(d, 1)
-    mp = m["mapping"]
+    mp = T.slim(T.identity(d))
     assert mp["replay"] == T.REPLAY_E16 and mp["same_second_reorders"] == []
     assert (mp["attributed_samples"], mp["unattributed_samples"]) == (4, 2)
     assert mp["reasons"] == ["2 of 6 sample(s) of cgroups holding no live VM per E16's LIFO replay"]
-    assert m["session_mib_per_session"] is None and m["standby_mib"] is None
+    m = T.memory_per_session(d, 1)
+    assert m["basis"] == T.SUMMED and m["session_mib_per_session"] == pytest.approx(150.0)
+    assert m["standby_mib"] is None and m["mapping"] is None
     assert T.mapping_note(mp) == ("INVALID (1 reason(s), E16 replay): 2 of 6 sample(s) of cgroups holding no live VM "
                                   "per E16's LIFO replay")
     v = T.vm_age_rung(d, RUNS)
@@ -173,26 +177,50 @@ def _sbx_real_head(tmp_path, cut_s):
 
 def test_sbx_real_head_is_valid_with_e16(tmp_path):
     """Cell A's real e24-sbx N = 192 rung, its first 58 s: per-Exec VMs recycle pool-N cgroups (1424 restores on 406
-    names), and E16's LIFO replay explains every sample. A session VM is one in its Exec; the rest are standbys."""
+    names), and E16's LIFO replay explains every sample."""
     d = _sbx_real_head(tmp_path, 58)
     m = T.identity(d)
     assert m["replay"] == T.REPLAY_E16 and len(m["vms"]) == 1424 and len({v["name"] for v in m["vms"]}) == 406
     assert m["reasons"] == [] and (m["attributed_samples"], m["unattributed_samples"]) == (11294, 0)
-    mem = T.memory_per_session(d, 192)
-    assert T.mapping_note(mem["mapping"]) == "ok, E16 replay"
-    assert mem["session_mib_per_session"] == pytest.approx(1.2223, abs=1e-4)
-    assert mem["standby_mib"] == pytest.approx(1681.14, abs=0.01)
+    assert T.mapping_note(T.slim(m)) == "ok, E16 replay"
 
 
 def test_sbx_real_replay_diverges(tmp_path):
     """The same rung to +65 s: from +59 s E16's replay of the real log leaves samples unattributed (on the whole rung,
-    half of them: F3's report). Not valid, so no MiB, never a guessed split."""
-    m = T.memory_per_session(SBX_REAL, 192)
-    mp = m["mapping"]
+    half of them: F3's report), so no VM identity for e24-sbx and no session / standby split (SPEC §11)."""
+    mp = T.slim(T.identity(SBX_REAL))
     assert mp["replay"] == T.REPLAY_E16 and (mp["attributed_samples"], mp["unattributed_samples"]) == (13836, 6)
-    assert m["session_mib_per_session"] is None and m["standby_mib"] is None
     assert T.mapping_note(mp).startswith("INVALID (1 reason(s), E16 replay): 6 of 13842 sample(s)")
-    assert T.memory_per_session(_sbx_real_head(tmp_path, 58), 192)["mapping"]["reasons"] == []
+    assert T.slim(T.identity(_sbx_real_head(tmp_path, 58)))["reasons"] == []
+
+
+def test_sbx_memory_is_summed_without_identity(tmp_path):
+    """SPEC §11 for e24-sbx (F3): the window median of the summed vm_mem ÷ N, the mean live VM count (vm_mem's
+    cgroups) and in-Exec count (the worker's /stats inFlight), all from samples.jsonl, no replay; no standby figure.
+    The real rung's 35 window samples (20-55 s): 10.28 MiB per session, 253.5 live VMs, 21.8 in an Exec."""
+    m = T.memory_per_session(SBX_REAL, 192)
+    assert m["basis"] == T.SUMMED and m["mapping"] is None
+    assert (m["window_samples"], m["in_exec_samples"]) == (35, 35)
+    assert m["session_mib_per_session"] == pytest.approx(10.2778, abs=1e-4)
+    assert m["live_vms_mean"] == pytest.approx(253.514, abs=1e-3) and m["in_exec_mean"] == pytest.approx(21.8)
+    assert m["standby_mib"] is None and m["standby_why"] == T.NO_STANDBY
+    # it never reads worker.log: the replay's INVALID does not empty it, and no log is needed at all
+    d = tmp_path / "default" / "e24-sbx" / "N4"
+    d.mkdir(parents=True)
+    (d / "params.json").write_text(json.dumps({"n": 4, "arm": "e24-sbx", "warmup_s": 10, "window_s": 20}))
+    rows = [{"t": 5.0, "vm_mem": {"pool-0": 900 << 20}, "worker": {"inFlight": 9}},  # warm-up: not counted
+            {"t": 10.0, "vm_mem": {"pool-0": 8 << 20, "pool-1": 4 << 20}, "worker": {"inFlight": 1}},
+            {"t": 20.0, "vm_mem": {"pool-0": 8 << 20}},  # no /stats answer: live and memory counted, inFlight not
+            {"t": 25.0, "worker": {"inFlight": 7}},  # no vm_mem: left out, never read as 0
+            {"t": 30.0, "vm_mem": {}, "worker": {"inFlight": 0}}]  # no live VM: 0 MiB, really
+    (d / "samples.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    m = T.memory_per_session(str(d), 4)
+    assert m["window_samples"] == 3 and m["in_exec_samples"] == 2
+    assert m["session_mib_per_session"] == pytest.approx(8 / 4) and m["live_vms_mean"] == pytest.approx(1.0)
+    assert m["in_exec_mean"] == pytest.approx(0.5)
+    rows = [dict(r, worker={}) for r in rows]
+    (d / "samples.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert T.memory_per_session(str(d), 4)["in_exec_mean"] is None
 
 
 def test_invalid_mapping_leaves_memory_empty_and_says_why(tmp_path):
@@ -239,11 +267,9 @@ def test_rung_row_keeps_no_samples():
     assert len(mp["same_second_reorders"]) == 1 and T.mapping_note(mp) == "ok, 1 same-second reorder(s)"
     assert not _keys(r) & big
     assert r["mem"]["session_mib_per_session"] == pytest.approx(100.0)
-    # e24-sbx's row keeps E16's sample counts, still no samples
+    # e24-sbx's row: summed memory, no mapping, still no samples
     r = T.rung_row(RUNS, 1, dict(seed, dir="/srv/e15/runs/lowduty/e24-sbx/N1-swap"))
-    mp = r["mem"]["mapping"]
-    assert set(mp) == {"error", "no_samples", "replay", "reasons", "same_second_reorders", "attributed_samples",
-                       "unattributed_samples"}
+    assert r["mem"]["basis"] == T.SUMMED and r["mem"]["mapping"] is None
     assert not _keys(r) & big
 
 

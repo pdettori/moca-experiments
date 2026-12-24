@@ -91,13 +91,16 @@ def exec_line(t, vm, key, start_t):
             % (key, vm, int((T0 + start_t) * 1000)))
 
 
-def samples(cpu, lo, hi, avail_gib, vm_mem, ends, evictions):
+def samples(cpu, lo, hi, avail_gib, vm_mem, ends, evictions, in_flight=None):
+    """in_flight: the worker's /stats inFlight (e24-sbx's in-Exec count, SPEC §11), written only when given."""
     rows = []
     for i, t in enumerate((50.0, 100.0, 150.0, 200.0, 260.0)):
+        worker = {"leaseEnds": {"reset": ends * i // 4}, "budgetEvictions": evictions * i // 4}
+        if in_flight is not None:
+            worker["inFlight"] = in_flight
         rows.append({"t": t, "ts": T0 + t, "host_cpu_busy_pct": cpu, "core_occ_lo": lo, "core_occ_hi": hi,
                      "psi_cpu_some_avg10": 0.1, "mem_available_kb": int(avail_gib * 1048576),
-                     "vm_mem": vm_mem,
-                     "worker": {"leaseEnds": {"reset": ends * i // 4}, "budgetEvictions": evictions * i // 4}})
+                     "vm_mem": vm_mem, "worker": worker})
     return rows
 
 
@@ -121,7 +124,8 @@ def rung(point, arm, n, tag, holds, lab, cpu, lo, hi, avail, tail, dts, duty, ev
            "refusals_by_reason": {}}, d, "record.json")
     ends = 0 if arm == "e24-sbx" else n // 8
     vm_mem = {"pool-0": 150 * MiB, "pool-1": 150 * MiB, "pool-2": 40 * MiB}  # two session VMs, one standby
-    jlines(samples(cpu, lo, hi, avail, vm_mem, ends, evictions), d, "samples.jsonl")
+    jlines(samples(cpu, lo, hi, avail, vm_mem, ends, evictions, 2 if arm == "e24-sbx" else None), d,
+           "samples.jsonl")
     jlines(calls(slow), d, "calls.jsonl")
     ev = [restore(-30, "vm-1"), restore(-30, "vm-2"), restore(-30, "vm-3")]
     if arm == "e24-sbx":
