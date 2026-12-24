@@ -98,7 +98,7 @@ def test_rung_table_has_guard_and_duty_columns(report):
     assert sbx["lease ends"] == "-"
     # e24-sbx (SPEC §11, F3): summed VM memory (2 x 150 + 40 MiB) over N = 128, the mean live and in-Exec counts
     # beside it, no standby figure and no mapping
-    assert sbx["VM MiB per session"] == "2.66 summed (3.0 live, 2.0 in Exec, means)"
+    assert sbx["VM MiB per session"] == "2.66 summed, median (means: 3.0 live, 2.0 in Exec)"
     assert sbx["standby MiB"] == T.NO_STANDBY == "none: e24-sbx's VMs cannot be identified (SPEC §11)"
     assert sbx["VM mapping"] == "not used (summed)"
 
@@ -153,8 +153,8 @@ def test_sbx_same_second_swap_is_not_reordered():
     assert m["standby_mib"] is None and m["mapping"] is None
     assert T.mapping_note(mp) == ("INVALID (1 reason(s), E16 replay): 2 of 6 sample(s) of cgroups holding no live VM "
                                   "per E16's LIFO replay")
-    v = T.vm_age_rung(d, RUNS)
-    assert v["replay"] == T.REPLAY_E16 and v["mapping_valid"] is False and v["bins_min"] == []
+    v = T.vm_age_rung(d, RUNS)  # VM age needs the identity e24-sbx lacks: not applicable (SPEC §11)
+    assert v == {"rung": "lowduty/e24-sbx/N1-swap", "arm": "e24-sbx", "not_applicable": True, "reason": T.NO_AGE}
 
 
 def _sbx_real_head(tmp_path, cut_s):
@@ -221,6 +221,37 @@ def test_sbx_memory_is_summed_without_identity(tmp_path):
     rows = [dict(r, worker={}) for r in rows]
     (d / "samples.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     assert T.memory_per_session(str(d), 4)["in_exec_mean"] is None
+
+
+def test_sbx_paths_run_no_replay(tmp_path, monkeypatch):
+    """e24-sbx's memory per session and VM age run no VM identity replay at all (SPEC §11): every replay entry point
+    raises here. The rung has a worker.log a replay could read and no arm in params.json: the <point>/<arm>/<rung>
+    dir names it, in memory_per_session and vm_age_rung alike."""
+    def boom(*a, **k):
+        raise AssertionError("a VM identity replay ran for e24-sbx")
+    for mod, names in ((T, ("identity", "_identity_e16", "_identity_e17", "first_use")),
+                       (T.vm_age, ("read_events", "vm_table", "vms_of")),
+                       (T.vm_age_lease, ("mapping", "attribute", "read_log", "vm_table_lease"))):
+        for name in names:
+            monkeypatch.setattr(mod, name, boom)
+    d = tmp_path / "default" / "e24-sbx" / "N4"
+    d.mkdir(parents=True)
+    params = {"n": 4, "warmup_s": 10, "window_s": 20}
+    (d / "params.json").write_text(json.dumps(params))
+    (d / "worker.log").write_text(
+        "2026-12-21T01:49:21Z vmpool: restore phases id=vm-1 \n2026-12-21T01:49:22Z vmpool: destroy phases id=vm-1 \n")
+    rows = [{"t": 10.0, "vm_mem": {"pool-0": 8 << 20}, "worker": {"inFlight": 1}},
+            {"t": 20.0, "vm_mem": {"pool-0": 8 << 20, "pool-1": 4 << 20}, "worker": {"inFlight": 0}}]
+    (d / "samples.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    for p in (None, params):
+        m = T.memory_per_session(str(d), 4, p)
+        assert m["basis"] == T.SUMMED and m["session_mib_per_session"] == pytest.approx(10 / 4)
+    assert R.mem_cells(m) == ("2.50 summed, median (means: 1.5 live, 0.5 in Exec)", T.NO_STANDBY, "not used (summed)")
+    assert T.vm_age_rung(str(d), str(tmp_path))["reason"] == T.NO_AGE
+    # an empty window: "-" alone, not "- summed (- live, ...)"
+    (d / "params.json").write_text(json.dumps(dict(params, warmup_s=100)))
+    m = T.memory_per_session(str(d), 4)
+    assert m["window_samples"] == 0 and R.mem_cells(m) == ("-", T.NO_STANDBY, "not used (summed)")
 
 
 def test_invalid_mapping_leaves_memory_empty_and_says_why(tmp_path):
@@ -382,12 +413,14 @@ def test_vm_age_for_every_cell_c_rung(report):
         assert name in s
         assert os.path.exists(os.path.join(out, "vm-age", name + ".md"))
         v = json.load(open(os.path.join(out, "vm-age", name + ".json")))
-        assert v["vms"] == 3 and v["mapping_valid"] is True and v["bins_min"] == [0]
-        sbx = arm == "e24-sbx"
-        assert v["replay"] == (T.REPLAY_E16 if sbx else T.REPLAY_E17)
-        assert row(s, name)[4] == ("ok, E16 replay" if sbx else "ok")
         md = open(os.path.join(out, "vm-age", name + ".md")).read()
-        assert ("E16's vm_age replay" if sbx else "E17's vm_age_lease.mapping") in md
+        if arm == "e24-sbx":  # SPEC §11: a reason, no bins, no replay
+            assert v == {"rung": "lowduty/e24-sbx/N%d" % n, "arm": arm, "not_applicable": True, "reason": T.NO_AGE}
+            assert row(s, name)[1:5] == ["-", "-", "-", T.NO_AGE] and T.NO_AGE in md
+            assert T.NO_AGE == "not applicable: e24-sbx's VMs live for one Exec and cannot be identified (SPEC §11)"
+            continue
+        assert v["vms"] == 3 and v["mapping_valid"] is True and v["bins_min"] == [0]
+        assert v["replay"] == T.REPLAY_E17 and row(s, name)[4] == "ok" and "E17's vm_age_lease.mapping" in md
 
 
 def test_figures_skipped_without_matplotlib(tmp_path, monkeypatch, capsys):

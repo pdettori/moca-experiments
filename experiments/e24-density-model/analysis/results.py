@@ -237,13 +237,16 @@ def rung_table(cells, runs):
 
 
 def mem_cells(mem):
-    """The rung table's VM MiB per session, standby MiB and VM mapping cells. e24-sbx's summed basis (SPEC §11):
-    summed VM memory ÷ N with the window's mean live and in-Exec VM counts, no standby figure and no mapping."""
+    """The rung table's VM MiB per session, standby MiB and VM mapping cells. e24-sbx's summed basis (SPEC §11): the
+    window median of the summed VM memory ÷ N with the window's mean live and in-Exec VM counts ("-" alone when no
+    window sample has vm_mem), no standby figure and no mapping."""
     if mem.get("basis") != T.SUMMED:
         return (mib(mem.get("session_mib_per_session")), mib(mem.get("standby_mib")),
                 T.mapping_note(mem.get("mapping")))
+    if not mem["window_samples"]:
+        return "-", mem["standby_why"], "not used (summed)"
     counts = (f(mem["live_vms_mean"], "%.1f"), f(mem["in_exec_mean"], "%.1f"))
-    return ("%s summed (%s live, %s in Exec, means)" % ((mib(mem["session_mib_per_session"]),) + counts),
+    return ("%s summed, median (means: %s live, %s in Exec)" % ((mib(mem["session_mib_per_session"]),) + counts),
             mem["standby_why"], "not used (summed)")
 
 
@@ -279,11 +282,12 @@ def vm_age_section(cells, runs, out):
                 fh.write("\n")
             with open(os.path.join(out, "vm-age", name + ".md"), "w") as fh:
                 fh.write(T.vm_age_markdown(v, name))
+            if v.get("not_applicable"):  # e24-sbx: no replay, no bins (SPEC §11)
+                lines.append("| %s | - | - | - | %s | [md](vm-age/%s.md) |" % (name, v["reason"], name))
+                continue
             mp = "ok" if v["mapping_valid"] else "INVALID: %s" % v["mapping_reasons"][0]
             if v["same_second_reorders"]:
                 mp += ", %d same-second reorder(s)" % len(v["same_second_reorders"])
-            if v["replay"] == T.REPLAY_E16:
-                mp += ", E16 replay"
             lines.append("| %s | %d | %s | %s | %s | [md](vm-age/%s.md) |" % (
                 name, v["vms"], "-" if v["max_age_min"] is None else v["max_age_min"], f(v["growth_20_60_pct"], "%.1f"),
                 mp, name))
@@ -424,7 +428,8 @@ def main(argv=None):
            "a few hundred cgroup names and the worker log's whole-second stamps cannot order their restores, so no "
            "replay can name the VM a sample belongs to. Its cell is the window median of the summed VM memory "
            "(samples.jsonl's vm_mem, standbys included) ÷ N, beside the window's mean live VM count (vm_mem's "
-           "cgroups) and mean in-Exec count (the worker's /stats inFlight), with no standby figure.",
+           "cgroups) and mean in-Exec count (the worker's /stats inFlight), with no standby figure; its VM memory "
+           "against age (cell C) is not applicable, for the same reason.",
            ""] + rung_table(cells, a.runs)
     md += ["", "## Cell A: calls of 30 s or more, e24-sbx against e24-resident at equal host CPU", "",
            "Each e24-sbx rung beside the e24-resident rung nearest it in host CPU (E15 metal's compare_slowdown); the "

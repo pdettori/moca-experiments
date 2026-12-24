@@ -165,6 +165,7 @@ def mapping_note(m):
 
 SUMMED = "summed"  # e24-sbx's memory basis: SPEC §11's sbx note (F3, user decision 2026-12-24)
 NO_STANDBY = "none: e24-sbx's VMs cannot be identified (SPEC §11)"
+NO_AGE = "not applicable: e24-sbx's VMs live for one Exec and cannot be identified (SPEC §11)"
 
 
 def summed_memory(d, n, params):
@@ -260,7 +261,11 @@ def vm_age_rung(d, runs, arm=None):
     and p95 over the VMs seen in it; vm_age.growth from 20 to 60 min) on identity(d, arm)'s VMs. Ages count from each
     VM's restore line. None without restore lines; {"rung", "no_samples": True, "error"} when the rung has no
     samples.jsonl; with an invalid mapping the bins are empty and the reasons listed. "replay" names identity's replay.
-    identity(d)'s samples are dropped on return."""
+    identity(d)'s samples are dropped on return. e24-sbx (arm, else arm_of(d)): no replay is run and nothing is read;
+    {"rung", "arm", "not_applicable": True, "reason": NO_AGE}, no bins (SPEC §11)."""
+    arm = arm or arm_of(d)
+    if arm == SBX_ARM:
+        return {"rung": os.path.relpath(d, runs), "arm": arm, "not_applicable": True, "reason": NO_AGE}
     m = identity(d, arm)
     if m.get("no_samples"):
         return {"rung": os.path.relpath(d, runs), "no_samples": True, "error": m["error"]}
@@ -287,6 +292,8 @@ def vm_age_rung(d, runs, arm=None):
 
 
 def vm_age_markdown(r, title):
+    if r.get("not_applicable"):
+        return "# VM memory against VM age -- %s\n\n%s: %s.\n" % (title, r["rung"], r["reason"])
     out = ["# VM memory against VM age -- " + title, "",
            "%d VMs with samples (%d restores) in %s; VM identity: %s (%s)." % (
                r["vms"], r["births"], r["rung"], REPLAY_TEXT[r["replay"]],
