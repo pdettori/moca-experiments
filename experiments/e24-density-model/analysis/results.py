@@ -256,7 +256,7 @@ def vm_age_section(cells, runs, out):
     for a in CELL_ARMS["C"]:
         for r in cells.get("C", {}).get(a, {}).get("rows", []):
             name = "vm-age-C-%s-N%d-s%s" % (a, r["n"], r["seed"])
-            v = T.vm_age_rung(r["dir"], runs)
+            v = T.vm_age_rung(r["dir"], runs, a)
             if v is None:
                 lines.append("| %s | - | - | - | no restore lines in worker.log | - |" % name)
                 continue
@@ -271,6 +271,8 @@ def vm_age_section(cells, runs, out):
             mp = "ok" if v["mapping_valid"] else "INVALID: %s" % v["mapping_reasons"][0]
             if v["same_second_reorders"]:
                 mp += ", %d same-second reorder(s)" % len(v["same_second_reorders"])
+            if v["replay"] == T.REPLAY_E16:
+                mp += ", E16 replay"
             lines.append("| %s | %d | %s | %s | %s | [md](vm-age/%s.md) |" % (
                 name, v["vms"], "-" if v["max_age_min"] is None else v["max_age_min"], f(v["growth_20_60_pct"], "%.1f"),
                 mp, name))
@@ -405,8 +407,11 @@ def main(argv=None):
           "(the library re-measured at the pin; SPEC §6).", ""] + \
         headline(cells, meas)
     md += ["", "## Rungs", "", "Memory per session: the window median of the summed session-VM memory ÷ N; standby "
-           "VMs (never leased or exec'd yet) separately, not ÷ N. VM mapping: E17's VM identity replay (vm_age_lease.mapping, "
-           "same-second restores reordered when the samples need it); when it is not valid the MiB columns are empty.",
+           "VMs (never leased or exec'd yet) separately, not ÷ N. An e24-sbx VM is a session VM from the start of its "
+           "one Exec until its destroy; before that it is a standby. VM mapping, by arm: e24-resident and e24-lease, "
+           "E17's VM identity replay (vm_age_lease.mapping, lease cgroups retired, same-second restores reordered "
+           "when the samples need it); e24-sbx (\"E16 replay\"), " + T.E16_LESS + ". When the mapping is not valid "
+           "the MiB columns are empty.",
            ""] + rung_table(cells, a.runs)
     md += ["", "## Cell A: calls of 30 s or more, e24-sbx against e24-resident at equal host CPU", "",
            "Each e24-sbx rung beside the e24-resident rung nearest it in host CPU (E15 metal's compare_slowdown); the "

@@ -14,6 +14,7 @@ import results_tables as T  # noqa: E402
 
 MINI = os.path.join(HERE, "testdata", "results-mini")
 RUNS = os.path.join(MINI, "runs")
+SBX_REAL = os.path.join(HERE, "testdata", "sbx-real", "N192-head")  # testdata/make_sbx_real.py writes it
 HAVE_MPL = importlib.util.find_spec("matplotlib") is not None
 
 
@@ -93,7 +94,11 @@ def test_rung_table_has_guard_and_duty_columns(report):
     # 2 session VMs of 150 MiB over N = 1280, the standby separately
     assert get["VM MiB per session"] == "0.23" and get["standby MiB"] == "40.0"
     assert get["VM mapping"] == "ok"
-    assert row(rungs, "A", "e24-sbx", "128", "1")[hdr.index("lease ends")] == "-"
+    sbx = dict(zip(hdr, row(rungs, "A", "e24-sbx", "128", "1")))
+    assert sbx["lease ends"] == "-"
+    # e24-sbx's identity is E16's replay (F3), named in the cell; its 2 Exec'd VMs of 150 MiB over N = 128
+    assert sbx["VM mapping"] == "ok, E16 replay"
+    assert sbx["VM MiB per session"] == "2.34" and sbx["standby MiB"] == "40.0"
 
 
 def test_memory_per_session_separates_standbys():
@@ -105,9 +110,10 @@ def test_memory_per_session_separates_standbys():
 
 def test_same_second_restores_logged_swapped_are_reordered():
     # vm-3's restore line precedes vm-2's in the same second, but the allocator gave vm-2 the freed pool-0
-    d = os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap")
+    d = os.path.join(RUNS, "lowduty", "e24-lease", "N1-swap")
     m = T.memory_per_session(d, 1)
     mp = m["mapping"]
+    assert mp["replay"] == T.REPLAY_E17
     assert mp["reasons"] == [] and len(mp["same_second_reorders"]) == 1
     assert {v["id"]: v["name"] for v in T.identity(d)["vms"]}["vm-2"] == "pool-0"
     assert m["session_mib_per_session"] == pytest.approx(100.0)  # vm-3, the one Exec's VM, on pool-1
@@ -115,10 +121,84 @@ def test_same_second_restores_logged_swapped_are_reordered():
     assert T.mapping_note(mp) == "ok, 1 same-second reorder(s)"
 
 
+def test_identity_replay_by_arm(tmp_path):
+    """F3: an e24-sbx VM is per-Exec, never a lease, so its cgroup always goes back on the free list: E16's vm_age
+    replay. The lease-mode arms (e24-resident, e24-lease) keep E17's, which retires lease cgroups."""
+    import shutil
+    sbx = os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap")
+    assert T.arm_of(sbx) == "e24-sbx" and T.identity(sbx)["replay"] == T.REPLAY_E16
+    for arm, rung in (("e24-resident", "N2-mem"), ("e24-lease", "N896")):
+        d = os.path.join(RUNS, "default", arm, rung)
+        assert T.arm_of(d) == arm and T.identity(d)["replay"] == T.REPLAY_E17
+    assert T.identity(sbx, "e24-lease")["replay"] == T.REPLAY_E17  # the caller's arm wins
+    d = tmp_path / "lowduty" / "e24-sbx" / "N1-swap"  # no arm in params.json: the <point>/<arm>/<rung> arm dir
+    shutil.copytree(sbx, d)
+    (d / "params.json").write_text(json.dumps({"n": 1, "warmup_s": 100, "window_s": 25}))
+    assert T.arm_of(str(d)) == "e24-sbx" and T.identity(str(d))["replay"] == T.REPLAY_E16
+
+
+def test_sbx_same_second_swap_is_not_reordered():
+    """E16's replay has no same-second reorder (E17B-R53 is E17's): on e24-sbx the swapped fixture's two samples of
+    pool-0 after vm-3's destroy stay unattributed, so the mapping is not valid and no MiB is given."""
+    d = os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap")
+    m = T.memory_per_session(d, 1)
+    mp = m["mapping"]
+    assert mp["replay"] == T.REPLAY_E16 and mp["same_second_reorders"] == []
+    assert (mp["attributed_samples"], mp["unattributed_samples"]) == (4, 2)
+    assert mp["reasons"] == ["2 of 6 sample(s) of cgroups holding no live VM per E16's LIFO replay"]
+    assert m["session_mib_per_session"] is None and m["standby_mib"] is None
+    assert T.mapping_note(mp) == ("INVALID (1 reason(s), E16 replay): 2 of 6 sample(s) of cgroups holding no live VM "
+                                  "per E16's LIFO replay")
+    v = T.vm_age_rung(d, RUNS)
+    assert v["replay"] == T.REPLAY_E16 and v["mapping_valid"] is False and v["bins_min"] == []
+
+
+def _sbx_real_head(tmp_path, cut_s):
+    """SBX_REAL's lines and samples up to cut_s after the rung's start, in a rung dir under tmp_path."""
+    import calendar
+    import gzip
+    import shutil
+    import time
+    d = tmp_path / "default" / "e24-sbx" / "N192"
+    d.mkdir(parents=True)
+    shutil.copy(os.path.join(SBX_REAL, "params.json"), d)
+    t0 = json.load(open(d / "params.json"))["rung_start_ts"]
+    with gzip.open(os.path.join(SBX_REAL, "worker.log.gz"), "rt") as f:
+        (d / "worker.log").write_text("".join(
+            x for x in f if calendar.timegm(time.strptime(x[:19], "%Y-%m-%dT%H:%M:%S")) - t0 <= cut_s))
+    with gzip.open(os.path.join(SBX_REAL, "samples.jsonl.gz"), "rt") as f:
+        (d / "samples.jsonl").write_text("".join(x for x in f if json.loads(x)["ts"] - t0 <= cut_s))
+    return str(d)
+
+
+def test_sbx_real_head_is_valid_with_e16(tmp_path):
+    """Cell A's real e24-sbx N = 192 rung, its first 58 s: per-Exec VMs recycle pool-N cgroups (1424 restores on 406
+    names), and E16's LIFO replay explains every sample. A session VM is one in its Exec; the rest are standbys."""
+    d = _sbx_real_head(tmp_path, 58)
+    m = T.identity(d)
+    assert m["replay"] == T.REPLAY_E16 and len(m["vms"]) == 1424 and len({v["name"] for v in m["vms"]}) == 406
+    assert m["reasons"] == [] and (m["attributed_samples"], m["unattributed_samples"]) == (11294, 0)
+    mem = T.memory_per_session(d, 192)
+    assert T.mapping_note(mem["mapping"]) == "ok, E16 replay"
+    assert mem["session_mib_per_session"] == pytest.approx(1.2223, abs=1e-4)
+    assert mem["standby_mib"] == pytest.approx(1681.14, abs=0.01)
+
+
+def test_sbx_real_replay_diverges(tmp_path):
+    """The same rung to +65 s: from +59 s E16's replay of the real log leaves samples unattributed (on the whole rung,
+    half of them: F3's report). Not valid, so no MiB, never a guessed split."""
+    m = T.memory_per_session(SBX_REAL, 192)
+    mp = m["mapping"]
+    assert mp["replay"] == T.REPLAY_E16 and (mp["attributed_samples"], mp["unattributed_samples"]) == (13836, 6)
+    assert m["session_mib_per_session"] is None and m["standby_mib"] is None
+    assert T.mapping_note(mp).startswith("INVALID (1 reason(s), E16 replay): 6 of 13842 sample(s)")
+    assert T.memory_per_session(_sbx_real_head(tmp_path, 58), 192)["mapping"]["reasons"] == []
+
+
 def test_invalid_mapping_leaves_memory_empty_and_says_why(tmp_path):
     import shutil
     d = tmp_path / "N1-bad"
-    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap"), d)
+    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-lease", "N1-swap"), d)
     with open(d / "samples.jsonl", "a") as fh:  # a cgroup no replay can explain
         fh.write(json.dumps({"t": 110.0, "ts": 1_800_000_110.0, "vm_mem": {"pool-9": 1 << 20}}) + "\n")
     m = T.memory_per_session(str(d), 1)
@@ -131,7 +211,7 @@ def test_invalid_mapping_leaves_memory_empty_and_says_why(tmp_path):
 def test_no_use_lines_is_not_read_as_all_standby(tmp_path):
     import shutil
     d = tmp_path / "N1-nouse"
-    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-sbx", "N1-swap"), d)
+    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-lease", "N1-swap"), d)
     log = (d / "worker.log").read_text()
     (d / "worker.log").write_text("".join(l for l in log.splitlines(True) if "exec req=" not in l))
     m = T.memory_per_session(str(d), 1)
@@ -151,13 +231,20 @@ def _keys(x):
 def test_rung_row_keeps_no_samples():
     """A row keeps the mapping's reasons and reorders only, never identity()'s samples or per-VM series (GBs on a
     real cell C rung)."""
-    seed = {"seed": 1, "holds": True, "label": None, "dir": "/srv/e15/runs/lowduty/e24-sbx/N1-swap"}
+    big = {"samples", "obs", "obs_all", "events", "times", "sample_ts", "wl_events", "seen", "born"}
+    seed = {"seed": 1, "holds": True, "label": None, "dir": "/srv/e15/runs/lowduty/e24-lease/N1-swap"}
     r = T.rung_row(RUNS, 1, seed)
     mp = r["mem"]["mapping"]
-    assert set(mp) == {"error", "no_samples", "reasons", "same_second_reorders"}
+    assert set(mp) == {"error", "no_samples", "replay", "reasons", "same_second_reorders"}
     assert len(mp["same_second_reorders"]) == 1 and T.mapping_note(mp) == "ok, 1 same-second reorder(s)"
-    assert not _keys(r) & {"samples", "obs", "obs_all", "events", "times", "sample_ts", "wl_events", "seen", "born"}
+    assert not _keys(r) & big
     assert r["mem"]["session_mib_per_session"] == pytest.approx(100.0)
+    # e24-sbx's row keeps E16's sample counts, still no samples
+    r = T.rung_row(RUNS, 1, dict(seed, dir="/srv/e15/runs/lowduty/e24-sbx/N1-swap"))
+    mp = r["mem"]["mapping"]
+    assert set(mp) == {"error", "no_samples", "replay", "reasons", "same_second_reorders", "attributed_samples",
+                       "unattributed_samples"}
+    assert not _keys(r) & big
 
 
 def test_rung_without_samples_does_not_abort_the_report(tmp_path):
@@ -270,7 +357,11 @@ def test_vm_age_for_every_cell_c_rung(report):
         assert os.path.exists(os.path.join(out, "vm-age", name + ".md"))
         v = json.load(open(os.path.join(out, "vm-age", name + ".json")))
         assert v["vms"] == 3 and v["mapping_valid"] is True and v["bins_min"] == [0]
-        assert row(s, name)[4] == "ok"
+        sbx = arm == "e24-sbx"
+        assert v["replay"] == (T.REPLAY_E16 if sbx else T.REPLAY_E17)
+        assert row(s, name)[4] == ("ok, E16 replay" if sbx else "ok")
+        md = open(os.path.join(out, "vm-age", name + ".md")).read()
+        assert ("E16's vm_age replay" if sbx else "E17's vm_age_lease.mapping") in md
 
 
 def test_figures_skipped_without_matplotlib(tmp_path, monkeypatch, capsys):

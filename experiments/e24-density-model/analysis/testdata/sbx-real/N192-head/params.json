@@ -1,0 +1,10 @@
+{
+ "arm": "e24-sbx",
+ "n": 192,
+ "point": "default",
+ "rung_start_ts": 1797817769.7487786,
+ "seed": 1,
+ "source": "default/e24-sbx/N192 seed 1, first 65 s",
+ "warmup_s": 20,
+ "window_s": 35
+}

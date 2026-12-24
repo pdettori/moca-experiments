@@ -67,19 +67,44 @@ def first_use(d):
 
 
 NO_SAMPLES = "no samples"
+SBX_ARM = "e24-sbx"  # per-Exec VMs: no lease, every cgroup goes back on the free list (E16's replay)
+REPLAY_E16, REPLAY_E17 = "e16", "e17"
+E16_LESS = ("E16's vm_age replay: every cgroup recycles, no lease events, no same-second reorder (E17B-R53) and none "
+            "of E17's other checks; valid when E16's own count of unattributed samples is 0")
+REPLAY_TEXT = {REPLAY_E16: E16_LESS, REPLAY_E17: "E17's vm_age_lease.mapping"}
 
 
-def identity(d):
-    """E17's VM identity replay of rung d, vm_age_lease.mapping(): E16's restore/destroy replay with lease cgroups
-    retired, same-second restores reordered when the samples need it (E17B-R53), and its validity reasons. Adds
-    "obs_all", the samples of every VM (mapping keeps the lease VMs' only), and "born" {vm id: epoch s}.
-    {"error": ...} when worker.log has no restore lines, {"error": "no samples (...)", "no_samples": True} when the rung
-    has a worker.log but no samples.jsonl (E16's vm_age raises SystemExit there: caught here, per rung). The result
-    holds every sample: keep only what slim() keeps beyond the rung being read."""
+def arm_of(d):
+    """The rung's arm: params.json's "arm", else the arm dir of <point>/<arm>/<rung>."""
     try:
-        m = vm_age_lease.mapping(d)
+        arm = judge._read_json(os.path.join(d, "params.json")).get("arm")
+    except (judge.RigError, OSError):
+        arm = None
+    return arm or os.path.basename(os.path.dirname(os.path.normpath(d)))
+
+
+def identity(d, arm=None):
+    """Rung d's VM identity, by arm (arm_of(d) when not given): E16's vm_age replay for e24-sbx (_identity_e16), E17's
+    vm_age_lease.mapping for the lease-mode arms, e24-resident and e24-lease (_identity_e17). Both return "replay"
+    (REPLAY_E16 or REPLAY_E17), "vms" [{"id", "name", ...}], "samples", "obs_all" {vm id: [(ts, bytes)]} (every VM's
+    samples), "born" {vm id: epoch s}, "reasons" (empty when the mapping is valid) and "same_second_reorders".
+    {"error": ...} when worker.log is missing or has no restore lines, {"error": "no samples (...)", "no_samples": True}
+    when the rung has a worker.log but no samples.jsonl (E16's vm_age raises SystemExit there: caught here, per rung).
+    The result holds every sample: keep only what slim() keeps beyond the rung being read."""
+    arm = arm or arm_of(d)
+    try:
+        return _identity_e16(d) if arm == SBX_ARM else _identity_e17(d)
     except SystemExit as e:
-        return {"error": "%s (%s)" % (NO_SAMPLES, e), "no_samples": True, "same_second_reorders": [], "reasons": []}
+        return {"error": "%s (%s)" % (NO_SAMPLES, e), "no_samples": True, "same_second_reorders": [], "reasons": [],
+                "replay": REPLAY_E16 if arm == SBX_ARM else REPLAY_E17}
+
+
+def _identity_e17(d):
+    """E17's replay, vm_age_lease.mapping(): E16's restore/destroy replay with lease cgroups retired, same-second
+    restores reordered when the samples need it (E17B-R53), and its validity reasons. Adds "obs_all" (mapping keeps the
+    lease VMs' samples only) and "born"."""
+    m = vm_age_lease.mapping(d)
+    m["replay"] = REPLAY_E17
     if m.get("error"):
         return m
     m["obs_all"] = vm_age_lease.attribute(d, m["vms"], m["times"], {v["id"] for v in m["vms"]}, m["samples"])[0]
@@ -87,23 +112,52 @@ def identity(d):
     return m
 
 
+def _identity_e16(d):
+    """E16's replay, vm_age.vms_of(): restore/destroy lines in log order through moca's LIFO cgroup free list, every
+    destroyed VM's name pushed back (an sbx VM is never a lease), a sample belonging to the VM last born on its name
+    unless that VM ended more than vm_age.FREE_TOL_S before it. E16 gives less than E17 (E16_LESS): its only validity
+    measure is its own attributed / unattributed sample count, kept here, with a reason when any sample is
+    unattributed."""
+    try:
+        vm_age.read_events(d)  # no worker.log or no restore lines: an error, as E17's mapping returns it
+    except SystemExit as e:
+        return {"error": str(e), "same_second_reorders": [], "replay": REPLAY_E16}
+    samples = list(vm_age.read_samples(d))  # SystemExit without samples.jsonl: identity's no_samples
+    st = {}
+    per_vm = vm_age.vms_of(d, st)
+    vms = vm_age.vm_table(st.pop("events"))  # the replay vms_of ran, for the ids and names; per_vm is in its order
+    # vms_of gives each sample as (ts - born, bytes); born is whole seconds, so born + age is ts exactly
+    obs_all = {v["id"]: sorted((v["born"] + age, val) for age, val in o) for v, o in zip(vms, per_vm)}
+    att, un = st["attributed_samples"], st["unattributed_samples"]
+    reasons = (["%d of %d sample(s) of cgroups holding no live VM per E16's LIFO replay" % (un, att + un)]
+               if un else [])
+    return {"error": None, "replay": REPLAY_E16, "replay_less": E16_LESS, "same_second_reorders": [], "vms": vms,
+            "samples": samples, "obs_all": obs_all, "born": {v["id"]: v["born"] for v in vms}, "reasons": reasons,
+            "attributed_samples": att, "unattributed_samples": un}
+
+
 def slim(m):
-    """What a row keeps of identity(d): the validity reasons, the same-second reorders and the error, which
-    mapping_note prints. The rest (samples, events, per-VM series) is GBs on a real cell C rung and is dropped."""
+    """What a row keeps of identity(d): the replay, the validity reasons, the same-second reorders and the error, which
+    mapping_note prints, and E16's sample counts when the replay is E16's. The rest (samples, events, per-VM series) is
+    GBs on a real cell C rung and is dropped."""
     if m is None:
         return None
-    return {"error": m.get("error"), "no_samples": bool(m.get("no_samples")), "reasons": list(m.get("reasons") or []),
-            "same_second_reorders": list(m.get("same_second_reorders") or [])}
+    out = {"error": m.get("error"), "no_samples": bool(m.get("no_samples")), "replay": m.get("replay"),
+           "reasons": list(m.get("reasons") or []), "same_second_reorders": list(m.get("same_second_reorders") or [])}
+    out.update({k: m[k] for k in ("attributed_samples", "unattributed_samples") if k in m})
+    return out
 
 
 def mapping_note(m):
-    """The per-rung table's VM-mapping cell: "ok", with the same-second reorders, or why it is not valid."""
+    """The per-rung table's VM-mapping cell: "ok", with the same-second reorders, or why it is not valid; E16's replay
+    (e24-sbx) is named, since it checks less (E16_LESS)."""
     if m is None:
         return "-"
     if m.get("error"):
         return "no mapping: %s" % m["error"]
     re_n = len(m["same_second_reorders"])
     extra = ", %d same-second reorder(s)" % re_n if re_n else ""
+    extra += ", E16 replay" if m.get("replay") == REPLAY_E16 else ""
     if m["reasons"]:
         return "INVALID (%d reason(s)%s): %s" % (len(m["reasons"]), extra, m["reasons"][0])
     return "ok" + extra
@@ -111,11 +165,13 @@ def mapping_note(m):
 
 def memory_per_session(d, n, params=None, m=None):
     """SPEC §11: the window median of the summed memory of the session VMs ÷ N, and of the standby VMs (not ÷ N).
-    VM identity from identity(d); a VM is a session VM from its first use (first_use). With no valid mapping, or no
-    lease start / exec line naming any VM (every VM would read as a standby), the MiB values are None (never
-    guessed) and "reasons" says why. "mapping" is slim(identity(d)): no samples are kept."""
+    VM identity from identity(d), by the rung's arm (params' "arm"); a VM is a session VM from its first use
+    (first_use). For e24-sbx that is its one Exec's start: a per-Exec VM waits as a standby, runs one Exec and is
+    destroyed. With no valid mapping, or no lease start / exec line naming any VM (every VM would read as a standby),
+    the MiB values are None (never guessed) and "reasons" says why. "mapping" is slim(identity(d)): no samples are
+    kept."""
     params = params or judge._read_json(os.path.join(d, "params.json"))
-    m = m or identity(d)
+    m = m or identity(d, params.get("arm"))
     out = {"session_mib_per_session": None, "standby_mib": None, "mapping": None}
     if m.get("error"):
         out["mapping"] = slim(m)
@@ -175,18 +231,20 @@ def slowdown_pairs(resident_rows, sbx_rows):
     return out
 
 
-def vm_age_rung(d, runs):
+def vm_age_rung(d, runs, arm=None):
     """VM memory against VM age for one rung, E16's method (vm_age.per_bin's 5-minute bins per VM; per bin the median
-    and p95 over the VMs seen in it; vm_age.growth from 20 to 60 min) on identity(d)'s VMs. Ages count from each VM's
-    restore line. None without restore lines; {"rung", "no_samples": True, "error"} when the rung has no samples.jsonl;
-    with an invalid mapping the bins are empty and the reasons listed. identity(d)'s samples are dropped on return."""
-    m = identity(d)
+    and p95 over the VMs seen in it; vm_age.growth from 20 to 60 min) on identity(d, arm)'s VMs. Ages count from each
+    VM's restore line. None without restore lines; {"rung", "no_samples": True, "error"} when the rung has no
+    samples.jsonl; with an invalid mapping the bins are empty and the reasons listed. "replay" names identity's replay.
+    identity(d)'s samples are dropped on return."""
+    m = identity(d, arm)
     if m.get("no_samples"):
         return {"rung": os.path.relpath(d, runs), "no_samples": True, "error": m["error"]}
     if m.get("error"):
         return None
-    out = {"rung": os.path.relpath(d, runs), "mapping_valid": not m["reasons"], "mapping_reasons": m["reasons"],
-           "same_second_reorders": m["same_second_reorders"], "births": len(m["vms"]), "vms": 0,
+    out = {"rung": os.path.relpath(d, runs), "replay": m["replay"], "mapping_valid": not m["reasons"],
+           "mapping_reasons": m["reasons"], "same_second_reorders": m["same_second_reorders"], "births": len(m["vms"]),
+           "vms": 0,
            "bin_min": vm_age.BIN_S // 60, "bins_min": [], "vms_per_bin": [], "median_mib": [], "p95_mib": [],
            "max_age_min": None, "growth_20_60_pct": None, "vms_20_60": 0, "min_vms": vm_age.MIN_VMS}
     if m["reasons"]:
@@ -206,8 +264,8 @@ def vm_age_rung(d, runs):
 
 def vm_age_markdown(r, title):
     out = ["# VM memory against VM age -- " + title, "",
-           "%d VMs with samples (%d restores) in %s; VM identity: E17's vm_age_lease.mapping (%s)." % (
-               r["vms"], r["births"], r["rung"],
+           "%d VMs with samples (%d restores) in %s; VM identity: %s (%s)." % (
+               r["vms"], r["births"], r["rung"], REPLAY_TEXT[r["replay"]],
                "valid" if r["mapping_valid"] else "NOT valid: " + "; ".join(r["mapping_reasons"])),
            "growth_20_60_pct: %s (%d VMs seen at both 20 and 60 min; needs %d)." % (
                "-" if r["growth_20_60_pct"] is None else "%.1f" % r["growth_20_60_pct"], r["vms_20_60"],

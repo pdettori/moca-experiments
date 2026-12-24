@@ -156,14 +156,16 @@ def mem_rung():
          lease_start(-29, "vm-3", "k3")], d, "worker.log")
 
 
-def swap_rung():
-    """runs/lowduty/e24-sbx/N1-swap: two restores in the same second logged in swapped order (E17B-R53). The allocator
+def swap_rung(arm):
+    """runs/lowduty/<arm>/N1-swap: two restores in the same second logged in swapped order (E17B-R53). The allocator
     gave vm-2 the freed pool-0 and vm-3 a new pool-1, but vm-3's restore line comes first. vm-3 serves one Exec and is
     destroyed at +130 s; the standby vm-2 lives on, so after +130 s pool-0 is sampled with, per the unswapped replay,
-    no live VM. Window [100, 125]: the session VM (vm-3) holds 100 MiB, the standby (vm-2) 50 MiB."""
-    d = os.path.join(OUT, "runs", "lowduty", "e24-sbx", "N1-swap")
+    no live VM. Window [100, 125]: the session VM (vm-3) holds 100 MiB, the standby (vm-2) 50 MiB. Written for
+    e24-lease, whose E17 replay reorders the two, and for e24-sbx, whose E16 replay does not (F3): there the two samples
+    after +130 s stay unattributed and the mapping is not valid."""
+    d = os.path.join(OUT, "runs", "lowduty", arm, "N1-swap")
     os.makedirs(d, exist_ok=True)
-    jdump({"n": 1, "arm": "e24-sbx", "point": "lowduty", "warmup_s": 100, "window_s": 25}, d, "params.json")
+    jdump({"n": 1, "arm": arm, "point": "lowduty", "warmup_s": 100, "window_s": 25}, d, "params.json")
     both = {"pool-0": 50 * MiB, "pool-1": 100 * MiB}
     jlines([{"t": 100.0, "ts": T0 + 100, "vm_mem": both}, {"t": 120.0, "ts": T0 + 120, "vm_mem": both},
             {"t": 150.0, "ts": T0 + 150, "vm_mem": {"pool-0": 50 * MiB}},
@@ -209,7 +211,8 @@ def main():
                                      "grace_rerun": False, "first_dir": None}]} for r in rows]},
               OUT, "chain", "%s-%s-seeds.json" % (stage, arm))
     mem_rung()
-    swap_rung()
+    swap_rung("e24-sbx")
+    swap_rung("e24-lease")
     freq_rung(160, 1.005)
     freq_rung(256, 1.05)
     rng = lambda lo, hi, lab: {"range": [lo, hi], "label": lab}  # noqa: E731
