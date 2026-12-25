@@ -1,0 +1,15 @@
+{
+  "dir": "/srv/e15/runs/pin2700/e24-sbx/N192-p",
+  "clock_mhz": 2698.354495957833,
+  "pin_mhz": 2700.0,
+  "floor_mhz": 2646.0,
+  "below": false,
+  "rows": 3,
+  "aperf_mperf_mean": 1.124314373315764,
+  "base_khz": 2400000,
+  "origin": 1798060365.172,
+  "window": [
+    1798061565.172,
+    1798062465.172
+  ]
+}

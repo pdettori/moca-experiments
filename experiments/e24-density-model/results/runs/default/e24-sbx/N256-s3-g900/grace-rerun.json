@@ -1,0 +1,6 @@
+{
+  "rule": "E15 metal ruling 2026-11-06 (SPEC \u00a74.1): a counted record that failed only on grace-end cuts (grace_artefact.py) is re-run once with E15_GRACE_S=900; the re-run counts, both are kept",
+  "first_dir": "/srv/e15/runs/default/e24-sbx/N256-s3-g300",
+  "rerun_dir": "/srv/e15/runs/default/e24-sbx/N256-s3-g900",
+  "counted_as": "/srv/e15/runs/default/e24-sbx/N256-s3"
+}

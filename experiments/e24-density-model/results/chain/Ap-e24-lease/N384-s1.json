@@ -1,0 +1,12 @@
+{
+  "n": 384,
+  "seed": 1,
+  "holds": true,
+  "label": null,
+  "worst_tail_p95": 1.119401928362561,
+  "dir": "/srv/e15/runs/pin2700/e24-lease/N384-p",
+  "grace_rerun": false,
+  "first_dir": null,
+  "ws_delta_mb": 2,
+  "ladder_json": "/srv/e15/e24/Ap-e24-lease/ladder-N384-s1.json"
+}

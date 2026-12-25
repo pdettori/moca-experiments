@@ -1,0 +1,15 @@
+{
+  "dir": "/srv/e15/runs/pin2700/e24-resident/N320-p",
+  "clock_mhz": 2699.008983833059,
+  "pin_mhz": 2700.0,
+  "floor_mhz": 2646.0,
+  "below": false,
+  "rows": 3,
+  "aperf_mperf_mean": 1.124587076597108,
+  "base_khz": 2400000,
+  "origin": 1798032815.88,
+  "window": [
+    1798034015.88,
+    1798034915.88
+  ]
+}

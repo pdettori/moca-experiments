@@ -1,0 +1,197 @@
+{
+  "baseline_p95_ms": 321.269,
+  "calls": 43,
+  "class_counts": {
+    "build": 20,
+    "file_ops": 20,
+    "host_infra": 20,
+    "interpreter": 20,
+    "lint_check": 20,
+    "network": 20,
+    "opaque": 20,
+    "other": 20,
+    "process": 20,
+    "read": 20,
+    "search": 20,
+    "shell_read": 20,
+    "test": 20,
+    "unparsed": 20,
+    "vcs": 20,
+    "wait": 20,
+    "write": 20
+  },
+  "class_medians": {
+    "build": 1067.081,
+    "file_ops": -274.19,
+    "host_infra": 124.77000000000001,
+    "interpreter": 147.929,
+    "lint_check": 62.950500000000005,
+    "network": -13.453000000000003,
+    "opaque": 1025.0235,
+    "other": 12.937000000000001,
+    "process": 44.29100000000001,
+    "read": 9.7645,
+    "search": 16.6955,
+    "shell_read": -67.67099999999999,
+    "test": 542.8385000000001,
+    "unparsed": 1249.5539999999999,
+    "vcs": 60.721000000000004,
+    "wait": -50.98600000000033,
+    "write": 16.129500000000004
+  },
+  "corpus_class_counts": {
+    "build": 6485,
+    "file_ops": 7469,
+    "host_infra": 26751,
+    "interpreter": 55408,
+    "lint_check": 6697,
+    "network": 6790,
+    "opaque": 8954,
+    "other": 7154,
+    "process": 13891,
+    "read": 55085,
+    "search": 2807,
+    "shell_read": 216413,
+    "test": 5579,
+    "unparsed": 1629,
+    "vcs": 32986,
+    "wait": 6097,
+    "write": 73938
+  },
+  "corpus_sha256": "24050ae8ac96b4cd25e211ebaa961333009bdc6fa083b667909f1ae3ce8a3132",
+  "driver_bin_sha256": "7b23a254cc67c92d5ec624e00eeb4ed7504ecfbc38a4175770abf2fda8a4d7c3",
+  "evaluable": [
+    {
+      "dir": "/srv/e15/runs/default/e24-resident/N1-s1",
+      "seed": 1
+    },
+    {
+      "dir": "/srv/e15/runs/default/e24-resident/N1-s3",
+      "seed": 3
+    },
+    {
+      "dir": "/srv/e15/runs/default/e24-resident/N1-s4",
+      "seed": 4
+    }
+  ],
+  "excess_p95_ms": 8569.795999999998,
+  "global_median_ms": 46.494,
+  "library_sha256": "3c8251383a81239366d5e9c4781af747f4c67cb18b75dc93de4db7045cce7b5f",
+  "n1_median_pace": 0.0033153093034119507,
+  "n1_pace_sessions": 3,
+  "overhead_ms": 9.7645,
+  "point_sig": "0124f0509c32954356a90c6e5d9e7975069e2de4c0ccbb44e994cf829bc16db8",
+  "probe_failed": {},
+  "probe_runs": [
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-build",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-file_ops",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-host_infra",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-interpreter",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-lint_check",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-network",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-opaque",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-other",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-process",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-read",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-search",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-shell_read",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-test",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-unparsed",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-vcs",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-wait",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-probe-write",
+      "ok": 20
+    }
+  ],
+  "runs": [
+    {
+      "calls": 14,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-s1",
+      "p95_added_ms": 450.73800000000006
+    },
+    {
+      "calls": 25,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-s3",
+      "p95_added_ms": 30.109
+    },
+    {
+      "calls": 4,
+      "dir": "/srv/e15/runs/default/e24-resident/N1-s4",
+      "p95_added_ms": 121.34899999999999
+    }
+  ],
+  "skipped": [
+    {
+      "reason": "empty_window",
+      "seed": 2,
+      "tag": "s2"
+    }
+  ],
+  "undercovered": []
+}

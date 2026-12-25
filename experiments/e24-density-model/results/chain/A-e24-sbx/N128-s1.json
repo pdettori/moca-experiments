@@ -1,0 +1,12 @@
+{
+  "n": 128,
+  "seed": 1,
+  "holds": true,
+  "label": null,
+  "worst_tail_p95": 1.188323727124822,
+  "dir": "/srv/e15/runs/default/e24-sbx/N128",
+  "grace_rerun": false,
+  "first_dir": null,
+  "ws_delta_mb": 4,
+  "ladder_json": "/srv/e15/e24/A-e24-sbx/ladder-N128-s1.json"
+}

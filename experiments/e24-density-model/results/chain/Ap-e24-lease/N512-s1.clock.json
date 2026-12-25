@@ -1,0 +1,15 @@
+{
+  "dir": "/srv/e15/runs/pin2700/e24-lease/N512-p",
+  "clock_mhz": 2699.0947730883595,
+  "pin_mhz": 2700.0,
+  "floor_mhz": 2646.0,
+  "below": false,
+  "rows": 3,
+  "aperf_mperf_mean": 1.1246228221201497,
+  "base_khz": 2400000,
+  "origin": 1798129943.533,
+  "window": [
+    1798131143.533,
+    1798132043.533
+  ]
+}

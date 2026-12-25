@@ -1,0 +1,12 @@
+{
+  "n": 576,
+  "seed": 1,
+  "holds": false,
+  "label": "cpu",
+  "worst_tail_p95": 1.6358020202027281,
+  "dir": "/srv/e15/runs/pin2700/e24-lease/N576-p",
+  "grace_rerun": true,
+  "first_dir": "/srv/e15/runs/pin2700/e24-lease/N576-p-g300",
+  "ws_delta_mb": 2,
+  "ladder_json": "/srv/e15/e24/Ap-e24-lease/ladder-N576-s1.json"
+}

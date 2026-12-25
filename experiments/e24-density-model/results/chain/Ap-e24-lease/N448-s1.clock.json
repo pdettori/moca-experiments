@@ -1,0 +1,15 @@
+{
+  "dir": "/srv/e15/runs/pin2700/e24-lease/N448-p",
+  "clock_mhz": 2699.0316613923837,
+  "pin_mhz": 2700.0,
+  "floor_mhz": 2646.0,
+  "below": false,
+  "rows": 3,
+  "aperf_mperf_mean": 1.12459652558016,
+  "base_khz": 2400000,
+  "origin": 1798127474.535,
+  "window": [
+    1798128674.535,
+    1798129574.535
+  ]
+}

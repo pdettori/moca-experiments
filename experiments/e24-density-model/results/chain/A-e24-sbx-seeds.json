@@ -1,0 +1,106 @@
+{
+  "stage": "A",
+  "point": "default",
+  "arm": "e24-sbx",
+  "ladder": [
+    128,
+    192,
+    256,
+    320,
+    384,
+    448,
+    512,
+    576,
+    640,
+    768,
+    896,
+    1024
+  ],
+  "start_n": 128,
+  "sealed_start_n": 128,
+  "stepped_down": false,
+  "rule": "SPEC \u00a74.1, v0.1 D4 (b): the last hold and the first failure each also run seed 2, a third seed where they disagree, the majority decides; N_max is the largest rung holding with every rung run below it holding; a start rung that fails steps down one rung at a time until a rung holds (E16's step-down, ruling R9)",
+  "n_max": 192,
+  "stopped_at": 256,
+  "stopped_by": "fail",
+  "censored": false,
+  "below_ladder": false,
+  "label": "none",
+  "rungs": [
+    {
+      "n": 128,
+      "holds": true,
+      "label": null,
+      "seeds": [
+        {
+          "seed": 1,
+          "holds": true,
+          "label": null,
+          "dir": "/srv/e15/runs/default/e24-sbx/N128",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 4
+        }
+      ]
+    },
+    {
+      "n": 192,
+      "holds": true,
+      "label": null,
+      "seeds": [
+        {
+          "seed": 1,
+          "holds": true,
+          "label": null,
+          "dir": "/srv/e15/runs/default/e24-sbx/N192",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 2
+        },
+        {
+          "seed": 2,
+          "holds": true,
+          "label": null,
+          "dir": "/srv/e15/runs/default/e24-sbx/N192-s2",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 2
+        }
+      ]
+    },
+    {
+      "n": 256,
+      "holds": false,
+      "label": "none",
+      "seeds": [
+        {
+          "seed": 1,
+          "holds": false,
+          "label": "none",
+          "dir": "/srv/e15/runs/default/e24-sbx/N256",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 2
+        },
+        {
+          "seed": 2,
+          "holds": true,
+          "label": null,
+          "dir": "/srv/e15/runs/default/e24-sbx/N256-s2",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 2
+        },
+        {
+          "seed": 3,
+          "holds": false,
+          "label": "none",
+          "dir": "/srv/e15/runs/default/e24-sbx/N256-s3",
+          "grace_rerun": true,
+          "first_dir": "/srv/e15/runs/default/e24-sbx/N256-s3-g300",
+          "ws_delta_mb": 2
+        }
+      ]
+    }
+  ]
+}

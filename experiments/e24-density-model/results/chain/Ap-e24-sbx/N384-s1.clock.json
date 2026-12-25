@@ -1,0 +1,15 @@
+{
+  "dir": "/srv/e15/runs/pin2700/e24-sbx/N384-p",
+  "clock_mhz": 2698.2775724584308,
+  "pin_mhz": 2700.0,
+  "floor_mhz": 2646.0,
+  "below": false,
+  "rows": 3,
+  "aperf_mperf_mean": 1.1242823218576794,
+  "base_khz": 2400000,
+  "origin": 1798067716.894,
+  "window": [
+    1798068916.894,
+    1798069816.894
+  ]
+}

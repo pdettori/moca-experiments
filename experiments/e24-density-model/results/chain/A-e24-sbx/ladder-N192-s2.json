@@ -1,0 +1,75 @@
+{
+  "point": "default",
+  "arm": "e24-sbx",
+  "start_n": 192,
+  "ladder": [
+    1,
+    8,
+    16,
+    24,
+    32,
+    40,
+    48,
+    56,
+    64,
+    80,
+    96,
+    128,
+    160,
+    192,
+    256,
+    320,
+    384,
+    448,
+    512,
+    576,
+    640,
+    704,
+    768,
+    896,
+    1024,
+    1280,
+    1536,
+    1792,
+    2048,
+    2560,
+    3072
+  ],
+  "rungs_below_start_assumed_held": true,
+  "rungs": [
+    {
+      "n": 192,
+      "holds": false,
+      "holds_abs": false,
+      "repeated": false,
+      "median_class_pace": 0.0006185923662279658,
+      "rig_errors": [],
+      "dir": "/srv/e15/runs/default/e24-sbx/N192-s2"
+    }
+  ],
+  "n_max": null,
+  "stopped_at": 192,
+  "n_max_abs": null,
+  "stopped_at_abs": 192,
+  "abs_rule": "condition 4 as p95(class excess) <= B + 250 ms (B = the arm's N=1 within-class excess p95; excess = added latency minus the per-class N=1 probe median)",
+  "n1_overhead_ms": 38.3515,
+  "n1_median_pace": -0.0005951427165343248,
+  "rungs_requested": [
+    192
+  ],
+  "e24": {
+    "n_max": 192,
+    "stopped_at": null,
+    "stopped_by": "top_of_ladder",
+    "label": null,
+    "rungs": [
+      {
+        "n": 192,
+        "holds": true,
+        "label": null,
+        "worst_tail_p95": 1.1884429066106097,
+        "dir": "/srv/e15/runs/default/e24-sbx/N192-s2"
+      }
+    ]
+  }
+}

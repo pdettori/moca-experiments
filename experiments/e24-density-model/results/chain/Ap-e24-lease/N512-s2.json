@@ -1,0 +1,12 @@
+{
+  "n": 512,
+  "seed": 2,
+  "holds": false,
+  "label": "none",
+  "worst_tail_p95": 1.311574319523989,
+  "dir": "/srv/e15/runs/pin2700/e24-lease/N512-p-s2",
+  "grace_rerun": false,
+  "first_dir": null,
+  "ws_delta_mb": 2,
+  "ladder_json": "/srv/e15/e24/Ap-e24-lease/ladder-N512-s2.json"
+}

@@ -1,0 +1,202 @@
+{
+  "baseline_p95_ms": 39.839999999999975,
+  "calls": 67,
+  "class_counts": {
+    "build": 20,
+    "file_ops": 20,
+    "host_infra": 20,
+    "interpreter": 20,
+    "lint_check": 20,
+    "network": 20,
+    "opaque": 20,
+    "other": 20,
+    "process": 20,
+    "read": 20,
+    "search": 20,
+    "shell_read": 20,
+    "test": 20,
+    "unparsed": 20,
+    "vcs": 20,
+    "wait": 20,
+    "write": 20
+  },
+  "class_medians": {
+    "build": -21.54049999999961,
+    "file_ops": -525.1034999999999,
+    "host_infra": -9.48100000000008,
+    "interpreter": 2.883000000000038,
+    "lint_check": -13.835000000000093,
+    "network": -98.7655,
+    "opaque": -18.068500000000313,
+    "other": -66.53200000000001,
+    "process": -48.596999999999994,
+    "read": -9.986,
+    "search": -22.976,
+    "shell_read": -101.1485,
+    "test": -25.142499999999984,
+    "unparsed": -141.1990000000001,
+    "vcs": 0.12950000000001438,
+    "wait": -53.9079999999999,
+    "write": 3.7409999999999997
+  },
+  "corpus_class_counts": {
+    "build": 6485,
+    "file_ops": 7469,
+    "host_infra": 26751,
+    "interpreter": 55408,
+    "lint_check": 6697,
+    "network": 6790,
+    "opaque": 8954,
+    "other": 7154,
+    "process": 13891,
+    "read": 55085,
+    "search": 2807,
+    "shell_read": 216413,
+    "test": 5579,
+    "unparsed": 1629,
+    "vcs": 32986,
+    "wait": 6097,
+    "write": 73938
+  },
+  "corpus_sha256": "24050ae8ac96b4cd25e211ebaa961333009bdc6fa083b667909f1ae3ce8a3132",
+  "driver_bin_sha256": "7b23a254cc67c92d5ec624e00eeb4ed7504ecfbc38a4175770abf2fda8a4d7c3",
+  "evaluable": [
+    {
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-s1",
+      "seed": 1
+    },
+    {
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-s3",
+      "seed": 3
+    },
+    {
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-s5",
+      "seed": 5
+    }
+  ],
+  "excess_p95_ms": 144.0805000000003,
+  "global_median_ms": -32.63299999999997,
+  "library_sha256": "3d2049f5d9982fe209ee174badbfe7f7458599e8f3b4b8dc1b5262dcb8b0439a",
+  "n1_median_pace": -0.0004934487338406623,
+  "n1_pace_sessions": 4,
+  "overhead_ms": -22.976,
+  "point_sig": "78517ed5e5fa6bd66aa9cecb6d9512f2f8eff7b177a5d8c9b73fa51b9509bf8d",
+  "probe_failed": {},
+  "probe_runs": [
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-build",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-file_ops",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-host_infra",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-interpreter",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-lint_check",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-network",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-opaque",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-other",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-process",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-read",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-search",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-shell_read",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-test",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-unparsed",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-vcs",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-wait",
+      "ok": 20
+    },
+    {
+      "calls": 20,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-probe-write",
+      "ok": 20
+    }
+  ],
+  "runs": [
+    {
+      "calls": 14,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-s1",
+      "p95_added_ms": 39.839999999999975
+    },
+    {
+      "calls": 25,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-s3",
+      "p95_added_ms": 20.798000000000002
+    },
+    {
+      "calls": 28,
+      "dir": "/srv/e15/runs/pin2700/e24-lease/N1-s5",
+      "p95_added_ms": 61.50800000000004
+    }
+  ],
+  "skipped": [
+    {
+      "reason": "empty_window",
+      "seed": 2,
+      "tag": "s2"
+    },
+    {
+      "reason": "empty_window",
+      "seed": 4,
+      "tag": "s4"
+    }
+  ],
+  "undercovered": []
+}

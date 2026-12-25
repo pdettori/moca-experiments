@@ -9,14 +9,14 @@
     "network": {
       "calls": 20,
       "failed": 0,
-      "p95_added_ms": -1.934000000000026
+      "p95_added_ms": -1.6739999999999782
     }
   },
   "by_provider": {
     "probe": {
       "calls": 20,
       "failed": 0,
-      "p95_added_ms": -1.934000000000026
+      "p95_added_ms": -1.6739999999999782
     }
   },
   "causes": {},
@@ -39,9 +39,9 @@
   "cut_at_end": 0,
   "dataset_mib": 0,
   "dataset_seed": 1,
-  "disk_await_mean_ms": 1.1288181818181817,
+  "disk_await_mean_ms": 1.1255,
   "disk_read_max_mbs": 1017.2,
-  "disk_read_mean_mbs": 0.0663,
+  "disk_read_mean_mbs": 0.06631666666666666,
   "disk_read_p95_mbs": 0.0,
   "disk_read_single_mbs": 1186.0,
   "distinct_trace_share": 1.0,
@@ -56,14 +56,15 @@
       "goos": "linux",
       "header": true,
       "num_cpu": 96,
-      "t0_epoch": 1797660886.8575673
+      "t0_epoch": 1797870957.876279
     },
     "window_cpu_ms": 60
   },
-  "driver_bin_sha256": "05fa38c4f70392d9629dbf71345d661f4231786273ecf4faa769b7748d8a5c1a",
+  "driver_bin_sha256": "7b23a254cc67c92d5ec624e00eeb4ed7504ecfbc38a4175770abf2fda8a4d7c3",
   "driver_exit": 0,
-  "driver_load_s": 0.011204957962036133,
+  "driver_load_s": 0.011600732803344727,
   "e24_driver_flags": [
+    "--first-cut-unjudged",
     "--timeout-factor",
     "1.5",
     "--end-session-defer",
@@ -77,11 +78,12 @@
   "failed_calls": 0,
   "fallback_calls": 0,
   "fallback_share": 0.0,
+  "first_cut_unjudged": true,
   "floor_mb": 1536,
   "footprint_drift_basis": "sum",
-  "footprint_drift_median_pct": 1767.6129032258063,
-  "footprint_drift_pct": 1767.6129032258063,
-  "footprint_drift_sum_pct": 1767.6129032258063,
+  "footprint_drift_median_pct": 1783.8751625487646,
+  "footprint_drift_pct": 1783.8751625487646,
+  "footprint_drift_sum_pct": 1783.8751625487646,
   "grace_s": 300,
   "guest_ram_mb": 1024,
   "holds": true,
@@ -90,13 +92,13 @@
   "host_profile": "fresh-metal",
   "idle_timeout_s": 300,
   "ignore_c4": false,
-  "launch_ts": 1797660886.8463624,
-  "lease_banner": "2026-12-19T06:14:45Z microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=2 guest=1024MiB budget=378343MiB slots=1024 standby_headroom=4 mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/30m0s lease_max=8h0m0s/4h0m0s lease_grace=30m0s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=5008MiB lease_cache_drop=30s/30m0s lease_fpr_order=4 labels=map[moca.dev/build:sha256:3ffffe6f5544f40fd2f44948e07701c65f73d958e0f2181484aea3b415461563 moca.dev/tier:microvm]",
+  "launch_ts": 1797870957.8646784,
+  "lease_banner": "2026-12-21T16:35:56Z microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=2 guest=1024MiB budget=378343MiB slots=1024 standby_headroom=4 mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/30m0s lease_max=8h0m0s/4h0m0s lease_grace=30m0s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=5008MiB lease_cache_drop=30s/30m0s lease_fpr_order=4 labels=map[moca.dev/build:sha256:3ffffe6f5544f40fd2f44948e07701c65f73d958e0f2181484aea3b415461563 moca.dev/tier:microvm]",
   "lease_end_reset": false,
   "library": "/srv/e15/src/e15/commands/library.json",
   "library_sha256": "3c8251383a81239366d5e9c4781af747f4c67cb18b75dc93de4db7045cce7b5f",
   "median_class_pace": null,
-  "median_pace": -0.0005209470568892094,
+  "median_pace": -0.0004845609996710909,
   "memory_abort": null,
   "memory_events_window": {
     "high": 0,
@@ -104,14 +106,14 @@
     "oom_kill": 0
   },
   "moca_commit": "55236bf142387dcb6990775ef3f20f26f990cf10",
-  "moca_experiments_commit": "ca25d71d4b5359d8fa409e6dfb331e7a8e3f048f",
+  "moca_experiments_commit": "3b5e6ad65f09d2bfe1fd5157f852f96b80c9b120",
   "n": 1,
   "n1_median_pace": null,
   "n1_overhead_ms": null,
   "not_started": 0,
   "offset_join_misses": 0,
   "oom_kills": 0,
-  "p95_added_ms": -1.934000000000026,
+  "p95_added_ms": -1.6739999999999782,
   "p95_excess_ms": null,
   "p95_limit_abs_ms": null,
   "p95_limit_override_ms": null,
@@ -126,14 +128,14 @@
   "refusals_by_reason": {},
   "repeat_required": true,
   "replayed_duty": {
-    "mean": 0.0881021487603306,
-    "median": 0.0881021487603306,
+    "mean": 0.08818996280991735,
+    "median": 0.08818996280991735,
     "sessions": 1
   },
   "resident_patch_sha256": null,
-  "run_id": "default-e24-lease-n1-probe-network-1797660876",
+  "run_id": "default-e24-lease-n1-probe-network-1797870947",
   "rung_failed": null,
-  "rung_start_ts": 1797660886.8575673,
+  "rung_start_ts": 1797870957.876279,
   "scan_classes": [],
   "scan_cmd": "",
   "seed": 1,

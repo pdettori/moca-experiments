@@ -1,0 +1,17 @@
+{
+  "guard": {
+    "backwards": [],
+    "blind": false,
+    "budget_evictions_delta": 0,
+    "lease_ends": {
+      "idle": 3
+    },
+    "ok": true,
+    "resets_failed": 0
+  },
+  "guard_only": true,
+  "holds": null,
+  "label": null,
+  "rig_error": null,
+  "rule": null
+}

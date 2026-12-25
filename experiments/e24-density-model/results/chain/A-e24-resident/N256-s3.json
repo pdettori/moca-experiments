@@ -1,0 +1,12 @@
+{
+  "n": 256,
+  "seed": 3,
+  "holds": false,
+  "label": "none",
+  "worst_tail_p95": 1.2705822012505688,
+  "dir": "/srv/e15/runs/default/e24-resident/N256-s3-repeat",
+  "grace_rerun": true,
+  "first_dir": "/srv/e15/runs/default/e24-resident/N256-s3-repeat-g300",
+  "ws_delta_mb": 2,
+  "ladder_json": "/srv/e15/e24/A-e24-resident/ladder-N256-s3.json"
+}

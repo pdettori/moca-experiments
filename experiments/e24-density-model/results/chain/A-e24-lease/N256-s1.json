@@ -1,0 +1,12 @@
+{
+  "n": 256,
+  "seed": 1,
+  "holds": false,
+  "label": "none",
+  "worst_tail_p95": 1.2969005043979642,
+  "dir": "/srv/e15/runs/default/e24-lease/N256",
+  "grace_rerun": false,
+  "first_dir": null,
+  "ws_delta_mb": 2,
+  "ladder_json": "/srv/e15/e24/A-e24-lease/ladder-N256-s1.json"
+}

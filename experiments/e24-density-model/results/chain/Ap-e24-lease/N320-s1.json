@@ -1,0 +1,12 @@
+{
+  "n": 320,
+  "seed": 1,
+  "holds": true,
+  "label": null,
+  "worst_tail_p95": 1.1209068909565765,
+  "dir": "/srv/e15/runs/pin2700/e24-lease/N320-p",
+  "grace_rerun": false,
+  "first_dir": null,
+  "ws_delta_mb": 2,
+  "ladder_json": "/srv/e15/e24/Ap-e24-lease/ladder-N320-s1.json"
+}

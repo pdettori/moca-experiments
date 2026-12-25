@@ -1,0 +1,15 @@
+{
+  "dir": "/srv/e15/runs/pin2700/e24-resident/N448-p-repeat",
+  "clock_mhz": 2698.8839754443593,
+  "pin_mhz": 2700.0,
+  "floor_mhz": 2646.0,
+  "below": false,
+  "rows": 3,
+  "aperf_mperf_mean": 1.124534989768483,
+  "base_khz": 2400000,
+  "origin": 1798040251.05,
+  "window": [
+    1798042651.05,
+    1798043551.05
+  ]
+}
