@@ -222,8 +222,10 @@ def memory_per_session(d, n, params=None, m=None):
     return out
 
 
-def rung_row(runs, n, seed):
-    """One per-rung table row for rung N from a seeds.json seed entry ({seed, holds, label, dir})."""
+def rung_row(runs, n, seed, m=None):
+    """One per-rung table row for rung N from a seeds.json seed entry ({seed, holds, label, dir}). m: the rung's
+    identity(), when the caller has it (results.rung_work, for cell C's VM age too); a copy is passed on, so what
+    memory_per_session adds to its reasons stays out of m."""
     d = local_dir(runs, seed["dir"])
     params = _maybe(judge._read_json, os.path.join(d, "params.json")) or {}
     record = _maybe(judge._read_json, os.path.join(d, "record.json")) or {}
@@ -232,7 +234,7 @@ def rung_row(runs, n, seed):
     rul, guard = verdict.get("rule") or {}, verdict.get("guard") or {}
     ev = (label_mod.label(record, params, samples)["evidence"]
           if samples and "warmup_s" in params and "window_s" in params else {})
-    mem = _maybe(memory_per_session, d, n, params) if samples and params else None
+    mem = _maybe(memory_per_session, d, n, params, None if m is None else dict(m)) if samples and params else None
     return {"n": n, "dir": d, "seed": seed.get("seed"), "holds": seed.get("holds"), "label": seed.get("label"),
             "rig_error": verdict.get("rig_error"), "tail_p95": rul.get("worst_tail_p95"),
             "e15_condition4": rul.get("e15_condition4"), "host_cpu": ev.get("host_cpu_mean"),
@@ -259,17 +261,18 @@ def slowdown_pairs(resident_rows, sbx_rows):
     return out
 
 
-def vm_age_rung(d, runs, arm=None):
+def vm_age_rung(d, runs, arm=None, m=None):
     """VM memory against VM age for one rung, E16's method (vm_age.per_bin's 5-minute bins per VM; per bin the median
     and p95 over the VMs seen in it; vm_age.growth from 20 to 60 min) on identity(d, arm)'s VMs. Ages count from each
     VM's restore line. None without restore lines; {"rung", "no_samples": True, "error"} when the rung has no
     samples.jsonl; with an invalid mapping the bins are empty and the reasons listed. "replay" names identity's replay.
     identity(d)'s samples are dropped on return. e24-sbx (arm, else arm_of(d)): no replay is run and nothing is read;
-    {"rung", "arm", "not_applicable": True, "reason": NO_AGE}, no bins (SPEC §11)."""
+    {"rung", "arm", "not_applicable": True, "reason": NO_AGE}, no bins (SPEC §11). m: identity(d, arm) when the caller
+    has it (results.rung_work), else it is run here."""
     arm = arm or arm_of(d)
     if arm == SBX_ARM:
         return {"rung": os.path.relpath(d, runs), "arm": arm, "not_applicable": True, "reason": NO_AGE}
-    m = identity(d, arm)
+    m = identity(d, arm) if m is None else m
     if m.get("no_samples"):
         return {"rung": os.path.relpath(d, runs), "no_samples": True, "error": m["error"]}
     if m.get("error"):

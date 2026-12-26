@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """E24's results report (SPEC §10, §11): RESULTS.md and one figure per cell from the rung dirs and the chain's output.
 
-  python3 results.py RUNS_DIR OUT_DIR [--chain CHAIN_DIR] [--predictions PREDICTIONS_JSON] [--base-khz KHZ]
+  python3 results.py RUNS_DIR OUT_DIR [--chain CHAIN_DIR] [--predictions PREDICTIONS_JSON] [--jobs N] [--base-khz KHZ]
 
 RUNS_DIR is E15's rig layout <point>/<arm>/N<n>[-tag]/ (pull.sh's RAW_DIR/runs); CHAIN_DIR holds the chain's
 STAGE-ARM-seeds.json (rig/chainlib.py assemble), by default RUNS_DIR/../chain (pull.sh's RAW_DIR/chain) or, failing
@@ -31,13 +31,22 @@ pin2700/<arm>/N<n>-p. The §9 rows read the noturbo rungs (N160-noturbo, N256-no
 on its own (turbo off, its own N = 1 baseline; SPEC §9). Under the sealed rows, as information (user ruling 2026-12-25),
 each rung's median ÷ the turbo-off N = 1 median (results_tables.n1_freq_slowdown) and the busy clock (window_clock: cpu0's
 base_frequency from the chain's A′ clock checks, or --base-khz).
+
+The per-rung readings (rung_row; cell C's VM age) run in up to --jobs worker processes at once (default os.cpu_count();
+1 runs them in this process), one `python3 results.py --rung-work` per rung, fed and read through pipes (no
+multiprocessing: its semaphores are denied in some sandboxes); the report is the same byte for byte whatever the count.
+A cell C rung holds its samples in memory while it is read: lower --jobs when the host has too little memory for that
+many at once.
 """
 import argparse
+import concurrent.futures
 import glob
 import json
 import math
 import os
+import pickle
 import statistics
+import subprocess
 import sys
 
 import results_tables as T
@@ -76,17 +85,84 @@ def default_chain(runs):
     return os.path.join(up, "chain")
 
 
-def load_cells(chain, runs):
-    """{cell: {arm: {"seeds": seeds.json, "rows": [rung_row, ...]}}} for every STAGE-ARM-seeds.json present."""
-    out = {}
+def rung_work(job):
+    """One rung's readings, (rung_row, VM age or None), job = (runs, cell, arm, n, seed entry): what load_cells runs
+    per rung, in a worker process when jobs > 1. A cell C rung of a lease-mode arm also gets vm_age_section's
+    vm_age_rung, from the one identity() both read (the replay is the cost: E17's same-second reorder search); an
+    identity that raises is left to each to run again, as each did alone."""
+    runs, cell, arm, n, seed = job
+    if cell != "C":
+        return T.rung_row(runs, n, seed), None
+    d = T.local_dir(runs, seed["dir"])
+    m = None
+    if arm != T.SBX_ARM:
+        try:
+            m = T.identity(d, arm)
+        except Exception:  # noqa: BLE001 -- recomputed below, where it raises or is reported as before
+            m = None
+    return T.rung_row(runs, n, seed, m=m), T.vm_age_rung(d, runs, arm, m=m)
+
+
+RUNG_WORK = "--rung-work"  # main's worker mode: one pickled job on stdin, ("ok", result) or ("err", exception) out
+
+
+def _work_in_process(job):
+    """rung_work(job) in a `results.py --rung-work` child; its exception is raised here, as rung_work's own."""
+    p = subprocess.run([sys.executable, os.path.abspath(__file__), RUNG_WORK], input=pickle.dumps(job),
+                       stdout=subprocess.PIPE, check=False)
+    try:
+        status, value = pickle.loads(p.stdout)
+    except Exception:  # noqa: BLE001 -- a child that died before it answered
+        raise RuntimeError("results.py: the worker for %s exited %d with no result" % (job[4].get("dir"), p.returncode))
+    if status != "ok":
+        raise value
+    return value
+
+
+def run_jobs(jobs, n_procs):
+    """[rung_work(j) for j in jobs], in that order: in this process when n_procs <= 1, else up to n_procs worker
+    processes at once (_work_in_process); the results come back in the jobs' order, so the report is the serial one
+    byte for byte."""
+    if n_procs <= 1 or len(jobs) <= 1:
+        return [rung_work(j) for j in jobs]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(n_procs, len(jobs))) as ex:
+        return list(ex.map(_work_in_process, jobs))
+
+
+def rung_worker():
+    """RUNG_WORK mode: rung_work on the pickled job on stdin; stdout carries the pickled answer only (anything the
+    readings print goes to stderr)."""
+    job, out = pickle.load(sys.stdin.buffer), sys.stdout.buffer
+    sys.stdout = sys.stderr
+    try:
+        res = ("ok", rung_work(job))
+    except BaseException as e:  # noqa: BLE001 -- handed to the parent, which raises it
+        try:
+            pickle.dumps(e)
+            res = ("err", e)
+        except Exception:  # noqa: BLE001
+            res = ("err", RuntimeError(repr(e)))
+    out.write(pickle.dumps(res))
+    out.flush()
+    return 0
+
+
+def load_cells(chain, runs, n_procs=1):
+    """{cell: {arm: {"seeds": seeds.json, "rows": [rung_row, ...]}}} for every STAGE-ARM-seeds.json present; cell C's
+    arms also carry "vm_age", vm_age_rung per row. n_procs: run_jobs."""
+    out, jobs = {}, []
     for c in CELLS:
         for a in CELL_ARMS[c]:
             p = os.path.join(chain, "%s-%s-seeds.json" % (c, a))
             if os.path.exists(p):
                 with open(p) as fh:
                     s = json.load(fh)
-                rows = [T.rung_row(runs, r["n"], sd) for r in s["rungs"] for sd in r["seeds"]]
-                out.setdefault(c, {})[a] = {"seeds": s, "rows": rows}
+                out.setdefault(c, {})[a] = {"seeds": s, "rows": []}
+                jobs += [(runs, c, a, r["n"], sd) for r in s["rungs"] for sd in r["seeds"]]
+    for (_, c, a, _, _), (row, age) in zip(jobs, run_jobs(jobs, n_procs)):
+        out[c][a]["rows"].append(row)
+        if c == "C":
+            out[c][a].setdefault("vm_age", []).append(age)
     return out
 
 
@@ -272,9 +348,10 @@ def vm_age_section(cells, runs, out):
     lines = ["| rung | VMs | max age (min) | growth 20-60 min % | VM mapping | report |", "|---|---|---|---|---|---|"]
     os.makedirs(os.path.join(out, "vm-age"), exist_ok=True)
     for a in CELL_ARMS["C"]:
-        for r in cells.get("C", {}).get(a, {}).get("rows", []):
+        x = cells.get("C", {}).get(a, {})
+        for i, r in enumerate(x.get("rows", [])):
             name = "vm-age-C-%s-N%d-s%s" % (a, r["n"], r["seed"])
-            v = T.vm_age_rung(r["dir"], runs, a)
+            v = x["vm_age"][i] if "vm_age" in x else T.vm_age_rung(r["dir"], runs, a)
             if v is None:
                 lines.append("| %s | - | - | - | no restore lines in worker.log | - |" % name)
                 continue
@@ -461,6 +538,8 @@ def main(argv=None):
     ap.add_argument("--chain", default=None, help="the chain's output dir (default: see the docstring)")
     ap.add_argument("--predictions", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                                           "predictions.json"))
+    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1,
+                    help="worker processes for the per-rung readings (default: os.cpu_count(); 1: none)")
     ap.add_argument("--base-khz", type=int, default=None,
                     help="cpu0's base_frequency in kHz for the §9 busy clock (default: the chain's A′ clock checks)")
     a = ap.parse_args(argv)
@@ -470,7 +549,7 @@ def main(argv=None):
     with open(a.predictions) as fh:
         pred = json.load(fh)
     os.makedirs(a.out, exist_ok=True)
-    cells = load_cells(chain, a.runs)
+    cells = load_cells(chain, a.runs, a.jobs)
     meas = measured(cells)
     figs = figures(cells, a.out)
     md = ["# E24 results", "",
@@ -510,4 +589,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(rung_worker() if sys.argv[1:] == [RUNG_WORK] else main())

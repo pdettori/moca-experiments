@@ -415,7 +415,7 @@ def test_n1_probes_found_by_the_baseline_not_by_name(tmp_path):
     n1 = T.n1_freq_slowdown(rung, str(runs))
     assert n1 == {"median": None, "why": "no directory under N1-probe-build matches the baseline's N1-probe-build"}
     out = tmp_path / "out"
-    assert R.main([str(runs), str(out), "--predictions", os.path.join(MINI, "predictions.json")]) == 0
+    assert R.main([str(runs), str(out), "--predictions", os.path.join(MINI, "predictions.json"), "--jobs", "1"]) == 0
     hand = section(open(out / "RESULTS.md").read(), "Predictions, hand-written (SPEC §10.1)")
     r = row(hand, "freq N = 160 ÷ N = 1")
     assert r[2].startswith("- (no directory under N1-probe-build") and r[3:5] == ["-", "-"]
@@ -429,14 +429,63 @@ def test_freq_clock_needs_a_base_frequency(tmp_path):
     shutil.rmtree(tmp_path / "chain" / "Ap-e24-resident")
     out = tmp_path / "out"
     R.main([RUNS, str(out), "--chain", str(tmp_path / "chain"), "--predictions",
-            os.path.join(MINI, "predictions.json")])
+            os.path.join(MINI, "predictions.json"), "--jobs", "1"])
     hand = section(open(out / "RESULTS.md").read(), "Predictions, hand-written (SPEC §10.1)")
     assert row(hand, "freq N = 160 ÷ N = 1")[5] == "-"
     assert "Turbo-off busy clock: - (no A′ clock check in the chain)." in hand
     R.main([RUNS, str(out), "--chain", str(tmp_path / "chain"), "--predictions",
-            os.path.join(MINI, "predictions.json"), "--base-khz", "2000000"])
+            os.path.join(MINI, "predictions.json"), "--jobs", "1", "--base-khz", "2000000"])
     hand = section(open(out / "RESULTS.md").read(), "Predictions, hand-written (SPEC §10.1)")
     assert row(hand, "freq N = 160 ÷ N = 1")[5] == "1990" and "base_frequency 2000000 kHz (--base-khz)" in hand
+
+
+def _tree(d):
+    """{relative path: bytes} of every file under d."""
+    out = {}
+    for root, _, files in os.walk(d):
+        for name in files:
+            p = os.path.join(root, name)
+            out[os.path.relpath(p, d)] = open(p, "rb").read()
+    return out
+
+
+def test_parallel_report_is_the_serial_one(tmp_path):
+    """--jobs N runs the per-rung readings in worker processes; RESULTS.md and vm-age/ are the serial run's byte for
+    byte."""
+    trees = {}
+    for jobs in ("1", "4"):
+        out = tmp_path / ("j" + jobs)
+        assert R.main([RUNS, str(out), "--predictions", os.path.join(MINI, "predictions.json"), "--jobs", jobs]) == 0
+        trees[jobs] = {k: v for k, v in _tree(out).items() if not k.endswith(".png")}
+    assert "RESULTS.md" in trees["1"] and any(k.startswith("vm-age" + os.sep) for k in trees["1"])
+    assert trees["4"] == trees["1"]
+
+
+def test_rung_work_shares_identity_without_leaking_reasons(tmp_path):
+    """Cell C's rung_work reads identity() once for its row and its VM age: the same as each reading it alone,
+    including when memory_per_session adds a reason of its own (no lease start or exec line), which stays out of the
+    VM age's mapping."""
+    import shutil
+    runs = tmp_path / "runs"
+    d = runs / "lowduty" / "e24-lease" / "N1-nouse"
+    shutil.copytree(os.path.join(RUNS, "lowduty", "e24-lease", "N1-swap"), d)
+    log = (d / "worker.log").read_text()
+    (d / "worker.log").write_text("".join(l for l in log.splitlines(True) if "exec req=" not in l))
+    for name in ("N1-swap", "N1-nouse"):
+        seed = {"seed": 1, "holds": True, "label": None, "dir": "/srv/e15/runs/lowduty/e24-lease/" + name}
+        if name == "N1-swap":
+            shutil.copytree(os.path.join(RUNS, "lowduty", "e24-lease", name), runs / "lowduty" / "e24-lease" / name)
+        alone = (T.rung_row(str(runs), 1, seed), T.vm_age_rung(str(runs / "lowduty" / "e24-lease" / name), str(runs),
+                                                               "e24-lease"))
+        assert R.rung_work((str(runs), "C", "e24-lease", 1, seed)) == alone
+    assert any("every VM would read as a standby" in r for r in alone[0]["mem"]["mapping"]["reasons"])
+    assert not any("standby" in r for r in alone[1]["mapping_reasons"])
+
+
+def test_worker_error_is_raised_in_the_parent(tmp_path):
+    with pytest.raises(Exception):
+        R.run_jobs([(str(tmp_path), "C", "e24-lease", 1, {"seed": 1, "dir": None}),
+                    (str(tmp_path), "C", "e24-lease", 1, {"seed": 1, "dir": None})], 2)
 
 
 def test_claims_unit():
