@@ -5,6 +5,9 @@ A rung dir is E15's rig layout <runs>/<point>/<arm>/N<n>[-tag]/; a seeds.json na
 three parts are kept (local_dir). A missing input leaves the readings that need it None; it is never read as 0.
 """
 import calendar
+import gzip
+import json
+import math
 import os
 import re
 import statistics
@@ -307,6 +310,13 @@ def vm_age_markdown(r, title):
     return "\n".join(out) + "\n"
 
 
+def _freq_slowdowns(calls, base):
+    """SPEC §9's population: rule.slowdown against base of the window's ok calls of the CPU-executing classes planned
+    at 10-60 s."""
+    return [rule.slowdown(c, base) for c in holds.window_ok_calls(calls) if c.get("class") in CPU_CLASSES
+            and FREQ_MS[0] <= c["planned_dur_ms"] - c.get("tail_ms", 0) <= FREQ_MS[1]]
+
+
 def freq_slowdown(d):
     """SPEC §9: the median slowdown (rule.py's, against the rung's N = 1 baseline) of the window's ok calls of the
     CPU-executing classes planned at 10-60 s; None when the rung or its calls are missing."""
@@ -316,6 +326,95 @@ def freq_slowdown(d):
         calls = judge._read_jsonl(os.path.join(d, "calls.jsonl"))
     except judge.RigError:
         return None
-    xs = [rule.slowdown(c, base) for c in holds.window_ok_calls(calls) if c.get("class") in CPU_CLASSES
-          and FREQ_MS[0] <= c["planned_dur_ms"] - c.get("tail_ms", 0) <= FREQ_MS[1]]
+    xs = _freq_slowdowns(calls, base)
     return {"median": statistics.median(xs), "calls": len(xs)} if xs else None
+
+
+def judged_probe(runs, entry, base):
+    """(local dir, None) of the class probe a baseline's probe_runs entry ({dir, ok, calls}) names, or (None, why).
+    A later calibration moves a probe aside (rung.sh: <dir>.prev-<utc>; ap-restore-default.sh: .ap-stopped-<utc>) and
+    writes a new one under the name, so the name alone does not say which is the baseline's: every directory under the
+    name or a renamed <name>.<suffix> is a candidate, and the one is the candidate whose in-window calls give the
+    entry's counts and, for each class with a median, the baseline's class median (baseline.py's computation). None
+    unless exactly one candidate matches (never the newest, never the live name by default)."""
+    rig = (entry or {}).get("dir") if isinstance(entry, dict) else None
+    if not rig:
+        return None, "a probe_runs entry names no dir"
+    want = local_dir(runs, rig)
+    parent, name = os.path.split(want)
+    try:
+        names = sorted(n for n in os.listdir(parent) if n == name or n.startswith(name + "."))
+    except OSError:
+        names = []
+    hits = []
+    for n in names:
+        p = os.path.join(parent, n)
+        try:
+            cs = [c for c in judge._read_jsonl(os.path.join(p, "calls.jsonl")) if c.get("in_window")]
+        except judge.RigError:
+            continue
+        med, _ = holds.class_medians(cs)
+        if (len(cs) == entry.get("calls") and len(holds.window_ok_calls(cs)) == entry.get("ok")
+                and all((base.get("class_medians") or {}).get(k) == v for k, v in med.items())):
+            hits.append(p)
+    if len(hits) == 1:
+        return hits[0], None
+    if not hits:
+        return None, "no directory under %s matches the baseline's %s" % (name, os.path.basename(rig))
+    return None, "%d directories match the baseline's %s: %s" % (
+        len(hits), os.path.basename(rig), ", ".join(os.path.basename(h) for h in hits))
+
+
+def n1_freq_slowdown(d, runs):
+    """The unsealed information beside SPEC §9's score: freq_slowdown's definition (CPU_CLASSES, planned 10-60 s,
+    rule.slowdown against the rung's own baseline) applied to the calls of the N = 1 calibration's class probes that
+    baseline lists (probe_runs, each found by judged_probe). {"median", "calls", "probes": [dir, ...]} or {"median":
+    None, "why"}: a probe that cannot be identified leaves the median out (never a partial calibration)."""
+    try:
+        params = judge._read_json(os.path.join(d, "params.json"))
+        base = judge._read_json(judge._baseline_path(d, params))
+    except judge.RigError as e:
+        return {"median": None, "why": str(e)}
+    entries = base.get("probe_runs") or []
+    if not entries:
+        return {"median": None, "why": "the rung's baseline lists no probe_runs"}
+    xs, probes = [], []
+    for e in entries:
+        p, why = judged_probe(runs, e, base)
+        if p is None:
+            return {"median": None, "why": why}
+        probes.append(p)
+        xs += _freq_slowdowns(judge._read_jsonl(os.path.join(p, "calls.jsonl")), base)
+    if not xs:
+        return {"median": None, "why": "no probe call of a CPU class planned at 10-60 s"}
+    return {"median": statistics.median(xs), "calls": len(xs), "probes": probes}
+
+
+def window_clock(d, base_khz):
+    """The rung's busy clock, rig/infolib.py clock's reading (SPEC §6): the mean aperf_mperf of perf.jsonl's rows whose
+    whole sample [t0, t0 + secs] is inside the window [origin + warmup_s, origin + warmup_s + window_s] (origin:
+    samples.jsonl's first ts - t_launch, else - t; the start compared floored) x base_khz / 1000. {"mhz", "rows",
+    "aperf_mperf_mean", "aperf_mperf": the rows' values}; None without a window, a row inside it or base_khz."""
+    try:
+        params = judge._read_json(os.path.join(d, "params.json"))
+        sp = judge._samples_path(d)
+        with (gzip.open(sp, "rt") if sp.endswith(".gz") else open(sp)) as fh:
+            first = json.loads(fh.readline())
+        origin = float(first["ts"]) - float(first["t_launch"] if first.get("t_launch") is not None else first["t"])
+        start = origin + params["warmup_s"]
+        end = start + params["window_s"]
+        rows = judge._read_jsonl(os.path.join(d, "perf.jsonl"))
+    except (judge.RigError, OSError, EOFError, ValueError, KeyError, TypeError):
+        return None
+    am = []
+    for r in rows:
+        try:
+            t0, secs, x = float(r["t0"]), float(r["secs"]), r.get("aperf_mperf")
+        except (KeyError, TypeError, ValueError):
+            continue
+        if x is not None and t0 >= math.floor(start) and t0 + secs <= end:
+            am.append(float(x))
+    if not am or not base_khz:
+        return None
+    mean = math.fsum(am) / len(am)
+    return {"mhz": mean * float(base_khz) / 1000.0, "rows": len(am), "aperf_mperf_mean": mean, "aperf_mperf": am}

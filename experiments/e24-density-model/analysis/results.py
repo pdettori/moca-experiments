@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """E24's results report (SPEC §10, §11): RESULTS.md and one figure per cell from the rung dirs and the chain's output.
 
-  python3 results.py RUNS_DIR OUT_DIR [--chain CHAIN_DIR] [--predictions PREDICTIONS_JSON]
+  python3 results.py RUNS_DIR OUT_DIR [--chain CHAIN_DIR] [--predictions PREDICTIONS_JSON] [--base-khz KHZ]
 
 RUNS_DIR is E15's rig layout <point>/<arm>/N<n>[-tag]/ (pull.sh's RAW_DIR/runs); CHAIN_DIR holds the chain's
 STAGE-ARM-seeds.json (rig/chainlib.py assemble), by default RUNS_DIR/../chain (pull.sh's RAW_DIR/chain) or, failing
@@ -28,10 +28,14 @@ Cell A′ (SPEC §6, added 2026-12-20: cell A's corpus, arms and ladder at a fix
 2026-12-22, at its own point pin2700 with the library re-measured at the pin since 2026-12-22b) is "Ap" in every table,
 as in the chain's file names (Ap-ARM-seeds.json) and predictions.json (cells.Ap); its rung dirs are
 pin2700/<arm>/N<n>-p. The §9 rows read the noturbo rungs (N160-noturbo, N256-noturbo), which the chain's freq stage runs
-on its own (turbo off, its own N = 1 baseline; SPEC §9).
+on its own (turbo off, its own N = 1 baseline; SPEC §9). Under the sealed rows, as information (user ruling 2026-12-25),
+each rung's median ÷ the turbo-off N = 1 median (results_tables.n1_freq_slowdown) and the busy clock (window_clock: cpu0's
+base_frequency from the chain's A′ clock checks, or --base-khz).
 """
 import argparse
+import glob
 import json
+import math
 import os
 import statistics
 import sys
@@ -294,7 +298,59 @@ def vm_age_section(cells, runs, out):
     return lines
 
 
-def hand_section(pred, meas, runs):
+FREQ_INFO = ("Information, not a score (user ruling 2026-12-25): the sealed method replays the shipped-clock library, "
+             "so at turbo off the N = 1 offset is not additive (as cell A′'s first try showed, SPEC §6 revision b). "
+             "Each rung's median ÷ the N = 1 median by the same definition (the CPU classes, planned 10-60 s, "
+             "rule.slowdown against the same baseline) over the calls of the turbo-off calibration's class probes: "
+             "the directories the rung's baseline lists, each found by its calls (a later calibration renames it "
+             ".prev-<when>). Busy clock: the window's mean aperf/mperf × the host's base_frequency, as A′'s clock "
+             "check reads it.")
+
+
+def base_khz(chain):
+    """(cpu0's base_frequency in kHz, its source): the base_khz the chain's A′ clock checks recorded
+    (Ap-<arm>/<rung>.clock.json, rig/infolib.py clock), when they all agree; (None, why) otherwise."""
+    seen = set()
+    for p in sorted(glob.glob(os.path.join(chain, "Ap-*", "*.clock.json"))):
+        try:
+            with open(p) as fh:
+                v = json.load(fh).get("base_khz")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(v, (int, float)):
+            seen.add(int(v))
+    if len(seen) == 1:
+        return seen.pop(), "the chain's A′ clock checks"
+    return None, "no A′ clock check in the chain" if not seen else "the A′ clock checks disagree: %s" % sorted(seen)
+
+
+def freq_info(runs, base):
+    """FREQ_INFO's table under the sealed §9 rows: per noturbo rung its median, the N = 1 median (n1_freq_slowdown),
+    their ratio and the busy clock; then the clock over both rungs' window perf rows and the probes read."""
+    khz, src = base
+    lines = ["", FREQ_INFO, "", "| information | rung median | N = 1 median (turbo off) | N = 1 calls | rung ÷ N = 1 | "
+             "busy clock (MHz) |", "|---|---|---|---|---|---|"]
+    am, probes = [], {}
+    for k, rel in sorted(FREQ_DIRS.items()):
+        d = os.path.join(runs, rel)
+        fs, n1, clk = T.freq_slowdown(d), T.n1_freq_slowdown(d, runs), T.window_clock(d, khz)
+        ratio = fs["median"] / n1["median"] if fs and n1["median"] else None
+        lines.append("| freq N = %s ÷ N = 1 | %s | %s | %s | %s | %s |" % (
+            k[1:4], f(fs and fs["median"], "%.3f"),
+            f(n1["median"], "%.3f") if n1["median"] is not None else "- (%s)" % n1["why"], n1.get("calls", "-"),
+            f(ratio, "%.3f"), f(clk and clk["mhz"], "%.0f")))
+        am += clk["aperf_mperf"] if clk else []
+        if n1.get("probes"):
+            probes.setdefault(tuple(os.path.relpath(p, runs) for p in n1["probes"]), []).append("N = %s's" % k[1:4])
+    clock = ("Turbo-off busy clock: %.0f MHz, the mean aperf/mperf (%.4f) of the noturbo rungs' %d window perf rows × "
+             "base_frequency %d kHz (%s)." % (math.fsum(am) / len(am) * khz / 1000.0, math.fsum(am) / len(am),
+                                             len(am), khz, src)) if am and khz else \
+        "Turbo-off busy clock: - (%s)." % (src if not khz else "no perf row inside a noturbo rung's window")
+    notes = ["%s N = 1 probes: %s." % (" and ".join(who), ", ".join(ps)) for ps, who in probes.items()]
+    return lines + ["", clock] + ([""] + notes if notes else [])
+
+
+def hand_section(pred, meas, runs, base=(None, "not given")):
     lines = score_table(pred["cells"], meas, CELLS)
     lines += ["", "| check | prediction | measured | score |", "|---|---|---|---|"]
     for k, rel in sorted(FREQ_DIRS.items()):
@@ -302,6 +358,7 @@ def hand_section(pred, meas, runs):
         n = k[1:4]
         score = "not run" if fs is None else "in" if fs["median"] <= pred["freq"][k] else "out"
         lines.append("| freq N = %s | ≤ %s | %s | %s |" % (n, pred["freq"][k], f(fs and fs["median"], "%.3f"), score))
+    lines += freq_info(runs, base)
     lines += ["", "| claim | text | score |", "|---|---|---|"]
     for k, v in score_claims(meas).items():
         lines.append("| %s | %s | %s |" % (k, CLAIM_TEXT[k], v))
@@ -404,6 +461,8 @@ def main(argv=None):
     ap.add_argument("--chain", default=None, help="the chain's output dir (default: see the docstring)")
     ap.add_argument("--predictions", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..",
                                                           "predictions.json"))
+    ap.add_argument("--base-khz", type=int, default=None,
+                    help="cpu0's base_frequency in kHz for the §9 busy clock (default: the chain's A′ clock checks)")
     a = ap.parse_args(argv)
     chain = a.chain or default_chain(a.runs)
     if not os.path.isdir(chain):
@@ -439,7 +498,8 @@ def main(argv=None):
     errs = check_predictions(pred)
     bad = ["not scored: the predictions file is not valid (%d error(s), `analysis/check_predictions.py`), "
            "first: %s" % (len(errs), errs[0])] if errs else None
-    md += ["", "## Predictions, hand-written (SPEC §10.1)", ""] + (bad or hand_section(pred, meas, a.runs))
+    md += ["", "## Predictions, hand-written (SPEC §10.1)", ""] + (bad or hand_section(
+        pred, meas, a.runs, (a.base_khz, "--base-khz") if a.base_khz else base_khz(chain)))
     md += ["", "## Predictions, resource model (SPEC §10.2)", ""] + (bad or model_section(pred, meas))
     md += ["", "## Figures", ""]
     md += (["figures skipped (matplotlib not installed)"] if figs is None else

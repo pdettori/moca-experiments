@@ -375,6 +375,70 @@ def test_freq_reads_the_rung_dirs_baseline_copy(tmp_path):
     assert T.freq_slowdown(str(rel))["median"] == pytest.approx(1.005)  # the fallback, where it exists
 
 
+def test_freq_info_beside_the_sealed_rows(report):
+    """User ruling 2026-12-25: under the sealed §9 rows (unchanged), each rung's median ÷ the turbo-off N = 1 median,
+    the N = 1 calls being the class probes the rung's baseline was built from, renamed .prev-20261225T093420Z by a
+    later calibration (testdata: an older and a newer rename and a live dir under the same name do not match)."""
+    _, md = report
+    hand = section(md, "Predictions, hand-written (SPEC §10.1)")
+    assert row(hand, "freq N = 160")[1:] == ["≤ 1.01", "1.005", "in"]
+    assert row(hand, "freq N = 256")[1:] == ["≤ 1.03", "1.050", "out"]
+    assert R.FREQ_INFO in hand and "information, not a score" in R.FREQ_INFO.lower()
+    assert row(hand, "freq N = 160 ÷ N = 1")[1:] == ["1.005", "1.500", "2", "0.670", "2388"]
+    assert row(hand, "freq N = 256 ÷ N = 1")[1:] == ["1.050", "1.500", "2", "0.700", "2388"]
+    # two window rows per rung (0.99, 1.0) of four: 0.995 x 2400000 kHz
+    assert ("Turbo-off busy clock: 2388 MHz, the mean aperf/mperf (0.9950) of the noturbo rungs' 4 window perf rows "
+            "× base_frequency 2400000 kHz (the chain's A′ clock checks).") in hand
+    assert ("N = 160's and N = 256's N = 1 probes: default/e24-resident/N1-probe-build.prev-20261225T093420Z, "
+            "default/e24-resident/N1-probe-test.prev-20261225T093420Z.") in hand
+
+
+def test_n1_probes_found_by_the_baseline_not_by_name(tmp_path):
+    """The probe a baseline lists is the candidate whose calls give the baseline's counts and class median: never the
+    live name or the newest rename; none when no candidate or more than one matches, and then no N = 1 median."""
+    import shutil
+    runs = tmp_path / "runs"
+    shutil.copytree(RUNS, runs)
+    shutil.copytree(os.path.join(MINI, "chain"), tmp_path / "chain")
+    rung = str(runs / "default" / "e24-resident" / "N160-noturbo")
+    n1 = T.n1_freq_slowdown(rung, str(runs))
+    assert n1["median"] == pytest.approx(1.5) and n1["calls"] == 2
+    assert [os.path.basename(p) for p in n1["probes"]] == ["N1-probe-build.prev-20261225T093420Z",
+                                                          "N1-probe-test.prev-20261225T093420Z"]
+    arm = runs / "default" / "e24-resident"
+    shutil.copytree(arm / "N1-probe-build.prev-20261225T093420Z", arm / "N1-probe-build.ap-stopped-20261222T225100Z")
+    n1 = T.n1_freq_slowdown(rung, str(runs))
+    assert n1["median"] is None and n1["why"].startswith("2 directories match the baseline's N1-probe-build")
+    for n in os.listdir(arm):
+        if n.startswith("N1-probe-build.") and n != "N1-probe-build.prev-20261220T172204Z":
+            shutil.rmtree(arm / n)
+    n1 = T.n1_freq_slowdown(rung, str(runs))
+    assert n1 == {"median": None, "why": "no directory under N1-probe-build matches the baseline's N1-probe-build"}
+    out = tmp_path / "out"
+    assert R.main([str(runs), str(out), "--predictions", os.path.join(MINI, "predictions.json")]) == 0
+    hand = section(open(out / "RESULTS.md").read(), "Predictions, hand-written (SPEC §10.1)")
+    r = row(hand, "freq N = 160 ÷ N = 1")
+    assert r[2].startswith("- (no directory under N1-probe-build") and r[3:5] == ["-", "-"]
+    assert row(hand, "freq N = 160")[1:] == ["≤ 1.01", "1.005", "in"]  # the sealed score does not depend on it
+
+
+def test_freq_clock_needs_a_base_frequency(tmp_path):
+    import shutil
+    shutil.copytree(os.path.join(MINI, "chain"), tmp_path / "chain")
+    assert R.base_khz(str(tmp_path / "chain")) == (2400000, "the chain's A′ clock checks")
+    shutil.rmtree(tmp_path / "chain" / "Ap-e24-resident")
+    out = tmp_path / "out"
+    R.main([RUNS, str(out), "--chain", str(tmp_path / "chain"), "--predictions",
+            os.path.join(MINI, "predictions.json")])
+    hand = section(open(out / "RESULTS.md").read(), "Predictions, hand-written (SPEC §10.1)")
+    assert row(hand, "freq N = 160 ÷ N = 1")[5] == "-"
+    assert "Turbo-off busy clock: - (no A′ clock check in the chain)." in hand
+    R.main([RUNS, str(out), "--chain", str(tmp_path / "chain"), "--predictions",
+            os.path.join(MINI, "predictions.json"), "--base-khz", "2000000"])
+    hand = section(open(out / "RESULTS.md").read(), "Predictions, hand-written (SPEC §10.1)")
+    assert row(hand, "freq N = 160 ÷ N = 1")[5] == "1990" and "base_frequency 2000000 kHz (--base-khz)" in hand
+
+
 def test_claims_unit():
     m = {"A": {"e24-resident": {"n_max": 192, "censored": False, "label": "cpu"},
                "e24-sbx": {"n_max": 128, "censored": False, "label": "memory_host"}},

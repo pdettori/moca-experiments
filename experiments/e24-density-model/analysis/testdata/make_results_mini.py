@@ -178,14 +178,48 @@ def swap_rung(arm):
          exec_line(130, "vm-3", "k3", 90), (130, "destroy phases id=vm-3 kill_us=1")], d, "worker.log")
 
 
+FREQ_PROBES = {"build": 20000, "test": 30000}  # the turbo-off calibration's class probes: class, long call planned ms
+FREQ_JUDGED = ".prev-20261225T093420Z"  # the rename of the probes the noturbo rungs were judged against
+FREQ_BASE_KHZ = 2400000
+
+
+def freq_probes():
+    """The turbo-off N = 1 class probes, as later calibrations leave them: the ones the noturbo rungs' baseline was
+    built from, renamed N1-probe-<class>.prev-20261225T093420Z (rung.sh moved them aside), between an older and a newer
+    renamed calibration and under a live one with the plain name, none of which matches the baseline. Each probe: 4
+    calls planned 1 s with no added latency (the class median, 0 ms, as the baseline has it) and one long call at 1.5 x
+    (N = 1 median 1.5 over the two long calls); the others' long call at 1.0 x, 1.2 x and 1.3 x."""
+    def probe(cls, name, short_obs, slow):
+        d = os.path.join(OUT, "runs", "default", "e24-resident", name)
+        p = FREQ_PROBES[cls]
+        jlines([{"class": cls, "planned_dur_ms": 1000, "tail_ms": 0, "observed_ms": short_obs, "status": "ok",
+                 "in_window": True} for _ in range(4)] +
+               [{"class": cls, "planned_dur_ms": p, "tail_ms": 0, "observed_ms": p * slow, "status": "ok",
+                 "in_window": True}], d, "calls.jsonl")
+    for cls in FREQ_PROBES:
+        base = "N1-probe-" + cls
+        probe(cls, base + FREQ_JUDGED, 1000, 1.5)
+        probe(cls, base + ".prev-20261220T172204Z", 1000 - 20, 1.3)  # an older calibration: median -20 ms
+        probe(cls, base + ".prev-20261226T080000Z", 1000 + 30, 1.2)  # a newer one, moved aside too: +30 ms
+        probe(cls, base, 1000 + 50, 1.0)  # the live calibration, turbo on: +50 ms
+
+
 def freq_rung(n, slow):
     d = os.path.join(OUT, "runs", "default", "e24-resident", "N%d-noturbo" % n)
     os.makedirs(d, exist_ok=True)
     # baseline_path is the rig's live N = 1 path, as rung.sh records it: absent off the rig (and overwritten there by
-    # later calibrations). The rung dir's baseline.json is rung.sh's copy of the one it was judged on (E24=1).
+    # later calibrations). The rung dir's baseline.json is rung.sh's copy of the one it was judged on (E24=1); its
+    # probe_runs name the class probes by their rig path, which later calibrations reused (freq_probes).
     jdump({"n": n, "arm": "e24-resident", "point": "default", "warmup_s": WARMUP, "window_s": WINDOW,
            "baseline_path": "/srv/e15/runs/default/e24-resident/N1/baseline.json"}, d, "params.json")
-    jdump({"global_median_ms": 0.0, "class_medians": {"build": 0.0, "wait": 0.0}}, d, "baseline.json")
+    jdump({"global_median_ms": 0.0, "class_medians": {"build": 0.0, "test": 0.0, "wait": 0.0},
+           "probe_runs": [{"dir": "/srv/e15/runs/default/e24-resident/N1-probe-%s" % c, "ok": 5, "calls": 5}
+                          for c in FREQ_PROBES]}, d, "baseline.json")
+    # the busy clock: the window is [T0 + 100, T0 + 200] (origin T0); the rows at 100 and 140 are inside, the one at
+    # 40 (warm-up) and the one ending past 200 are not
+    jlines([{"t": 50.0, "ts": T0 + 50}], d, "samples.jsonl")
+    jlines([{"t0": int(T0) + t0, "secs": 60, "aperf_mperf": am}
+            for t0, am in ((40, 0.5), (100, 0.99), (140, 1.0), (160, 0.5))], d, "perf.jsonl")
     rows = [{"class": c, "planned_dur_ms": p, "tail_ms": 0, "observed_ms": p * s, "status": "ok", "in_window": True}
             for c, p, s in (("build", 20000, slow), ("test", 30000, slow), ("vcs", 15000, slow),
                             ("wait", 20000, 2.0),  # no CPU: not counted
@@ -219,6 +253,10 @@ def main():
     swap_rung("e24-lease")
     freq_rung(160, 1.005)
     freq_rung(256, 1.05)
+    freq_probes()
+    # A′'s clock check record (rig/infolib.py clock), where the report reads cpu0's base_frequency
+    jdump({"base_khz": FREQ_BASE_KHZ, "clock_mhz": 2699.0, "pin_mhz": 2700.0}, OUT, "chain", "Ap-e24-resident",
+          "N256-s1.clock.json")
     rng = lambda lo, hi, lab: {"range": [lo, hi], "label": lab}  # noqa: E731
     jdump({"sealed": True, "capped_sealed": True, "ap_sealed": True,
            "cells": {"A": {"e24-resident": rng(256, 320, "cpu"), "e24-sbx": rng(128, 192, "cpu"),

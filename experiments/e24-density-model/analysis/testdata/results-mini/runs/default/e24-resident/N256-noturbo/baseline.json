@@ -1,7 +1,20 @@
 {
  "class_medians": {
   "build": 0.0,
+  "test": 0.0,
   "wait": 0.0
  },
- "global_median_ms": 0.0
+ "global_median_ms": 0.0,
+ "probe_runs": [
+  {
+   "calls": 5,
+   "dir": "/srv/e15/runs/default/e24-resident/N1-probe-build",
+   "ok": 5
+  },
+  {
+   "calls": 5,
+   "dir": "/srv/e15/runs/default/e24-resident/N1-probe-test",
+   "ok": 5
+  }
+ ]
 }
