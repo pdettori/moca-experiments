@@ -660,6 +660,10 @@ def test_ap_not_run_reads_not_run(tmp_path):
     assert row(section(md, "Predictions, resource model (SPEC §10.2)"), "A vs A′", "e24-lease")[3] == "not run"
 
 
+def test_figure_title_names_a_prime_once():
+    assert "A′" not in R.CELL_TITLE["Ap"]  # the title is "Cell A′, <CELL_TITLE>"
+
+
 def test_figure_lines_name_the_cell():
     assert R.figure_line("/x/fig-cell-Ap.png") == "![cell Ap](fig-cell-Ap.png)"
     assert R.figure_line("fig-cell-C.png") == "![cell C](fig-cell-C.png)"

@@ -55,7 +55,7 @@ from rule import TAIL_MAX
 
 CELLS = ("A", "B", "C", "Ap")
 CELL_TITLE = {"A": "full host, default point", "B": "capped host, default point", "C": "capped host, lowduty point",
-              "Ap": "A′: full host, clock pinned at 2.7 GHz, pin2700 point"}
+              "Ap": "full host, clock pinned at 2.7 GHz, pin2700 point"}
 MODEL_ON_AP = "model cell A vs A′ (information)"  # SPEC §10.1: the model's sealed cell A set scored against A′
 FREQ_DIRS = {"n160_max": "default/e24-resident/N160-noturbo", "n256_max": "default/e24-resident/N256-noturbo"}
 DUTY = {"B": 0.0954, "C": 0.0149}  # SPEC §6: the default and lowduty points' duty
