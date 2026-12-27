@@ -118,8 +118,11 @@ def rung(point, arm, n, tag, holds, lab, cpu, lo, hi, avail, tail, dts, duty, ev
     name = "N%d%s" % (n, "-" + tag if tag else "")
     d = os.path.join(OUT, "runs", point, arm, name)
     os.makedirs(d, exist_ok=True)
-    jdump({"n": n, "arm": arm, "point": point, "warmup_s": WARMUP, "window_s": WINDOW, "floor_mb": 1536}, d,
-          "params.json")
+    jdump({"n": n, "arm": arm, "point": point, "warmup_s": WARMUP, "window_s": WINDOW, "floor_mb": 1536,
+           "baseline_path": "/srv/e15/runs/%s/%s/N1/baseline.json" % (point, arm)}, d, "params.json")
+    # rung.sh's copy of the N = 1 baseline the rung was judged on (E24=1), which rule.py's slowdown reads (the
+    # robustness reading, SPEC §11): no added latency at N = 1, so a call's slowdown is observed ÷ planned
+    jdump({"global_median_ms": 0.0, "class_medians": {}}, d, "baseline.json")
     jdump({"n": n, "replayed_duty": {"median": duty, "mean": duty, "sessions": n}, "distinct_trace_share": dts,
            "refusals_by_reason": {}}, d, "record.json")
     ends = 0 if arm == "e24-sbx" else n // 8

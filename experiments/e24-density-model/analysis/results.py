@@ -11,11 +11,14 @@ per-call ladder.json files they were assembled from are not read again.
 OUT_DIR gets:
   RESULTS.md          the headline (per cell and arm: N_max, >= when censored at the ladder top, what ran out, and at
                       the first failed rung, else the top rung: host CPU, core_occ_lo/hi, the window's least
-                      MemAvailable); the per-rung table (results_tables.rung_row); cell A's long-call slowdown, e24-sbx
-                      against e24-resident at equal host CPU; cell C's VM memory against age; the two prediction sets
-                      scored separately (hand-written §10.1 with the §9 frequency check and the claims; the resource
-                      model §10.2 with its crossover duty, and, as information, the model's sealed cell A set
-                      scored against cell A′ in its own row group, "model cell A vs A′ (information)", SPEC §10.1)
+                      MemAvailable); the per-rung table (results_tables.rung_row); the robustness reading (SPEC §11,
+                      not sealed: per rung its seeds' long calls pooled, classes of >= 100, a bootstrap interval of
+                      the worst group's p95, and N_max as a range beside the sealed one; results_tables.robust_rung,
+                      run per rung like the rows); cell A's long-call slowdown, e24-sbx against e24-resident at
+                      equal host CPU; cell C's VM memory against age; the two prediction sets scored separately
+                      (hand-written §10.1 with the §9 frequency check and the claims; the resource model §10.2 with
+                      its crossover duty, and, as information, the model's sealed cell A set scored against cell A′
+                      in its own row group, "model cell A vs A′ (information)", SPEC §10.1)
   vm-age/             E16 vm_age.py's json and md per cell C rung
   fig-cell-{A,B,C,Ap}.png  p95 tail slowdown (with the 1.25 line), host CPU, physical-core occupancy and MemAvailable
                       against N; skipped with a warning when matplotlib is not installed (it is used for figures only)
@@ -51,7 +54,7 @@ import sys
 
 import results_tables as T
 from check_predictions import CELL_ARMS, LADDERS, MODEL_CELLS, check_predictions
-from rule import TAIL_MAX
+from rule import MIN_CLASS_LONG, TAIL_MAX
 
 CELLS = ("A", "B", "C", "Ap")
 CELL_TITLE = {"A": "full host, default point", "B": "capped host, default point", "C": "capped host, lowduty point",
@@ -103,39 +106,52 @@ def rung_work(job):
     return T.rung_row(runs, n, seed, m=m), T.vm_age_rung(d, runs, arm, m=m)
 
 
-RUNG_WORK = "--rung-work"  # main's worker mode: one pickled job on stdin, ("ok", result) or ("err", exception) out
+def robust_work(job):
+    """One rung's robustness reading (results_tables.robust_rung, SPEC §11, not sealed), job = (runs, cell, arm, n,
+    the rung's seed entries): what load_cells runs per rung, in a worker process when jobs > 1."""
+    runs, _, _, n, seeds = job
+    return T.robust_rung(runs, n, seeds)
 
 
-def _work_in_process(job):
-    """rung_work(job) in a `results.py --rung-work` child; its exception is raised here, as rung_work's own."""
-    p = subprocess.run([sys.executable, os.path.abspath(__file__), RUNG_WORK], input=pickle.dumps(job),
+RUNG_WORK = "--rung-work"  # main's worker mode: one pickled (work, job) on stdin, ("ok", result) or ("err", exception)
+WORKS = {"rung_work": rung_work, "robust_work": robust_work}  # what a worker may run, by name
+
+
+def _job_dirs(job):
+    seeds = job[4] if isinstance(job[4], list) else [job[4]]
+    return ", ".join(str(s.get("dir")) for s in seeds)
+
+
+def _work_in_process(job, work=rung_work):
+    """work(job) in a `results.py --rung-work` child; its exception is raised here, as work's own."""
+    p = subprocess.run([sys.executable, os.path.abspath(__file__), RUNG_WORK], input=pickle.dumps((work.__name__, job)),
                        stdout=subprocess.PIPE, check=False)
     try:
         status, value = pickle.loads(p.stdout)
     except Exception:  # noqa: BLE001 -- a child that died before it answered
-        raise RuntimeError("results.py: the worker for %s exited %d with no result" % (job[4].get("dir"), p.returncode))
+        raise RuntimeError("results.py: the worker for %s exited %d with no result" % (_job_dirs(job), p.returncode))
     if status != "ok":
         raise value
     return value
 
 
-def run_jobs(jobs, n_procs):
-    """[rung_work(j) for j in jobs], in that order: in this process when n_procs <= 1, else up to n_procs worker
-    processes at once (_work_in_process); the results come back in the jobs' order, so the report is the serial one
-    byte for byte."""
+def run_jobs(jobs, n_procs, work=rung_work):
+    """[work(j) for j in jobs] (work: one of WORKS), in that order: in this process when n_procs <= 1, else up to
+    n_procs worker processes at once (_work_in_process); the results come back in the jobs' order, so the report is
+    the serial one byte for byte."""
     if n_procs <= 1 or len(jobs) <= 1:
-        return [rung_work(j) for j in jobs]
+        return [work(j) for j in jobs]
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(n_procs, len(jobs))) as ex:
-        return list(ex.map(_work_in_process, jobs))
+        return list(ex.map(lambda j: _work_in_process(j, work), jobs))
 
 
 def rung_worker():
-    """RUNG_WORK mode: rung_work on the pickled job on stdin; stdout carries the pickled answer only (anything the
-    readings print goes to stderr)."""
-    job, out = pickle.load(sys.stdin.buffer), sys.stdout.buffer
+    """RUNG_WORK mode: the named work (WORKS) on the pickled job on stdin; stdout carries the pickled answer only
+    (anything the readings print goes to stderr)."""
+    (name, job), out = pickle.load(sys.stdin.buffer), sys.stdout.buffer
     sys.stdout = sys.stderr
     try:
-        res = ("ok", rung_work(job))
+        res = ("ok", WORKS[name](job))
     except BaseException as e:  # noqa: BLE001 -- handed to the parent, which raises it
         try:
             pickle.dumps(e)
@@ -148,21 +164,25 @@ def rung_worker():
 
 
 def load_cells(chain, runs, n_procs=1):
-    """{cell: {arm: {"seeds": seeds.json, "rows": [rung_row, ...]}}} for every STAGE-ARM-seeds.json present; cell C's
+    """{cell: {arm: {"seeds": seeds.json, "rows": [rung_row, ...], "robust": [robust_rung, ...]}}} for every
+    STAGE-ARM-seeds.json present: a row per seed record, a robustness reading per rung (its seeds pooled); cell C's
     arms also carry "vm_age", vm_age_rung per row. n_procs: run_jobs."""
-    out, jobs = {}, []
+    out, jobs, robust = {}, [], []
     for c in CELLS:
         for a in CELL_ARMS[c]:
             p = os.path.join(chain, "%s-%s-seeds.json" % (c, a))
             if os.path.exists(p):
                 with open(p) as fh:
                     s = json.load(fh)
-                out.setdefault(c, {})[a] = {"seeds": s, "rows": []}
+                out.setdefault(c, {})[a] = {"seeds": s, "rows": [], "robust": []}
                 jobs += [(runs, c, a, r["n"], sd) for r in s["rungs"] for sd in r["seeds"]]
+                robust += [(runs, c, a, r["n"], list(r["seeds"])) for r in s["rungs"]]
     for (_, c, a, _, _), (row, age) in zip(jobs, run_jobs(jobs, n_procs)):
         out[c][a]["rows"].append(row)
         if c == "C":
             out[c][a].setdefault("vm_age", []).append(age)
+    for (_, c, a, _, _), rb in zip(robust, run_jobs(robust, n_procs, robust_work)):
+        out[c][a]["robust"].append(rb)
     return out
 
 
@@ -328,6 +348,63 @@ def mem_cells(mem):
     counts = (f(mem["live_vms_mean"], "%.1f"), f(mem["in_exec_mean"], "%.1f"))
     return ("%s summed, median (means: %s live, %s in Exec)" % ((mib(mem["session_mib_per_session"]),) + counts),
             mem["standby_why"], "not used (summed)")
+
+
+ROBUST_TITLE = "Robustness reading (not sealed)"
+ROBUST_INTRO = (
+    "Not sealed. This reading and its parameters (classes of at least %d long calls, a bootstrap interval) were "
+    "chosen after cell C had run, having seen its data (SPEC §11, user decision 2026-12-27). It stands beside the "
+    "sealed verdicts and never replaces them: the sealed verdicts and N_max above and the prediction scores below are "
+    "unchanged by it." % T.ROBUST_MIN_CLASS)
+ROBUST_METHOD = (
+    "Per rung run: the long calls (condition 4's: the window's ok calls planned at ≥ 1 s, each slowed against the "
+    "N = 1 baseline its record was judged on) of every seed record the sealed verdict counted, pooled; classes with "
+    "fewer than %d of them pooled into one group (condition 4 pools below %d); the worst group's p95. Its 95%% "
+    "interval: %s bootstrap draws from random.Random(%d), calls resampled with replacement within each group, each "
+    "draw's statistic the largest group p95; the interval is the draws' %sth and %sth percentiles (nearest rank). "
+    "A rung reads `hold` when the interval's top is ≤ %.2f, `fail` when its bottom is > %.2f, else `within noise`. "
+    "N_max is then a range: below the first `fail` rung, from the highest `hold` rung to the highest rung. Rungs "
+    "above the sealed first failure were not run, so a range with no `fail` rung (\"none run\") ends where the ladder "
+    "stopped, not at a measured limit." % (T.ROBUST_MIN_CLASS, MIN_CLASS_LONG, "{:,}".format(T.ROBUST_DRAWS), T.ROBUST_SEED,
+                                  T.ROBUST_CI[0], T.ROBUST_CI[1], TAIL_MAX, TAIL_MAX))
+
+
+def robust_cell_table(c, arms):
+    """Cell c's robustness table: a row per arm and rung run."""
+    lines = ["| arm | N | seeds | worst group (n) | p95 | 95% interval | reading |", "|---|---|---|---|---|---|---|"]
+    for a in CELL_ARMS[c]:
+        for r in arms.get(a, {}).get("robust", []):
+            x, seeds = r["reading"], ", ".join(str(s) for s in r["seeds"])
+            if x is None:
+                lines.append("| %s | %d | %s | - | - | - | - (%s) |" % (a, r["n"], seeds, r["why"]))
+                continue
+            lines.append("| %s | %d | %s | %s (%d) | %.3f | [%.3f, %.3f] | %s |" % (
+                a, r["n"], seeds, x["group"], x["n"], x["p95"], x["lo"], x["hi"], x["reading"]))
+    return lines
+
+
+def robust_end(rg):
+    return {"fail": "fail at %s", "no reading": "no reading at %s"}[rg["end"]] % rg["at"] if rg["at"] else "none run"
+
+
+def robust_section(cells, meas):
+    """SPEC §11's robustness reading: ROBUST_INTRO, the method, a table per cell (robust_cell_table) and the summary,
+    each arm's sealed N_max beside the robustness range (results_tables.robust_range)."""
+    lines = [ROBUST_INTRO, "", ROBUST_METHOD]
+    summary = ["| cell | arm | sealed N_max | robustness N_max | first `fail` rung |", "|---|---|---|---|---|"]
+    for c in CELLS:
+        if not cells.get(c):
+            continue
+        lines += ["", "### Cell %s: %s" % (c, CELL_TITLE[c]), ""] + robust_cell_table(c, cells[c])
+        for a in CELL_ARMS[c]:
+            if a not in cells[c]:
+                continue
+            rs = cells[c][a].get("robust", [])
+            rg = T.robust_range(rs)
+            summary.append("| %s | %s | %s | %s | %s |" % (
+                c, a, nmax_text(meas[c][a]), T.fmt_robust_range(rg, min((r["n"] for r in rs), default="-")),
+                robust_end(rg)))
+    return lines + ["", "### Summary", ""] + summary
 
 
 def slowdown_section(cells):
@@ -569,6 +646,7 @@ def main(argv=None):
            "cgroups) and mean in-Exec count (the worker's /stats inFlight), with no standby figure; its VM memory "
            "against age (cell C) is not applicable, for the same reason.",
            ""] + rung_table(cells, a.runs)
+    md += ["", "## " + ROBUST_TITLE, ""] + robust_section(cells, meas)
     md += ["", "## Cell A: calls of 30 s or more, e24-sbx against e24-resident at equal host CPU", "",
            "Each e24-sbx rung beside the e24-resident rung nearest it in host CPU (E15 metal's compare_slowdown); the "
            "CPU gap says how equal the two are.",

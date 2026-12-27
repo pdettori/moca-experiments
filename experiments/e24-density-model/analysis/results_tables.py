@@ -1,5 +1,5 @@
 """results.py's per-rung readings (SPEC §11): one row per rung run, memory per session, the cell A long-call slowdown
-pairs, VM memory against age and the §9 frequency slowdown. Stdlib only.
+pairs, VM memory against age, the §9 frequency slowdown and the robustness reading (not sealed). Stdlib only.
 
 A rung dir is E15's rig layout <runs>/<point>/<arm>/N<n>[-tag]/; a seeds.json names it by its rig path, so only its last
 three parts are kept (local_dir). A missing input leaves the readings that need it None; it is never read as 0.
@@ -9,6 +9,7 @@ import gzip
 import json
 import math
 import os
+import random
 import re
 import statistics
 import sys
@@ -391,6 +392,105 @@ def n1_freq_slowdown(d, runs):
     if not xs:
         return {"median": None, "why": "no probe call of a CPU class planned at 10-60 s"}
     return {"median": statistics.median(xs), "calls": len(xs), "probes": probes}
+
+
+ROBUST_MIN_CLASS = 100  # SPEC §11's robustness reading: a class with fewer long calls joins "pooled" (rule 4: 20)
+ROBUST_DRAWS, ROBUST_SEED = 1000, 1  # bootstrap draws, random.Random's seed (a fresh generator per rung)
+ROBUST_CI = (2.5, 97.5)  # the interval: these percentiles (holds.percentile, nearest rank) of the draws
+HOLD, FAIL, NOISE = "hold", "fail", "within noise"
+
+
+def seed_slowdowns(d):
+    """[(class, slowdown)] of rung d's condition 4 calls (rule.long_calls_of, in calls.jsonl's order), rule.slowdown
+    against the N = 1 baseline the rung was judged on (judge._baseline_path, as judge.py reads it). RigError when an
+    input is missing."""
+    params = judge._read_json(os.path.join(d, "params.json"))
+    base = judge._read_json(judge._baseline_path(d, params))
+    calls = judge._read_jsonl(os.path.join(d, "calls.jsonl"))
+    return [(c.get("class"), rule.slowdown(c, base)) for c in rule.long_calls_of(calls)]
+
+
+def robust_verdict(lo, hi):
+    """SPEC §11: hold when the interval's top is <= rule.TAIL_MAX, fail when its bottom is above it, else within
+    noise."""
+    if hi <= rule.TAIL_MAX:
+        return HOLD
+    if lo > rule.TAIL_MAX:
+        return FAIL
+    return NOISE
+
+
+def _group_order(groups):
+    """The groups' keys in a fixed order (a class may be None): what the bootstrap draws in and ties resolve by."""
+    return sorted(groups, key=lambda k: (k is None, str(k)))
+
+
+def bootstrap_worst(groups, draws=ROBUST_DRAWS, seed=ROBUST_SEED):
+    """(lo, hi): ROBUST_CI's percentiles over draws of max over groups of the p95 (holds.percentile) of the group's
+    values resampled with replacement, each group to its own size, in _group_order, from random.Random(seed)."""
+    rng = random.Random(seed)
+    keys = _group_order(groups)
+    stats = [max(holds.percentile(rng.choices(groups[k], k=len(groups[k])), 95) for k in keys) for _ in range(draws)]
+    return holds.percentile(stats, ROBUST_CI[0]), holds.percentile(stats, ROBUST_CI[1])
+
+
+def robust_reading(pairs, min_class=ROBUST_MIN_CLASS):
+    """SPEC §11's robustness reading of (class, slowdown) pairs (a rung's seeds pooled): rule.group_slowdowns with
+    min_class, the worst group's p95 (ties: the first in _group_order) and bootstrap_worst's interval. {"group", "n",
+    "p95", "lo", "hi", "reading", "calls", "groups": {group: {"n", "p95"}}}; None when there is no long call."""
+    groups = rule.group_slowdowns(pairs, min_class)
+    if not groups:
+        return None
+    p95 = {k: holds.percentile(v, 95) for k, v in groups.items()}
+    worst = max(_group_order(groups), key=lambda k: p95[k])
+    lo, hi = bootstrap_worst(groups)
+    return {"group": worst, "n": len(groups[worst]), "p95": p95[worst], "lo": lo, "hi": hi,
+            "reading": robust_verdict(lo, hi), "calls": sum(len(v) for v in groups.values()),
+            "groups": {k: {"n": len(groups[k]), "p95": p95[k]} for k in _group_order(groups)}}
+
+
+def robust_rung(runs, n, seeds):
+    """The robustness reading of rung N from its seeds.json seed entries (the records the sealed verdict counted, a
+    grace re-run's or a drift repeat's as the entry names it): their long calls pooled in the entries' order.
+    {"n", "seeds": [seed, ...], "reading": robust_reading or None, "why"}: a seed whose record cannot be read leaves
+    the rung unread (never a partial pool), "why" naming it."""
+    out = {"n": n, "seeds": [s.get("seed") for s in seeds], "reading": None, "why": None}
+    pairs = []
+    for s in seeds:
+        try:
+            pairs += seed_slowdowns(local_dir(runs, s["dir"]))
+        except (judge.RigError, OSError, KeyError, TypeError, AttributeError) as e:
+            out["why"] = "seed %s: %s" % (s.get("seed"), e)
+            return out
+    out["reading"] = robust_reading(pairs)
+    if out["reading"] is None:
+        out["why"] = "no long call"
+    return out
+
+
+def robust_range(rungs):
+    """N_max as a range from robust_rung results, by N: below the first rung that reads fail (or has no reading),
+    "low" the highest hold and "high" the highest rung (None when there is none); "end" says what ended it: "fail",
+    "no reading" or "top" (no fail among the rungs run: "high" is the highest rung run, not a measured limit), with
+    "at" the rung that ended it (None at the top)."""
+    low = high = None
+    for r in sorted(rungs, key=lambda x: x["n"]):
+        v = (r["reading"] or {}).get("reading")
+        if v is None or v == FAIL:
+            return {"low": low, "high": high, "end": "no reading" if v is None else "fail", "at": r["n"]}
+        high = r["n"]
+        if v == HOLD:
+            low = r["n"]
+    return {"low": low, "high": high, "end": "top", "at": None}
+
+
+def fmt_robust_range(rg, lowest):
+    """"low–high", one number when equal; a missing low reads "(below L)" with L the lowest rung run, both missing
+    "below L"."""
+    if rg["high"] is None:
+        return "below %s" % lowest
+    lo = "(below %s)" % lowest if rg["low"] is None else str(rg["low"])
+    return str(rg["high"]) if rg["low"] == rg["high"] else "%s–%d" % (lo, rg["high"])
 
 
 def window_clock(d, base_khz):

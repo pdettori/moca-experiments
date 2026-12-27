@@ -667,3 +667,172 @@ def test_figure_title_names_a_prime_once():
 def test_figure_lines_name_the_cell():
     assert R.figure_line("/x/fig-cell-Ap.png") == "![cell Ap](fig-cell-Ap.png)"
     assert R.figure_line("fig-cell-C.png") == "![cell C](fig-cell-C.png)"
+
+
+# The robustness reading (SPEC §11, not sealed): pooled seeds, classes of >= 100 long calls, a bootstrap interval.
+
+def _robust_rung(runs, name, calls, base=None, point="default", arm="e24-resident"):
+    """A rung dir under runs with what the reading reads (params' baseline_path, rung.sh's baseline.json copy,
+    calls.jsonl); its seeds.json rig path."""
+    d = runs / point / arm / name
+    d.mkdir(parents=True)
+    (d / "params.json").write_text(json.dumps({"baseline_path": "/srv/e15/runs/%s/%s/N1/baseline.json" % (point, arm)}))
+    (d / "baseline.json").write_text(json.dumps(base or {"global_median_ms": 0.0, "class_medians": {}}))
+    (d / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
+    return "/srv/e15/runs/%s/%s/%s" % (point, arm, name)
+
+
+def _long(cls, observed_ms, planned=10000, **over):
+    c = {"class": cls, "planned_dur_ms": planned, "tail_ms": 0, "observed_ms": observed_ms, "status": "ok",
+         "in_window": True}
+    c.update(over)
+    return c
+
+
+def test_robust_constants():
+    assert (T.ROBUST_MIN_CLASS, T.ROBUST_DRAWS, T.ROBUST_SEED, T.ROBUST_CI) == (100, 1000, 1, (2.5, 97.5))
+
+
+def test_robust_verdict_boundaries():
+    import math
+    assert T.robust_verdict(1.0, 1.25) == T.HOLD  # the top touching 1.25: hold
+    assert T.robust_verdict(1.25, 1.25) == T.HOLD
+    assert T.robust_verdict(1.0, math.nextafter(1.25, 2)) == T.NOISE
+    assert T.robust_verdict(1.25, 1.3) == T.NOISE  # the bottom touching 1.25: not fail
+    assert T.robust_verdict(math.nextafter(1.25, 2), 1.3) == T.FAIL
+    assert (T.HOLD, T.FAIL, T.NOISE) == ("hold", "fail", "within noise")
+
+
+def test_robust_interval_touching_the_limit_each_side():
+    """Through the bootstrap: a class whose draws' p95 is 1.0 or exactly 1.25 holds (top = 1.25); one whose draws'
+    p95 is exactly 1.25 or 1.4 is within noise (bottom = 1.25)."""
+    top = [("vcs", 1.0)] * 142 + [("vcs", 1.25)] * 8
+    r = T.robust_reading(top)
+    assert (r["lo"], r["hi"], r["reading"]) == (1.0, 1.25, "hold")
+    bottom = [("vcs", 1.25)] * 142 + [("vcs", 1.4)] * 8
+    r = T.robust_reading(bottom)
+    assert (r["lo"], r["hi"], r["reading"]) == (1.25, 1.4, "within noise")
+    r = T.robust_reading([("vcs", 1.25)] * 150)
+    assert (r["p95"], r["lo"], r["hi"], r["reading"]) == (1.25, 1.25, 1.25, "hold")
+
+
+def test_robust_statistic_is_the_worst_group():
+    """Each draw's statistic is the largest group p95, the classes of >= 100 calls alone and the rest pooled."""
+    pairs = [("vcs", 1.1)] * 100 + [("build", 1.3)] * 100 + [("read", 2.0)] * 99
+    r = T.robust_reading(pairs)
+    assert r["group"] == "pooled" and r["n"] == 99 and (r["lo"], r["hi"], r["reading"]) == (2.0, 2.0, "fail")
+    assert r["groups"] == {"build": {"n": 100, "p95": 1.3}, "vcs": {"n": 100, "p95": 1.1},
+                           "pooled": {"n": 99, "p95": 2.0}} and r["calls"] == 299
+    r = T.robust_reading(pairs[:200])
+    assert r["group"] == "build" and (r["lo"], r["hi"], r["reading"]) == (1.3, 1.3, "fail")
+    assert T.robust_reading([]) is None
+
+
+def test_robust_reading_is_deterministic():
+    """random.Random(1), a fresh one per reading, the groups drawn in a fixed order: the same pairs give the same
+    interval, whatever order the classes arrive in."""
+    import random
+    g = random.Random(7)
+    vcs = [("vcs", 1.0 + g.random() * 0.4) for _ in range(150)]
+    build = [("build", 1.0 + g.random() * 0.35) for _ in range(120)]
+    a = T.robust_reading(vcs + build)
+    assert a == T.robust_reading(vcs + build)
+    inter = [p for pair in zip(build, vcs) for p in pair] + vcs[len(build):]
+    assert T.robust_reading(inter) == a
+    assert a["lo"] <= a["p95"] <= a["hi"] and a["lo"] < a["hi"]
+
+
+def test_robust_rung_pools_every_counted_seed(tmp_path):
+    """Rule 4's calls of every seed record pooled, each slowed against its own record's baseline: 60 vcs calls per
+    seed are a class of 120 together. Short, failed and out-of-window calls are not long calls."""
+    runs = tmp_path / "runs"
+    noise = [_long("vcs", 9000, planned=500), _long("vcs", 99999, status="error"),
+             _long("vcs", 99999, in_window=False)]
+    s1 = _robust_rung(runs, "N256", [_long("vcs", 11000)] * 60 + noise)
+    # seed 2 was judged on a baseline with vcs's N = 1 median at 500 ms: 13650 / (10000 + 500) = 1.3
+    s2 = _robust_rung(runs, "N256-s2", [_long("vcs", 13650)] * 60 + noise,
+                      base={"global_median_ms": 0.0, "class_medians": {"vcs": 500}})
+    seeds = [{"seed": 1, "dir": s1}, {"seed": 2, "dir": s2, "grace_rerun": True}]
+    r = T.robust_rung(str(runs), 256, seeds)
+    assert r["seeds"] == [1, 2] and r["why"] is None
+    x = r["reading"]
+    assert (x["group"], x["n"], x["calls"]) == ("vcs", 120, 120)
+    assert x["p95"] == pytest.approx(1.3) and x["reading"] == "fail"
+    assert T.robust_rung(str(runs), 256, seeds) == r
+    assert R.run_jobs([(str(runs), "A", "e24-resident", 256, seeds)] * 2, 2, R.robust_work) == [r, r]
+
+
+def test_robust_rung_with_a_missing_seed_is_unread(tmp_path):
+    runs = tmp_path / "runs"
+    s1 = _robust_rung(runs, "N256", [_long("vcs", 11000)] * 3)
+    s2 = _robust_rung(runs, "N256-s2", [_long("vcs", 11000)] * 3)
+    os.remove(T.local_dir(str(runs), s2) + "/calls.jsonl")
+    r = T.robust_rung(str(runs), 256, [{"seed": 1, "dir": s1}, {"seed": 2, "dir": s2}])
+    assert r["reading"] is None and r["why"].startswith("seed 2: calls.jsonl")
+    assert R.robust_cell_table("A", {"e24-resident": {"robust": [r]}})[2].startswith(
+        "| e24-resident | 256 | 1, 2 | - | - | - | - (seed 2: calls.jsonl")
+    r = T.robust_rung(str(runs), 256, [{"seed": 1, "dir": s1}])
+    assert r["reading"]["n"] == 3
+
+
+def _ladder(*readings, start=128):
+    return [{"n": start + 64 * i, "reading": None if v is None else {"reading": v}} for i, v in enumerate(readings)]
+
+
+@pytest.mark.parametrize("readings,want,text", [
+    (("hold", "hold", "within noise", "fail"), {"low": 192, "high": 256, "end": "fail", "at": 320}, "192–256"),
+    # not monotone: a hold above a within-noise rung moves the low end up; a hold above the first fail is not read
+    (("hold", "within noise", "hold", "within noise", "fail", "hold"),
+     {"low": 256, "high": 320, "end": "fail", "at": 384}, "256–320"),
+    (("within noise", "hold", "fail"), {"low": 192, "high": 192, "end": "fail", "at": 256}, "192"),
+    (("hold", "hold"), {"low": 192, "high": 192, "end": "top", "at": None}, "192"),
+    (("within noise", "within noise"), {"low": None, "high": 192, "end": "top", "at": None}, "(below 128)–192"),
+    (("fail", "hold"), {"low": None, "high": None, "end": "fail", "at": 128}, "below 128"),
+    (("hold", None, "hold"), {"low": 128, "high": 128, "end": "no reading", "at": 192}, "128"),
+])
+def test_robust_range(readings, want, text):
+    rg = T.robust_range(_ladder(*readings))
+    assert rg == want
+    assert T.fmt_robust_range(rg, 128) == text
+    assert T.robust_range(list(reversed(_ladder(*readings)))) == want  # by N, whatever the order given
+
+
+def test_robust_section_in_the_report(report):
+    _, md = report
+    assert md.index("## Rungs") < md.index("## Robustness reading (not sealed)") < md.index("## Cell A: calls")
+    sec = section(md, "Robustness reading (not sealed)")
+    first = sec.strip().split("\n\n")[0]
+    assert first.startswith("Not sealed.") and "after cell C" in first and "unchanged" in first
+    a = sec.split("### Cell A:", 1)[1].split("###", 1)[0]
+    # 1.25 exactly, the top touching the limit: hold
+    assert row(a, "e24-sbx", "192") == ["e24-sbx", "192", "1", "pooled (4)", "1.250", "[1.250, 1.250]", "hold"]
+    ap = sec.split("### Cell Ap:", 1)[1].split("###", 1)[0]
+    assert row(ap, "e24-sbx", "256")[-1] == "fail"
+    summ = sec.split("### Summary", 1)[1]
+    assert row(summ, "Ap", "e24-sbx") == ["Ap", "e24-sbx", "192", "192", "fail at 256"]
+    assert row(summ, "A", "e24-lease") == ["A", "e24-lease", "≥ 1024", "1024", "none run"]
+    assert row(summ, "A", "e24-resident")[2:] == ["192", "256", "none run"]
+
+
+def test_rule_sealed_results_unchanged():
+    """rule.py's verdicts with its sealed MIN_CLASS_LONG, byte for byte as before the robustness reading generalised
+    its grouping: every results-mini rung (conditions 1-3 true where the fixture has none) and rung-min, against
+    testdata/rule-sealed-golden.json, written by rule.py before the change (key order included)."""
+    import judge
+    import rule
+    ok = {"no_failures": True, "no_refusals": True, "pace": True, "added_latency": True}
+
+    def one(d):
+        params = judge._read_json(os.path.join(d, "params.json"))
+        rec = judge._read_json(os.path.join(d, "record.json"))
+        rec.setdefault("conditions", ok)
+        return json.dumps(rule.judge_rule(rec, judge._read_jsonl(os.path.join(d, "calls.jsonl")),
+                                          judge._read_json(judge._baseline_path(d, params))))
+    got = {"rung-min": one(os.path.join(HERE, "testdata", "rung-min"))}
+    for root, dirs, files in os.walk(RUNS):
+        dirs.sort()
+        if "record.json" in files and "baseline.json" in files:
+            got[os.path.relpath(root, RUNS)] = one(root)
+    with open(os.path.join(HERE, "testdata", "rule-sealed-golden.json")) as fh:
+        want = json.load(fh)
+    assert len(got) == 24 and got == want

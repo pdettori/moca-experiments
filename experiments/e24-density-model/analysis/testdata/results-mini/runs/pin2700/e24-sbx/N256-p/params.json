@@ -1,5 +1,6 @@
 {
  "arm": "e24-sbx",
+ "baseline_path": "/srv/e15/runs/pin2700/e24-sbx/N1/baseline.json",
  "floor_mb": 1536,
  "n": 256,
  "point": "pin2700",

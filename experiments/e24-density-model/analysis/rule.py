@@ -25,20 +25,32 @@ def slowdown(call, baseline):
     return call["observed_ms"] / float(call["planned_dur_ms"] - call.get("tail_ms", 0) + _m_class(call, baseline))
 
 
-def tail_groups(long_calls, baseline):
-    """{class or "pooled": {"n", "p95"}} of slowdown: classes with >= MIN_CLASS_LONG calls alone, the rest pooled
-    (the pool is judged whatever its size, and omitted when empty)."""
+def long_calls_of(calls):
+    """Condition 4's calls: the window's ok calls planned at >= LONG_MS."""
+    return [c for c in holds.window_ok_calls(calls) if c["planned_dur_ms"] >= LONG_MS]
+
+
+def group_slowdowns(pairs, min_class=MIN_CLASS_LONG):
+    """{class or "pooled": [slowdown, ...]} from (class, slowdown) pairs, each list in the pairs' order: classes with
+    >= min_class calls alone, in the order first seen, the rest pooled last (omitted when empty)."""
     by = {}
-    for c in long_calls:
-        by.setdefault(c.get("class"), []).append(slowdown(c, baseline))
+    for cls, v in pairs:
+        by.setdefault(cls, []).append(v)
     groups, pooled = {}, []
     for cls, vals in by.items():
-        if len(vals) >= MIN_CLASS_LONG:
+        if len(vals) >= min_class:
             groups[cls] = vals
         else:
             pooled.extend(vals)
     if pooled:
         groups["pooled"] = pooled
+    return groups
+
+
+def tail_groups(long_calls, baseline):
+    """{class or "pooled": {"n", "p95"}} of slowdown: classes with >= MIN_CLASS_LONG calls alone, the rest pooled
+    (the pool is judged whatever its size, and omitted when empty)."""
+    groups = group_slowdowns((c.get("class"), slowdown(c, baseline)) for c in long_calls)
     return {k: {"n": len(v), "p95": holds.percentile(v, 95)} for k, v in groups.items()}
 
 
@@ -47,7 +59,7 @@ def judge_rule(record, calls, baseline):
     A rule with no calls to judge is None and listed in "unjudged"; holds is the AND of the others, and False when
     the record carries a reason (empty_window, corpus_join_miss)."""
     ok = holds.window_ok_calls(calls)
-    long_calls = [c for c in ok if c["planned_dur_ms"] >= LONG_MS]
+    long_calls = long_calls_of(calls)
     short = [holds.added_ms(c) - _m_class(c, baseline) for c in ok if c["planned_dur_ms"] < LONG_MS]
 
     tail = tail_groups(long_calls, baseline)

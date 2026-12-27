@@ -1,5 +1,6 @@
 {
  "arm": "e24-sbx",
+ "baseline_path": "/srv/e15/runs/lowduty/e24-sbx/N1/baseline.json",
  "floor_mb": 1536,
  "n": 2560,
  "point": "lowduty",
