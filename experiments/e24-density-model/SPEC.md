@@ -363,6 +363,15 @@ Also in `RESULTS.md` (user decision 2026-12-17):
     workspace ahead of its next Exec. `resident-inf` and `lease` keep the split.
 - **Cell A, long calls:** the slowdown of calls ≥ 30 s for `sbx` (per-command) against `resident-inf` at equal host
   CPU, as E15 metal's `compare_slowdown.py` tabulates.
+- **Robustness reading** (user decision 2026-12-27, after cell C; not sealed, chosen after seeing the data). Beside the
+  sealed verdicts, never replacing them, every cell gets a noise-aware reading of each rung: the long calls of all its
+  seeds pooled, classes with fewer than 100 long calls pooled (instead of rule 4's 20), and a bootstrap 95% interval
+  of the worst group's p95 (calls resampled within each group, 1,000 draws, seed 1). A rung reads `hold` when the
+  interval's top is ≤ 1.25, `fail` when its bottom is > 1.25, else `within noise`; N_max is then a range, from the
+  highest `hold` rung to the highest rung that is not `fail`. Why: in cell C every arm's tail at N = 768 sat within
+  about 0.03 of 1.25, and the sealed per-seed verdicts turned that into a one-rung gap (lease below resident and sbx)
+  that the pooled data does not show. Comparisons between arms in the report's text use this reading, with the sealed
+  figure beside it.
 - **Prediction scores:** §10.1 and §10.2 scored separately, in or out of range, with signed ladder steps when out. When the results are in, `experiments/e15-session-density/results/metal/RESULTS-METAL.md` gets a
 short note at the top pointing to E24 for the host's capacity.
 
