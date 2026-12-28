@@ -1,0 +1,21 @@
+{
+  "rung": "lowduty/e24-lease/N768",
+  "replay": "e17",
+  "mapping_valid": false,
+  "mapping_reasons": [
+    "3841 sample(s) of cgroups holding no live VM per the replay (first: pool-474 at 1798334864)",
+    "lease_start_failed_without_marker_suspected: the replay recycled 1 cgroup name(s); a promoted VM whose lease start failed without a log marker (Resume failure, aborted normalise) would shift the names"
+  ],
+  "same_second_reorders": [],
+  "births": 5086,
+  "vms": 0,
+  "bin_min": 5,
+  "bins_min": [],
+  "vms_per_bin": [],
+  "median_mib": [],
+  "p95_mib": [],
+  "max_age_min": null,
+  "growth_20_60_pct": null,
+  "vms_20_60": 0,
+  "min_vms": 20
+}
