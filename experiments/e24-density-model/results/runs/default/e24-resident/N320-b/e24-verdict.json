@@ -1,0 +1,112 @@
+{
+  "guard": {
+    "backwards": [],
+    "blind": false,
+    "budget_evictions_delta": 0,
+    "lease_ends": {
+      "reset": 617
+    },
+    "ok": true,
+    "resets_failed": 0
+  },
+  "holds": false,
+  "label": {
+    "evidence": {
+      "core_occ_hi_mean": 0.5525795555555555,
+      "core_occ_lo_mean": 0.5310668888888889,
+      "host_cpu_mean": 27.88601111111111,
+      "min_mem_available_mib": 158632.00390625,
+      "psi_cpu_p95": 0.0,
+      "refusals_by_reason": {}
+    },
+    "label": "none"
+  },
+  "rig_error": null,
+  "rule": {
+    "e15_condition4": {
+      "limit_ms": 389.59950000000026,
+      "p95_excess_ms": 1995.4004999999997,
+      "pass": false
+    },
+    "holds": false,
+    "rules": {
+      "no_failures": true,
+      "no_refusals": true,
+      "pace": true,
+      "short_added": true,
+      "tail_slowdown": false
+    },
+    "short": {
+      "n": 4441,
+      "p95_ms": 124.00350000000002
+    },
+    "tail": {
+      "build": {
+        "n": 73,
+        "p95": 1.188581835400017
+      },
+      "file_ops": {
+        "n": 60,
+        "p95": 1.23662876555517
+      },
+      "host_infra": {
+        "n": 79,
+        "p95": 1.1216449284087462
+      },
+      "interpreter": {
+        "n": 378,
+        "p95": 1.1948779954166042
+      },
+      "network": {
+        "n": 27,
+        "p95": 1.2041952869213737
+      },
+      "opaque": {
+        "n": 101,
+        "p95": 1.197944772750904
+      },
+      "other": {
+        "n": 42,
+        "p95": 1.1861856068429606
+      },
+      "pooled": {
+        "n": 20,
+        "p95": 1.211132994270591
+      },
+      "process": {
+        "n": 39,
+        "p95": 1.0722828688189008
+      },
+      "read": {
+        "n": 41,
+        "p95": 1.149119241566287
+      },
+      "shell_read": {
+        "n": 423,
+        "p95": 1.0280401388568414
+      },
+      "test": {
+        "n": 54,
+        "p95": 1.2302523507049758
+      },
+      "unparsed": {
+        "n": 20,
+        "p95": 1.177928600772529
+      },
+      "vcs": {
+        "n": 99,
+        "p95": 1.2972176243606337
+      },
+      "wait": {
+        "n": 36,
+        "p95": 1.0084534435355308
+      },
+      "write": {
+        "n": 119,
+        "p95": 1.2605935265465826
+      }
+    },
+    "unjudged": [],
+    "worst_tail_p95": 1.2972176243606337
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "guard": {
+    "backwards": [],
+    "blind": false,
+    "budget_evictions_delta": 0,
+    "lease_ends": {
+      "idle": 4746
+    },
+    "ok": true,
+    "resets_failed": 0
+  },
+  "holds": false,
+  "label": {
+    "evidence": {
+      "core_occ_hi_mean": 0.19184044444444442,
+      "core_occ_lo_mean": 0.17707233333333336,
+      "host_cpu_mean": 9.6648,
+      "min_mem_available_mib": 153802.671875,
+      "psi_cpu_p95": 0.0,
+      "refusals_by_reason": {}
+    },
+    "label": "none"
+  },
+  "rig_error": null,
+  "rule": {
+    "e15_condition4": {
+      "limit_ms": 416.66249999999997,
+      "p95_excess_ms": 194.526,
+      "pass": true
+    },
+    "holds": false,
+    "rules": {
+      "no_failures": true,
+      "no_refusals": true,
+      "pace": true,
+      "short_added": true,
+      "tail_slowdown": false
+    },
+    "short": {
+      "n": 9954,
+      "p95_ms": 124.9915
+    },
+    "tail": {
+      "build": {
+        "n": 50,
+        "p95": 1.1522193174360569
+      },
+      "file_ops": {
+        "n": 51,
+        "p95": 0.9959941041226542
+      },
+      "host_infra": {
+        "n": 76,
+        "p95": 1.1351688903304602
+      },
+      "interpreter": {
+        "n": 273,
+        "p95": 1.1720705130579112
+      },
+      "network": {
+        "n": 21,
+        "p95": 1.2709165660987136
+      },
+      "opaque": {
+        "n": 30,
+        "p95": 1.1573803482045628
+      },
+      "other": {
+        "n": 53,
+        "p95": 1.1580868276827503
+      },
+      "pooled": {
+        "n": 25,
+        "p95": 1.1456639926016106
+      },
+      "process": {
+        "n": 47,
+        "p95": 1.0856881159746419
+      },
+      "shell_read": {
+        "n": 274,
+        "p95": 0.8701245063731274
+      },
+      "test": {
+        "n": 20,
+        "p95": 1.1407755592404287
+      },
+      "vcs": {
+        "n": 102,
+        "p95": 1.2234117206265003
+      },
+      "wait": {
+        "n": 88,
+        "p95": 1.013063006860436
+      },
+      "write": {
+        "n": 211,
+        "p95": 1.2135883976197084
+      }
+    },
+    "unjudged": [],
+    "worst_tail_p95": 1.2709165660987136
+  }
+}

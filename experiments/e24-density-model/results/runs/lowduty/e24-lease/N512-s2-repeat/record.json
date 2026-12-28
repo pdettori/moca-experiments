@@ -1,0 +1,278 @@
+{
+  "H_s": 1800,
+  "aborted": false,
+  "arm": "e24-lease",
+  "baseline_path": "/srv/e15/runs/lowduty/e24-lease/N1/baseline.json",
+  "baseline_source": "/srv/e15/runs/lowduty/e24-lease/N1/baseline.json",
+  "binding": "none",
+  "by_class": {
+    "build": {
+      "calls": 59,
+      "failed": 0,
+      "p95_added_ms": 1184.1399999999994
+    },
+    "file_ops": {
+      "calls": 85,
+      "failed": 0,
+      "p95_added_ms": 21.037999999999997
+    },
+    "host_infra": {
+      "calls": 128,
+      "failed": 0,
+      "p95_added_ms": 266.83599999999933
+    },
+    "interpreter": {
+      "calls": 490,
+      "failed": 0,
+      "p95_added_ms": 702.0859999999993
+    },
+    "lint_check": {
+      "calls": 58,
+      "failed": 0,
+      "p95_added_ms": 220.05599999999959
+    },
+    "network": {
+      "calls": 115,
+      "failed": 0,
+      "p95_added_ms": 398.10199999999986
+    },
+    "opaque": {
+      "calls": 51,
+      "failed": 0,
+      "p95_added_ms": 1629.2969999999987
+    },
+    "other": {
+      "calls": 84,
+      "failed": 0,
+      "p95_added_ms": 211.00300000000016
+    },
+    "process": {
+      "calls": 121,
+      "failed": 0,
+      "p95_added_ms": 62.238
+    },
+    "read": {
+      "calls": 882,
+      "failed": 0,
+      "p95_added_ms": 77.608
+    },
+    "search": {
+      "calls": 12,
+      "failed": 0,
+      "p95_added_ms": -5.201999999999998
+    },
+    "shell_read": {
+      "calls": 2472,
+      "failed": 0,
+      "p95_added_ms": 4.971
+    },
+    "test": {
+      "calls": 38,
+      "failed": 0,
+      "p95_added_ms": 406.29699999999957
+    },
+    "unparsed": {
+      "calls": 14,
+      "failed": 0,
+      "p95_added_ms": 1683.3489999999983
+    },
+    "vcs": {
+      "calls": 432,
+      "failed": 0,
+      "p95_added_ms": 347.7529999999997
+    },
+    "wait": {
+      "calls": 47,
+      "failed": 0,
+      "p95_added_ms": 71.916
+    },
+    "write": {
+      "calls": 1122,
+      "failed": 0,
+      "p95_added_ms": 141.4469999999999
+    }
+  },
+  "by_provider": {
+    "claude": {
+      "calls": 3812,
+      "failed": 0,
+      "p95_added_ms": 196.43099999999959
+    },
+    "codex": {
+      "calls": 2398,
+      "failed": 0,
+      "p95_added_ms": 107.88599999999997
+    }
+  },
+  "causes": {},
+  "conditions": {
+    "added_latency": true,
+    "no_failures": true,
+    "no_refusals": true,
+    "pace": true
+  },
+  "conditions_abs": {
+    "added_latency": true,
+    "no_failures": true,
+    "no_refusals": true,
+    "pace": true
+  },
+  "corpus": "/srv/e15/corpora/lowduty/corpus.jsonl",
+  "corpus_exclude": null,
+  "corpus_mean_span_min": 149.25038000730996,
+  "corpus_sha256": "0790d748aff79df6fc0f60897b41bbaabb238131d6b1cafb84b6cffce36a0588",
+  "cut_at_end": 0,
+  "dataset_mib": 0,
+  "dataset_seed": 1,
+  "disk_await_mean_ms": 1.1224031862745099,
+  "disk_read_max_mbs": 684.4,
+  "disk_read_mean_mbs": 1.8762744444444444,
+  "disk_read_p95_mbs": 6.911,
+  "disk_read_single_mbs": 1150.9,
+  "distinct_trace_share": 0.46875,
+  "distinct_trace_share_sessions": 0.4580152671755725,
+  "drift_basis": "sum",
+  "driver": {
+    "a2_ok": true,
+    "a2_pct_of_host": 0.03033564814814815,
+    "header": {
+      "goarch": "amd64",
+      "gomaxprocs": 96,
+      "goos": "linux",
+      "header": true,
+      "num_cpu": 96,
+      "t0_epoch": 1798371464.3197336
+    },
+    "window_cpu_ms": 26210
+  },
+  "driver_bin_sha256": "7b23a254cc67c92d5ec624e00eeb4ed7504ecfbc38a4175770abf2fda8a4d7c3",
+  "driver_exit": 0,
+  "driver_load_s": 0.6483073234558105,
+  "e24_driver_flags": [
+    "--first-cut-unjudged",
+    "--timeout-factor",
+    "1.5",
+    "--end-session-defer",
+    "--end-session-rate",
+    "50"
+  ],
+  "end_session_defer": true,
+  "end_session_exec": false,
+  "end_session_rate": 50,
+  "excess_limit_ms": 416.66249999999997,
+  "failed_calls": 0,
+  "fallback_calls": 0,
+  "fallback_share": 0.0,
+  "first_cut_unjudged": true,
+  "floor_mb": 1536,
+  "footprint_drift_basis": "sum",
+  "footprint_drift_median_pct": 7.302322588946793,
+  "footprint_drift_pct": -3.5316234265281117,
+  "footprint_drift_sum_pct": -3.5316234265281117,
+  "grace_s": 300,
+  "guest_ram_mb": 1024,
+  "holds": true,
+  "holds_abs": true,
+  "host_mem_total_kb": 195567364,
+  "host_profile": "fresh-metal",
+  "idle_timeout_s": 300,
+  "ignore_c4": false,
+  "launch_ts": 1798371463.6714263,
+  "lease_banner": "2026-12-27T11:37:43Z microvm-worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false vmm=firecracker D=2 guest=1024MiB budget=182791MiB slots=1024 standby_headroom=4 mem_floor=1536MiB workspace_idle=24h0m0s lease=on lease_idle=5m0s/30m0s lease_max=8h0m0s/4h0m0s lease_grace=30m0s lease_start=192MiB lease_headroom=1.25 lease_pagecache=256MiB lease_reclaim_free=5008MiB lease_cache_drop=30s/30m0s lease_fpr_order=4 labels=map[moca.dev/build:sha256:3ffffe6f5544f40fd2f44948e07701c65f73d958e0f2181484aea3b415461563 moca.dev/tier:microvm]",
+  "lease_end_reset": false,
+  "library": "/srv/e15/src/e15/commands/library.json",
+  "library_sha256": "3c8251383a81239366d5e9c4781af747f4c67cb18b75dc93de4db7045cce7b5f",
+  "median_class_pace": 0.00014405525195237967,
+  "median_pace": -6.54261120386912e-05,
+  "memory_abort": null,
+  "memory_events_window": {
+    "high": 0,
+    "max": 0,
+    "oom_kill": 0
+  },
+  "moca_commit": "55236bf142387dcb6990775ef3f20f26f990cf10",
+  "moca_experiments_commit": "7b7d6d921d00c813ad0732188e7ebe71fde2db42",
+  "n": 512,
+  "n1_median_pace": -0.0007858426966292908,
+  "n1_overhead_ms": -68.92999999999998,
+  "not_started": 0,
+  "offset_join_misses": 0,
+  "oom_kills": 0,
+  "p95_added_ms": 167.26299999999992,
+  "p95_excess_ms": 184.13899999999995,
+  "p95_limit_abs_ms": 388.8875,
+  "p95_limit_override_ms": null,
+  "pace_excess": 0.0007204165845905997,
+  "pace_excluded_nonpositive": 0,
+  "point": "lowduty",
+  "point_settings": "point=lowduty corpus=lowduty library=src/e15/commands/library.json template=template/workspace.img image_mb=256 dataset_mib=0 dataset_seed=1 scan_classes= scan_cmd=",
+  "point_sig": "ee5a62a28550e9a6d77f97a6475da1313689dc3ceec18fd4efb10dd505c6ab90",
+  "probe_failed": {},
+  "refusal_scope": "window",
+  "refusals": 0,
+  "refusals_by_reason": {},
+  "repeat_required": false,
+  "replayed_duty": {
+    "mean": 0.012539466017811652,
+    "median": 0.003136455555555618,
+    "sessions": 524
+  },
+  "resident_patch_sha256": null,
+  "run_id": "lowduty-e24-lease-n512-s2-repeat-1798371261",
+  "rung_failed": null,
+  "rung_start_ts": 1798371464.3197336,
+  "scan_classes": [],
+  "scan_cmd": "",
+  "seed": 2,
+  "sessions_evaluated": 420,
+  "sessions_excluded_lt3": 103,
+  "sessions_started": 2879,
+  "set_mode_failed_calls": 0,
+  "slice_memory_max": "197038964736",
+  "snapshot_guest_ram_mb": 1024,
+  "snapshot_hash": "sha256:3ffffe6f5544f40fd2f44948e07701c65f73d958e0f2181484aea3b415461563",
+  "snapshot_image": "e17b-55236bf1-1024",
+  "spread_s": 60,
+  "template": "/srv/e15/template/workspace.img",
+  "template_sha256": "14ed1d67db874458",
+  "time_origin_mismatch": false,
+  "timeout_factor": 1.5,
+  "token_issuer": "e17b-driver",
+  "undercovered": [],
+  "unseeded_sessions": 0,
+  "warmup_s": 7200,
+  "window_calls": 6210,
+  "window_s": 900,
+  "window_samples": 900,
+  "worker_bin_sha256": "719593cd80c0901a7729270cd928cd4d41619f2b4b31aac717f5fcb84d5e8ef8",
+  "worker_env": {
+    "RELAY_ADDR": "127.0.0.1:9643",
+    "RELAY_TLS": "false",
+    "SANDBOX_ID": "e15",
+    "SH_CHROOT_BASE": "/srv/e15/jail",
+    "SH_DIAG_PHASES": "1",
+    "SH_DIAG_STATS_ADDR": "127.0.0.1:9646",
+    "SH_FIRECRACKER_BIN": "/srv/e15/bin/firecracker",
+    "SH_GUEST_RAM_MB": "1024",
+    "SH_HOST_MEM_FLOOR_MB": "1536",
+    "SH_JAILER_BIN": "/srv/e15/bin/jailer",
+    "SH_MAX_COMMITTED_MB": "182791",
+    "SH_MAX_RUNS": "4096",
+    "SH_PARENT_CGROUP": "e15.slice/e15-vms.slice",
+    "SH_SNAPSHOT_DIR": "/srv/e15/snapshots",
+    "SH_SNAPSHOT_IMAGE": "e17b-55236bf1-1024",
+    "SH_STANDBY_DEPTH": "2",
+    "SH_VMM": "firecracker",
+    "SH_WORKSPACE_IDLE": "24h",
+    "SH_WORKSPACE_IMAGE_MB": "256",
+    "SH_WORKSPACE_ROOT": "/srv/e15/workspaces",
+    "TZ": "UTC",
+    "WORKER_MAX_CONCURRENT": "1024"
+  },
+  "workspace_copy": "reflink",
+  "workspace_image_mb": 256,
+  "workspace_seeding": "cp --reflink=always of the template per key before t0",
+  "workspaces_k_mult": 4,
+  "workspaces_per_slot": 64,
+  "workspaces_precreated": 32768
+}

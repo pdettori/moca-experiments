@@ -1,0 +1,12 @@
+{
+  "n": 320,
+  "seed": 2,
+  "holds": false,
+  "label": "none",
+  "worst_tail_p95": 1.2952396729888427,
+  "dir": "/srv/e15/runs/default/e24-resident/N320-b-s2",
+  "grace_rerun": false,
+  "first_dir": null,
+  "ws_delta_mb": 2,
+  "ladder_json": "/srv/e15/e24/B-e24-resident/ladder-N320-s2.json"
+}

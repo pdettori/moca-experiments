@@ -1,0 +1,78 @@
+{
+  "stage": "C",
+  "point": "lowduty",
+  "arm": "e24-resident",
+  "ladder": [
+    512,
+    768,
+    1024,
+    1280,
+    1536,
+    1792,
+    2048,
+    2560,
+    3072
+  ],
+  "start_n": 768,
+  "sealed_start_n": 768,
+  "stepped_down": false,
+  "rule": "SPEC \u00a74.1, v0.1 D4 (b): the last hold and the first failure each also run seed 2, a third seed where they disagree, the majority decides; N_max is the largest rung holding with every rung run below it holding; a start rung that fails steps down one rung at a time until a rung holds (E16's step-down, ruling R9)",
+  "n_max": 768,
+  "stopped_at": 1024,
+  "stopped_by": "fail",
+  "censored": false,
+  "below_ladder": false,
+  "label": "none",
+  "rungs": [
+    {
+      "n": 768,
+      "holds": true,
+      "label": null,
+      "seeds": [
+        {
+          "seed": 1,
+          "holds": true,
+          "label": null,
+          "dir": "/srv/e15/runs/lowduty/e24-resident/N768",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 4
+        },
+        {
+          "seed": 2,
+          "holds": true,
+          "label": null,
+          "dir": "/srv/e15/runs/lowduty/e24-resident/N768-s2",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 2
+        }
+      ]
+    },
+    {
+      "n": 1024,
+      "holds": false,
+      "label": "none",
+      "seeds": [
+        {
+          "seed": 1,
+          "holds": false,
+          "label": "none",
+          "dir": "/srv/e15/runs/lowduty/e24-resident/N1024",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 2
+        },
+        {
+          "seed": 2,
+          "holds": false,
+          "label": "none",
+          "dir": "/srv/e15/runs/lowduty/e24-resident/N1024-s2",
+          "grace_rerun": false,
+          "first_dir": null,
+          "ws_delta_mb": 2
+        }
+      ]
+    }
+  ]
+}

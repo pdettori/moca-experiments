@@ -1,2 +1,8 @@
 2026-12-25T03:16:25Z cal-capped MemTotal 186.5 GiB, MemAvailable 187953 MiB at idle, floor 1536 MiB, need > 3584 MiB: ok
 2026-12-25T06:12:50Z cal-capped MemTotal 186.5 GiB, MemAvailable 187852 MiB at idle, floor 1536 MiB, need > 3584 MiB: ok
+2026-12-25T20:15:37Z B MemTotal 186.5 GiB, MemAvailable 187654 MiB at idle, floor 1536 MiB, need > 3584 MiB: ok
+2026-12-25T23:21:25Z B MemTotal 186.5 GiB, MemAvailable 187243 MiB at idle, floor 1536 MiB, need > 3584 MiB: ok
+2026-12-26T14:19:16Z C MemTotal 186.5 GiB, MemAvailable 187149 MiB at idle, floor 1536 MiB, need > 3584 MiB: ok
+2026-12-26T17:10:02Z C MemTotal 186.5 GiB, MemAvailable 185714 MiB at idle, floor 1536 MiB, need > 3584 MiB: ok
+2026-12-26T22:41:31Z C MemTotal 186.5 GiB, MemAvailable 185819 MiB at idle, floor 1536 MiB, need > 3584 MiB: ok
+2026-12-27T04:04:45Z C MemTotal 186.5 GiB, MemAvailable 185239 MiB at idle, floor 1536 MiB, need > 3584 MiB: ok

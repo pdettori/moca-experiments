@@ -1,0 +1,88 @@
+{
+  "guard": {
+    "backwards": [],
+    "blind": false,
+    "budget_evictions_delta": 0,
+    "lease_ends": {},
+    "ok": true,
+    "resets_failed": 0
+  },
+  "holds": true,
+  "label": null,
+  "rig_error": null,
+  "rule": {
+    "e15_condition4": {
+      "limit_ms": 340.8825,
+      "p95_excess_ms": 190.7135,
+      "pass": true
+    },
+    "holds": true,
+    "rules": {
+      "no_failures": true,
+      "no_refusals": true,
+      "pace": true,
+      "short_added": true,
+      "tail_slowdown": true
+    },
+    "short": {
+      "n": 9561,
+      "p95_ms": 102.12749999999994
+    },
+    "tail": {
+      "build": {
+        "n": 54,
+        "p95": 1.1414185557976997
+      },
+      "file_ops": {
+        "n": 44,
+        "p95": 0.8584895759856115
+      },
+      "host_infra": {
+        "n": 60,
+        "p95": 1.0928954011618148
+      },
+      "interpreter": {
+        "n": 255,
+        "p95": 1.1461637184466158
+      },
+      "opaque": {
+        "n": 34,
+        "p95": 1.159978856255575
+      },
+      "other": {
+        "n": 35,
+        "p95": 1.0958533201665228
+      },
+      "pooled": {
+        "n": 58,
+        "p95": 1.1526115922061841
+      },
+      "process": {
+        "n": 37,
+        "p95": 1.0563883468116488
+      },
+      "shell_read": {
+        "n": 253,
+        "p95": 0.786561203417821
+      },
+      "test": {
+        "n": 29,
+        "p95": 1.0837798883376015
+      },
+      "vcs": {
+        "n": 106,
+        "p95": 1.2246837904366707
+      },
+      "wait": {
+        "n": 49,
+        "p95": 1.0098014408446845
+      },
+      "write": {
+        "n": 190,
+        "p95": 1.1620835994535939
+      }
+    },
+    "unjudged": [],
+    "worst_tail_p95": 1.2246837904366707
+  }
+}
