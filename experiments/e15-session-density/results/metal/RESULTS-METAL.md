@@ -4,7 +4,7 @@
 > the host hold?". Its 128 (resident) is not the host's capacity. E24 measured that on the same host with a
 > per-class tail rule (p95 slowdown ≤ 1.25): 192 sessions per arm at E15's default duty, limited by the CPU clock
 > (turbo frequency falls with load), not memory; with the clock pinned at 2.7 GHz, 448 (judged against an idle host
-> at that clock), where hyper-threads sharing cores set the limit. See
+> at that clock), where the tail breaks just below full core occupancy (our inference: hyper-threads sharing cores). See
 > `experiments/e24-density-model/results/E24-REPORT.md`.
 
 Host: AWS m7i.metal-24xl, bare metal, 96 vCPU (48 cores x 2 threads), 377 GiB, EBS gp3 XFS reflink at /srv/e15. Sealed predictions: `e15/predictions-metal.json` (3d653a2). Procedure as sealed: warm-up 1200 s, window 900 s, footprint drift on summed VM memory, SH_MAX_RUNS 2048, fresh-metal ladder to 1024. Calibration: `calibration-summary.md`.

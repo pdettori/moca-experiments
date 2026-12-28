@@ -14,15 +14,16 @@ robustness reading of §2, not the sealed per-seed p95, which is in its per-rung
   active and released after 5 minutes idle; the next call restores one).
 - **N, rung, ladder, seed.** N is the number of concurrent sessions replayed from recorded coding-agent traces. A rung
   is one 15-minute measured window at one N, after a warm-up; a ladder is the sequence of N a cell climbs; a seed is a
-  different sampling of sessions from the corpus. At the first failing rung the ladder reruns the boundary with seeds
-  2 and 3.
+  different sampling of sessions from the corpus. At the first failing rung the ladder reruns seed 2 at the last
+  holding rung and at the failing one, and seed 3 only where those two seeds disagree.
 - **Duty.** The share of a session's time spent inside a tool call. E15's default point replays 9.5% (time-weighted
   over the corpus); the low-duty point replays E16's (1%, 2%] band, 1.5%. RESULTS.md's "replayed duty (median)" is
   the median over sessions, which is lower than the time-weighted figure.
 - **Slowdown, long calls, the rule.** A call's slowdown is its observed duration ÷ (its planned duration + the
   class's N = 1 overhead). A rung holds when, for every class with at least 20 calls of ≥ 1 s ("long calls"), the p95
-  slowdown is ≤ 1.25, sub-second calls gain ≤ 250 ms, and no call fails (SPEC §4). **N_max** is the highest rung that
-  holds on a majority of its seeds.
+  slowdown is ≤ 1.25, sub-second calls gain ≤ 250 ms, no call fails or is refused, and the replay keeps its pace
+  (SPEC §4). **N_max** is the largest N that holds (on a majority of its seeds) with every smaller rung run holding
+  too.
 - **Sealed.** Predictions and the rule were committed before the data they score. Anything marked *unsealed* or
   *information* was chosen after seeing data and is not a score.
 - **Labels.** A failing rung is labelled `cpu` if mean physical-core occupancy (lower bound) is ≥ 0.80 or CPU
@@ -36,12 +37,12 @@ robustness reading of §2, not the sealed per-seed p95, which is in its per-rung
 - **E15, E16.** Earlier experiments on this host: E15 measured session density with a stricter rule ("no slower than
   idle", resident 128); E16 the low-duty band.
 
-**Verdict.** No host resource runs out in any cell: every first failure is on the tail rule alone, with memory to
-spare. *Sealed:* every arm holds 192 sessions at default duty with turbo on; at low duty resident and sbx hold 768 and
+**Verdict.** No host resource runs out in any cell: every first failure is on the tail rule (one record also had two
+calls cut by the run's end, §2), with memory to spare. *Sealed:* every arm holds 192 sessions at default duty with turbo on; at low duty resident and sbx hold 768 and
 lease 512; with the clock pinned at 2.7 GHz every arm holds 448. *Robustness reading (not sealed, chosen after cell C's
 data):* at low duty all three arms are within noise at 768 and fail at 1024, so no arm is ahead. What limits the host
 at shipped clocks is the CPU clock: rungs fail once the busy clock falls into about 3300–3490 MHz. With the clock
-fixed, the tail breaks where hyper-threads start sharing cores. E15 metal's 128 was its stricter rule, not the host's
+fixed, the tail breaks just below the `cpu` label's core occupancy — our inference: hyper-threads sharing cores. E15 metal's 128 was its stricter rule, not the host's
 capacity.
 
 ## 1. What ran
@@ -114,7 +115,7 @@ resident at N = 256, default duty, both on the capped host. At about the same bu
 | calls/s (sub-second share) | 16.2 (88%) | 5.3 |
 
 *Measured:* package power is not what limits the low-duty rung (277 W against a 385 W limit, no throttling); its cores
-spend more time in shallow idle and take more interrupts. *Inference, not tested core by core:* on Intel, a core in a
+spend more time neither busy nor in C6, and take more interrupts. *Inference, not tested core by core:* on Intel, a core in a
 shallow C-state still counts as active when the turbo bin is chosen, so many briefly-idle cores lower the bin without
 raising busy time. turbostat's C1 figure is a leftover share and C1E/POLL residency was not captured, so the counters
 fit this explanation but do not prove it.
@@ -134,7 +135,7 @@ Memory per session (session-VM memory ÷ N, window median; MiB):
 | arm | A | A′ | B | C |
 |---|---|---|---|---|
 | resident | 92–107 | 85–96 | 88–111 | 106 (N = 768; no valid VM mapping at 1024) |
-| lease | 61–65 | 56–62 | — | 39–41 (two of six rungs with a valid mapping) |
+| lease | 61–65 | 56–62 | — | 39–41 (two of six seed records with a valid mapping) |
 | sbx (all VMs, standbys included) | 21–24 | 18–23 | — | 19–21 |
 
 sbx's figure is summed VM memory ÷ N with standby VMs included (its VMs cannot be identified, SPEC §11); resident's
@@ -182,7 +183,7 @@ cell B or C failure is labelled `cpu` or memory. §9: out (§3).
 - **C_cpu = 48 cores at a fixed clock** (the resource model). At shipped clocks the turbo bin falls long before the
   cores fill; the model was 5 rungs high in A. Against A′'s fixed clock it is 1 rung high (information).
 - **"Memory decides at low duty."** It might on a host whose clock does not fall; on this one the tail limit arrives
-  first, at about 11–16 sessions concurrently inside a call.
+  first, at about 10–18 calls in flight.
 - **The planned durations anchor every rule on the shipped clock.** A′ needed its library re-measured at the pin;
   §9 was not given one, which is our explanation (not sealed) of why its sealed check reads as it does.
 - **Per-seed verdicts at a sharp threshold** turned a 0.02 difference into a rung. The robustness reading is a
@@ -190,9 +191,11 @@ cell B or C failure is labelled `cpu` or memory. §9: out (§3).
 
 ## 8. Incidents and deviations
 
-- **Driver rebuilt twice during cell A** (sha 05fa38c4 → 526240f1 → 7b23a254): `--timeout-factor 1.5` per call, and
-  `--first-cut-unjudged` (a session whose first call is cut by the run's end is not judged), with the affected
-  calibrations rerun and an equivalence allowlist for the binary checks. All counted rungs ran on the last binary.
+- **Driver rebuilt twice during cell A** (sha 05fa38c4 → 526240f1 → 7b23a254): first the first-cut fix under
+  `--lease-end-reset` (resident), then `--first-cut-unjudged` (lease: a session whose first call is cut by the run's
+  end is not judged), with the affected calibrations rerun and an equivalence allowlist for the binary checks. Cell
+  A's resident and sbx rungs ran on 526240f1 (resident N = 256 seed 1 on 05fa38c4), under that allowlist; cell A's
+  lease and every later cell ran on 7b23a254.
 - **`none` halts acknowledged.** The chain halts on every `none` label (SPEC §2). The user acknowledged cell A's; for
   A′, B and C the user pre-approved acknowledgements on a signature (the clock check passed for A′; core occupancy
   < 0.80; only the tail rules failed; disk flat; for B and C no memory pressure), applied by a watcher. On 2026-12-24
