@@ -371,7 +371,8 @@ Also in `RESULTS.md` (user decision 2026-12-17):
   highest `hold` rung to the highest rung that is not `fail`. Why: in cell C every arm's tail at N = 768 sat within
   about 0.03 of 1.25, and the sealed per-seed verdicts turned that into a one-rung gap (lease below resident and sbx)
   that the pooled data does not show. Comparisons between arms in the report's text use this reading, with the sealed
-  figure beside it.
+  figure beside it. Since 2026-12-28 the figures' tail panel plots this reading (the pooled p95 with its interval as
+  error bars) instead of rule 4's per-seed p95, which stays in the per-rung table; the figures say so.
 - **Prediction scores:** §10.1 and §10.2 scored separately, in or out of range, with signed ladder steps when out. When the results are in, `experiments/e15-session-density/results/metal/RESULTS-METAL.md` gets a
 short note at the top pointing to E24 for the host's capacity.
 

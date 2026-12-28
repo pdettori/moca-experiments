@@ -681,7 +681,9 @@ def main(argv=None):
     md += ["", "## Predictions, resource model (SPEC §10.2)", ""] + (bad or model_section(pred, meas))
     md += ["", "## Figures", ""]
     md += (["figures skipped (matplotlib not installed)"] if figs is None else
-           [figure_line(p) for p in figs])
+           ["The tail panel plots the robustness reading (not sealed): each rung's pooled worst-group p95 with its "
+            "bootstrap 95% interval as error bars; a hollow point is a rung without a reading (its seed median). The "
+            "sealed per-seed p95 values are in the Rungs table.", ""] + [figure_line(p) for p in figs])
     with open(os.path.join(a.out, "RESULTS.md"), "w") as fh:
         fh.write("\n".join(md) + "\n")
     return 0

@@ -965,7 +965,7 @@ P=$T/pull
 R=$P/root
 mkdir -p "$R/etc" "$R/home" "$R/srv/e15/runs/default/e24-resident/N320-g900" "$R/srv/e15/e24/A-e24-resident" "$P/res"
 echo ip-10-1-2-3.ec2.internal >"$R/etc/hostname"
-printf '# E15 rig manifest (ip-10-1-2-3)\n\n- 2026-12-18T00:00:00Z e24 cap.sh verify on ip-10-1-2-3 (10.1.2.3): MemTotal 188.0 GiB, PASS\n' \
+printf '# E15 rig manifest (ip-10-1-2-3)\n\n- 2026-12-18T00:00:00Z e24 cap.sh verify on ip-10-1-2-3 (10.1.2.3): MemTotal 188.0 GiB, PASS\n- 2026-12-25T00:00:00Z data volume vol-0123456789abcdef0 of i-0fedcba9876543210 grown\n' \
   >"$R/home/e24-manifest.md"
 RD=$R/srv/e15/runs/default/e24-resident
 echo '{"host": "ip-10-1-2-3.ec2.internal", "holds": true}' >"$RD/N320-g900/record.json"
@@ -985,6 +985,8 @@ check "pull: the ip-10-1-2-3 hostname, any other ip-N-N-N-N name and 10.1.2.3 ne
   "$(grep -rlE 'ip-10-1-2-3|ip-10-9-8-7|10\.1\.2\.3' "$P/res" | wc -l | tr -d ' ')/$(cat "$P/res/chain/A-e24-resident/N320-s2.ladder.log")" \
   "0/relay peer <RIG_HOST> attached"
 check "pull: E24's manifest, scrubbed" "$(grep -c '<RIG_HOST> (<RIG_IP>)' "$P/res/e24-manifest.md")" "1"
+check "pull: AWS volume and instance ids never land in results/" \
+  "$(grep -rlE 'vol-0123456789abcdef0|i-0fedcba9876543210' "$P/res" | wc -l | tr -d ' ')/$(grep -c '<EBS-VOLUME> of <INSTANCE>' "$P/res/e24-manifest.md")" "0/1"
 check "pull: the chain's json, .done and logs, scrubbed" \
   "$(jget "$P/res/chain/A-e24-resident-seeds.json" 'd["n_max"]')/$([ -f "$P/res/chain/A-e24-resident.done" ] && echo "done")/$(cat "$P/res/chain/A-e24-resident/N320-s1.ladder.log")" \
   "448/done/ladder.sh on <RIG_HOST>: N=320 holds"
