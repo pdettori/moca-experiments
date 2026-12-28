@@ -544,15 +544,34 @@ def _pyplot():
     return plt
 
 
+def _robust_tail(ax, a, x):
+    """The tail panel from the robustness reading (SPEC §11, not sealed): per rung the pooled p95 of the worst group
+    with its bootstrap 95% interval as error bars, so the figure shows what the noise allows; a rung without a reading
+    falls back to the seed median, drawn hollow. False when the arm has no robustness reading at all."""
+    rb = {r["n"]: r["reading"] for r in x.get("robust") or [] if r.get("reading")}
+    if not rb:
+        return False
+    ns = sorted(rb)
+    vs = [rb[n]["p95"] for n in ns]
+    err = [[v - rb[n]["lo"] for n, v in zip(ns, vs)], [rb[n]["hi"] - v for n, v in zip(ns, vs)]]
+    ax.errorbar(ns, vs, yerr=err, color=ARM_COLOR[a], lw=2, marker="o", ms=8, mec=SURFACE, mew=2, capsize=4,
+                elinewidth=1.2, label=a)
+    rest = [(n, v) for n, v in _by_n(x["rows"], "tail_p95") if n not in rb]
+    if rest:
+        ax.plot(*zip(*rest), color=ARM_COLOR[a], lw=0, marker="o", ms=8, mfc="none", mew=1.5)
+    return True
+
+
 def figures(cells, out):
     """fig-cell-<C>.png per cell with rows, one panel per measure on a shared N axis, one line per arm (the median
-    over a rung's seeds); None, with a warning, without matplotlib."""
+    over a rung's seeds; the tail panel: the robustness reading's pooled p95 and its 95% interval, _robust_tail);
+    None, with a warning, without matplotlib."""
     plt = _pyplot()
     if plt is None:
         print("results.py: matplotlib is not installed: figures skipped", file=sys.stderr)
         return None
     paths = []
-    panels = (("p95 tail slowdown", "tail_p95", None), ("host CPU %", "host_cpu", None),
+    panels = (("p95 tail slowdown\n(pooled seeds, 95% interval)", "tail_p95", None), ("host CPU %", "host_cpu", None),
               ("core occupancy", "occ_lo", "occ_hi"), ("MemAvailable min (GiB)", "mem_avail_min_mib", None))
     for c in CELLS:
         if not cells.get(c):
@@ -561,6 +580,8 @@ def figures(cells, out):
         for ax, (title, key, key_hi) in zip(axs, panels):
             ax.set_facecolor(SURFACE)
             for a, x in cells[c].items():
+                if key == "tail_p95" and _robust_tail(ax, a, x):
+                    continue
                 pts = _by_n(x["rows"], key)
                 if key == "mem_avail_min_mib":
                     pts = [(n, v / 1024) for n, v in pts]

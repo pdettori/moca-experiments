@@ -836,3 +836,35 @@ def test_rule_sealed_results_unchanged():
     with open(os.path.join(HERE, "testdata", "rule-sealed-golden.json")) as fh:
         want = json.load(fh)
     assert len(got) == 24 and got == want
+
+
+class _Ax:
+    """A stand-in for a matplotlib axis that records the calls _robust_tail makes."""
+
+    def __init__(self):
+        self.calls = []
+
+    def errorbar(self, xs, ys, **kw):
+        self.calls.append(("errorbar", list(xs), list(ys), kw["yerr"]))
+
+    def plot(self, xs, ys, **kw):
+        self.calls.append(("plot", list(xs), list(ys), kw.get("mfc")))
+
+
+def test_robust_tail_plots_the_pooled_p95_with_its_interval_and_the_rest_hollow():
+    reading = lambda p95, lo, hi: {"p95": p95, "lo": lo, "hi": hi}
+    x = {"robust": [{"n": 512, "reading": reading(1.20, 1.17, 1.21)}, {"n": 768, "reading": reading(1.23, 1.22, 1.26)},
+                    {"n": 1024, "reading": None}],
+         "rows": [{"n": 512, "tail_p95": 1.205}, {"n": 768, "tail_p95": 1.27}, {"n": 1024, "tail_p95": 1.28}]}
+    ax = _Ax()
+    assert R._robust_tail(ax, "e24-lease", x) is True
+    kind, ns, vs, yerr = ax.calls[0]
+    assert (kind, ns, vs) == ("errorbar", [512, 768], [1.20, 1.23])
+    assert [round(e, 6) for e in yerr[0]] == [0.03, 0.01] and [round(e, 6) for e in yerr[1]] == [0.01, 0.03]
+    assert ax.calls[1] == ("plot", [1024], [1.28], "none")  # no reading at 1024: the seed median, hollow
+
+
+def test_robust_tail_falls_back_when_the_arm_has_no_reading():
+    ax = _Ax()
+    assert R._robust_tail(ax, "e24-sbx", {"robust": [], "rows": [{"n": 128, "tail_p95": 1.1}]}) is False
+    assert ax.calls == []
