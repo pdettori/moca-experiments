@@ -13,8 +13,9 @@
 # symlinks; from chain/ *.json, *.done, *.log, binaries.sha256 and capped-host.txt; and e24-manifest.md.
 # Before anything reaches the repo: a token scan of RAW_DIR (refuse on a hit); then, in a staging copy, the rig's
 # address, its hostname (full and short) and any ip-N-N-N-N name are replaced by <RIG_IP> and <RIG_HOST>, AWS volume
-# and instance ids by <EBS-VOLUME> and <INSTANCE>, and the copy is
-# scanned again for tokens, the address, hostnames and dotted private IPv4 addresses; on any hit nothing is copied (exit 1).
+# and instance ids by <EBS-VOLUME> and <INSTANCE>, and the copy is scanned again for tokens, the address, hostnames,
+# dotted private IPv4 addresses and AWS ids (vol<hex> serials, snap-, eni-, ami-, ARNs); on any hit nothing is copied
+# (exit 1).
 # Tests: E24_PULL_ROOT (a local directory standing in for the rig: absolute paths under it, the home in its home/, the
 # hostname in its etc/hostname) and E24_RESULTS (the repo's results directory).
 set -euo pipefail
@@ -70,16 +71,21 @@ HOSTRE='ip-[0-9]{1,3}(-[0-9]{1,3}){3}'
 # A dotted private IPv4 address (10/8, 172.16/12, 192.168/16) is not scrubbed: any one left refuses the copy (final review
 # M4; the chain's published logs include the bring-up setup logs). 127.0.0.1 is not one.
 PRIVRE='(^|[^0-9.])(10(\.[0-9]{1,3}){3}|172\.(1[6-9]|2[0-9]|3[01])(\.[0-9]{1,3}){2}|192\.168(\.[0-9]{1,3}){2})([^0-9]|$)'
+# The instance-id scrub needs a non-alphanumeric left boundary, so it never rewrites the tail of another token (xyzi-<hex>).
 SCRUB=(-e "s/$(esc "$RIG_IP")/<RIG_IP>/g" -e "s/$HOSTRE/<RIG_HOST>/g" -e "s/vol-[0-9a-f]{8,}/<EBS-VOLUME>/g"
-  -e "s/i-[0-9a-f]{12,}/<INSTANCE>/g")
-LEAKS="$TOKENS|$HOSTRE|$PRIVRE|$(esc "$RIG_IP")"
+  -e "s/(^|[^0-9A-Za-z])i-[0-9a-f]{12,}/\1<INSTANCE>/g")
+# AWS ids the scrub does not rewrite refuse the copy (fail closed): a volume id with or without its hyphen (the NVMe serial
+# is vol<hex>), instance, snapshot, ENI and AMI ids, and any ARN (it carries the account id). A bare 12-digit number is not
+# one: slice_memory_max in params.json and record.json is 12 digits.
+AWSRE='vol-?[0-9a-f]{8,}|(^|[^0-9A-Za-z])(i|snap|eni|ami)-[0-9a-f]{8,}|arn:aws:'
+LEAKS="$TOKENS|$HOSTRE|$PRIVRE|$AWSRE|$(esc "$RIG_IP")"
 if [ -n "$RHOST" ]; then
   SCRUB=(-e "s/$(esc "$RHOST")/<RIG_HOST>/g" -e "s/$(esc "${RHOST%%.*}")/<RIG_HOST>/g" "${SCRUB[@]}")
   LEAKS="$LEAKS|$(esc "${RHOST%%.*}")"
 fi
 find "$STG" -type f -exec sed -E -i.scrub "${SCRUB[@]}" {} + && find "$STG" -name '*.scrub' -type f -exec rm -f {} +
 if grep -rlE "$LEAKS" "$STG" 2>/dev/null; then
-  echo "pull.sh: a token, the rig's address or a hostname survived the scrub (above); nothing copied into the repo" >&2
+  echo "pull.sh: a token, the rig's address, a hostname or an AWS id survived the scrub (above); nothing copied into the repo" >&2
   exit 1
 fi
 (cd "$STG" && tar cf - .) | (cd "$RES" && tar xpf -)

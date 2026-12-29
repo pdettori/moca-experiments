@@ -1018,6 +1018,26 @@ for ok in 127.0.0.1 172.32.0.1 10.1.2 1.10.0.0.1 192.169.0.1; do
   out=$(prun "$P/res3" "$P/raw3" 2>&1)
   check "pull: $ok is not a private IPv4 address: pulled (exit 0)" "$?/$(cat "$P/res3/chain/bringup-setup.log")" "0/setup: listener $ok:9646"
 done
+# AWS ids the scrub does not rewrite refuse the copy: the NVMe serial (no hyphen), snapshot, ENI and AMI ids, an ARN.
+for leak in 'nvme0n1 Amazon Elastic Block Store vol0123456789abcdef0' \
+  '/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_vol0123456789abcdef0' 'from snap-0123456789abcdef0' \
+  'eni-0123456789abcdef0 attached' 'image ami-0123456789abcdef0' 'role arn:aws:iam::000000000000:role/x'; do
+  rm -rf "$P/res3" "$P/raw3"
+  mkdir -p "$P/res3"
+  echo "setup: $leak" >"$R/srv/e15/e24/bringup-setup.log"
+  out=$(prun "$P/res3" "$P/raw3" 2>&1)
+  check "pull: an AWS id the scrub misses ($leak) in a published file: exit 1, nothing in results/" \
+    "$?/$(find "$P/res3" -mindepth 1 | wc -l | tr -d ' ')/$(grep -c 'survived the scrub' <<<"$out")" "1/0/1"
+done
+# The instance-id scrub keeps a token whose tail only looks like one; a 12-digit slice_memory_max is not an AWS id.
+rm -rf "$P/res3" "$P/raw3"
+mkdir -p "$P/res3"
+echo 'setup: build xyzi-0123456789abcdef, host i-0123456789abcdef0' >"$R/srv/e15/e24/bringup-setup.log"
+echo '{"slice_memory_max": 206158430208}' >"$RD/N320-g900/params.json"
+out=$(prun "$P/res3" "$P/raw3" 2>&1)
+check "pull: xyzi-<hex> is not rewritten (i-<hex> after a space is), a 12-digit slice_memory_max passes" \
+  "$?/$(cat "$P/res3/chain/bringup-setup.log")/$(jget "$P/res3/runs/default/e24-resident/N320-g900/params.json" 'd["slice_memory_max"]')" \
+  "0/setup: build xyzi-0123456789abcdef, host <INSTANCE>/206158430208"
 
 if [ "$fails" = 0 ]; then
   echo "chain.test.sh: all checks passed"
