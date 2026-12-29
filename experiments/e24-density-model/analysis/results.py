@@ -362,7 +362,9 @@ ROBUST_METHOD = (
     "fewer than %d of them pooled into one group (condition 4 pools below %d); the worst group's p95. Its 95%% "
     "interval: %s bootstrap draws from random.Random(%d), calls resampled with replacement within each group, each "
     "draw's statistic the largest group p95; the interval is the draws' %sth and %sth percentiles (nearest rank). "
-    "A rung reads `hold` when the interval's top is ≤ %.2f, `fail` when its bottom is > %.2f, else `within noise`. "
+    "A rung reads `hold` when the interval's top is ≤ %.2f, `fail` when its bottom is > %.2f, else `within noise`; "
+    "a rung whose counted seeds mostly failed a non-tail rule (no failures, no refusals, pace or the short calls' "
+    "added latency) reads `fail` whatever its interval, the rule named in its row. "
     "N_max is then a range: below the first `fail` rung, from the highest `hold` rung to the highest rung. Rungs "
     "above the sealed first failure were not run, so a range with no `fail` rung (\"none run\") ends where the ladder "
     "stopped, not at a measured limit." % (T.ROBUST_MIN_CLASS, MIN_CLASS_LONG, "{:,}".format(T.ROBUST_DRAWS), T.ROBUST_SEED,
@@ -379,7 +381,8 @@ def robust_cell_table(c, arms):
                 lines.append("| %s | %d | %s | - | - | - | - (%s) |" % (a, r["n"], seeds, r["why"]))
                 continue
             lines.append("| %s | %d | %s | %s (%d) | %.3f | [%.3f, %.3f] | %s |" % (
-                a, r["n"], seeds, x["group"], x["n"], x["p95"], x["lo"], x["hi"], x["reading"]))
+                a, r["n"], seeds, x["group"], x["n"], x["p95"], x["lo"], x["hi"],
+                x["reading"] + (" (%s)" % r["nontail"] if r.get("nontail") else "")))
     return lines
 
 

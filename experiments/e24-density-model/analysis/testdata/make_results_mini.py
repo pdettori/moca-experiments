@@ -136,8 +136,11 @@ def rung(point, arm, n, tag, holds, lab, cpu, lo, hi, avail, tail, dts, duty, ev
     else:
         ev += [lease_start(-25, "vm-1", "k1"), lease_start(-25, "vm-2", "k2")]
     log(ev, d, "worker.log")
+    # rule.py's per-rule results: conditions 1-3 and 5 pass (the robustness reading reads them), condition 4 by tail
     rule = {"worst_tail_p95": tail, "holds": holds,
-            "e15_condition4": {"p95_excess_ms": 300.0 + 100 * tail, "limit_ms": 379.0, "pass": tail < 1.1}}
+            "e15_condition4": {"p95_excess_ms": 300.0 + 100 * tail, "limit_ms": 379.0, "pass": tail < 1.1},
+            "rules": {"no_failures": True, "no_refusals": True, "pace": True, "tail_slowdown": tail <= 1.25,
+                      "short_added": True}}
     verdict = {"holds": holds, "rule": rule, "rig_error": None,
                "label": None if holds else {"label": lab, "evidence": {"host_cpu_mean": cpu}},
                "guard": {"ok": True, "lease_ends": {"reset": ends}, "budget_evictions_delta": evictions,

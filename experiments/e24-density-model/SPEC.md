@@ -367,8 +367,9 @@ Also in `RESULTS.md` (user decision 2026-12-17):
   sealed verdicts, never replacing them, every cell gets a noise-aware reading of each rung: the long calls of all its
   seeds pooled, classes with fewer than 100 long calls pooled (instead of rule 4's 20), and a bootstrap 95% interval
   of the worst group's p95 (calls resampled within each group, 1,000 draws, seed 1). A rung reads `hold` when the
-  interval's top is ≤ 1.25, `fail` when its bottom is > 1.25, else `within noise`; N_max is then a range, from the
-  highest `hold` rung to the highest rung that is not `fail`. Why: in cell C every arm's tail at N = 768 sat within
+  interval's top is ≤ 1.25, `fail` when its bottom is > 1.25, else `within noise`, and a rung whose counted seeds
+  mostly failed a non-tail rule reads `fail`; N_max is then a range, from the highest `hold` rung to the highest rung
+  that is not `fail`. Why: in cell C every arm's tail at N = 768 sat within
   about 0.03 of 1.25, and the sealed per-seed verdicts turned that into a one-rung gap (lease below resident and sbx)
   that the pooled data does not show. Comparisons between arms in the report's text use this reading, with the sealed
   figure beside it. Since 2026-12-28 the figures' tail panel plots this reading (the pooled p95 with its interval as

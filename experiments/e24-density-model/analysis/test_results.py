@@ -671,14 +671,16 @@ def test_figure_lines_name_the_cell():
 
 # The robustness reading (SPEC §11, not sealed): pooled seeds, classes of >= 100 long calls, a bootstrap interval.
 
-def _robust_rung(runs, name, calls, base=None, point="default", arm="e24-resident"):
+def _robust_rung(runs, name, calls, base=None, point="default", arm="e24-resident", failed=()):
     """A rung dir under runs with what the reading reads (params' baseline_path, rung.sh's baseline.json copy,
-    calls.jsonl); its seeds.json rig path."""
+    calls.jsonl, e24-verdict.json's rule.rules: the failed rules False, the rest True); its seeds.json rig path."""
     d = runs / point / arm / name
     d.mkdir(parents=True)
     (d / "params.json").write_text(json.dumps({"baseline_path": "/srv/e15/runs/%s/%s/N1/baseline.json" % (point, arm)}))
     (d / "baseline.json").write_text(json.dumps(base or {"global_median_ms": 0.0, "class_medians": {}}))
     (d / "calls.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
+    rules = {r: r not in failed for r in ("no_failures", "no_refusals", "pace", "tail_slowdown", "short_added")}
+    (d / "e24-verdict.json").write_text(json.dumps({"holds": not failed, "rule": {"rules": rules}}))
     return "/srv/e15/runs/%s/%s/%s" % (point, arm, name)
 
 
@@ -773,6 +775,52 @@ def test_robust_rung_with_a_missing_seed_is_unread(tmp_path):
         "| e24-resident | 256 | 1, 2 | - | - | - | - (seed 2: calls.jsonl")
     r = T.robust_rung(str(runs), 256, [{"seed": 1, "dir": s1}])
     assert r["reading"]["n"] == 3
+
+
+def _nontail_rung(tmp_path, failed):
+    """Rung 512 of three seeds whose pooled tail holds (300 vcs calls at slowdown 1.0), seed i failing failed[i]."""
+    runs = tmp_path / "runs"
+    seeds = [{"seed": i + 1, "dir": _robust_rung(runs, "N512-s%d" % (i + 1), [_long("vcs", 10000)] * 100, failed=f)}
+             for i, f in enumerate(failed)]
+    return T.robust_rung(str(runs), 512, seeds)
+
+
+def test_robust_rung_fails_when_most_seeds_failed_a_nontail_rule(tmp_path):
+    """The pooled tail holds, but 2 of 3 counted seeds failed no_refusals: the rung reads fail, the rule named in its
+    row, and the robustness range ends there."""
+    r = _nontail_rung(tmp_path, [("no_refusals",), (), ("no_refusals",)])
+    x = r["reading"]
+    assert (x["lo"], x["hi"], x["tail_reading"], x["reading"]) == (1.0, 1.0, "hold", "fail")
+    assert r["nontail"] == "no_refusals on 2 of 3 seeds" and r["why"] is None
+    assert row("\n".join(R.robust_cell_table("A", {"e24-resident": {"robust": [r]}})), "e24-resident", "512") == [
+        "e24-resident", "512", "1, 2, 3", "vcs (300)", "1.000", "[1.000, 1.000]", "fail (no_refusals on 2 of 3 seeds)"]
+    assert T.robust_range([r]) == {"low": None, "high": None, "end": "fail", "at": 512}
+    # different rules on different seeds: still a majority of seeds, each rule counted
+    r = _nontail_rung(tmp_path / "mixed", [("pace",), ("no_failures", "short_added"), ()])
+    assert r["reading"]["reading"] == "fail" and r["nontail"] == (
+        "no_failures on 1 of 3 seeds, pace on 1 of 3 seeds, short_added on 1 of 3 seeds")
+
+
+def test_robust_rung_a_nontail_failure_on_a_minority_reads_as_the_tail(tmp_path):
+    """1 of 3 seeds failed no_refusals (as A′ sbx N = 512's seed 1 failed no_failures): the interval decides. A failed
+    tail_slowdown is condition 4's, which the interval already reads; an unjudged rule (None) is not a failure."""
+    r = _nontail_rung(tmp_path, [("no_refusals",), (), ()])
+    assert r["reading"]["reading"] == "hold" and "tail_reading" not in r["reading"] and r["nontail"] is None
+    assert row("\n".join(R.robust_cell_table("A", {"e24-resident": {"robust": [r]}})), "e24-resident", "512")[-1] == "hold"
+    r = _nontail_rung(tmp_path / "tail", [("tail_slowdown",)] * 3)
+    assert r["reading"]["reading"] == "hold" and r["nontail"] is None
+    v = tmp_path / "tail" / "runs" / "default" / "e24-resident" / "N512-s1" / "e24-verdict.json"
+    v.write_text(json.dumps({"rule": {"rules": {"no_failures": None, "no_refusals": True, "pace": True,
+                                                "short_added": None}}}))
+    assert T.seed_nontail_fails(str(v.parent)) == []
+
+
+def test_robust_rung_without_a_seed_verdict_is_unread(tmp_path):
+    runs = tmp_path / "runs"
+    s1 = _robust_rung(runs, "N512", [_long("vcs", 10000)])
+    os.remove(T.local_dir(str(runs), s1) + "/e24-verdict.json")
+    r = T.robust_rung(str(runs), 512, [{"seed": 1, "dir": s1}])
+    assert r["reading"] is None and r["why"].startswith("seed 1: e24-verdict.json")
 
 
 def _ladder(*readings, start=128):

@@ -398,6 +398,7 @@ ROBUST_MIN_CLASS = 100  # SPEC §11's robustness reading: a class with fewer lon
 ROBUST_DRAWS, ROBUST_SEED = 1000, 1  # bootstrap draws, random.Random's seed (a fresh generator per rung)
 ROBUST_CI = (2.5, 97.5)  # the interval: these percentiles (holds.percentile, nearest rank) of the draws
 HOLD, FAIL, NOISE = "hold", "fail", "within noise"
+NONTAIL_RULES = ("no_failures", "no_refusals", "pace", "short_added")  # the sealed rules besides condition 4 (rule.py)
 
 
 def seed_slowdowns(d):
@@ -408,6 +409,13 @@ def seed_slowdowns(d):
     base = judge._read_json(judge._baseline_path(d, params))
     calls = judge._read_jsonl(os.path.join(d, "calls.jsonl"))
     return [(c.get("class"), rule.slowdown(c, base)) for c in rule.long_calls_of(calls)]
+
+
+def seed_nontail_fails(d):
+    """[rule, ...]: the NONTAIL_RULES rung d's sealed verdict failed (e24-verdict.json's rule.rules False; an
+    unjudged None is not a failure). RigError or KeyError when the verdict or a rule is missing."""
+    rules = judge._read_json(os.path.join(d, judge.VERDICT))["rule"]["rules"]
+    return [r for r in NONTAIL_RULES if rules[r] is False]
 
 
 def robust_verdict(lo, hi):
@@ -452,19 +460,28 @@ def robust_reading(pairs, min_class=ROBUST_MIN_CLASS):
 def robust_rung(runs, n, seeds):
     """The robustness reading of rung N from its seeds.json seed entries (the records the sealed verdict counted, a
     grace re-run's or a drift repeat's as the entry names it): their long calls pooled in the entries' order.
-    {"n", "seeds": [seed, ...], "reading": robust_reading or None, "why"}: a seed whose record cannot be read leaves
-    the rung unread (never a partial pool), "why" naming it."""
-    out = {"n": n, "seeds": [s.get("seed") for s in seeds], "reading": None, "why": None}
-    pairs = []
+    {"n", "seeds": [seed, ...], "reading": robust_reading or None, "why", "nontail"}: a seed whose record or verdict
+    cannot be read leaves the rung unread (never a partial pool), "why" naming it. When most of the seeds failed a
+    non-tail rule (seed_nontail_fails), the rung reads FAIL whatever the interval says: the interval's own reading
+    is kept as the reading's "tail_reading" and "nontail" names the rules ("no_refusals on 2 of 3 seeds"); else
+    "nontail" is None."""
+    out = {"n": n, "seeds": [s.get("seed") for s in seeds], "reading": None, "why": None, "nontail": None}
+    pairs, fails = [], []
     for s in seeds:
         try:
-            pairs += seed_slowdowns(local_dir(runs, s["dir"]))
+            d = local_dir(runs, s["dir"])
+            pairs += seed_slowdowns(d)
+            fails.append(seed_nontail_fails(d))
         except (judge.RigError, OSError, KeyError, TypeError, AttributeError) as e:
             out["why"] = "seed %s: %s" % (s.get("seed"), e)
             return out
-    out["reading"] = robust_reading(pairs)
-    if out["reading"] is None:
+    out["reading"] = x = robust_reading(pairs)
+    if x is None:
         out["why"] = "no long call"
+    elif 2 * sum(1 for f in fails if f) > len(seeds):
+        out["nontail"] = ", ".join("%s on %d of %d seeds" % (r, k, len(seeds))
+                                   for r, k in ((r, sum(r in f for f in fails)) for r in NONTAIL_RULES) if k)
+        x["tail_reading"], x["reading"] = x["reading"], FAIL
     return out
 
 
