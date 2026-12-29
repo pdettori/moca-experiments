@@ -7,7 +7,7 @@ the sealed `predictions*.json`, and the analysis code. The raw traces are only n
 re-derive those summaries from scratch.
 
 They are published as release assets of this repository, one archive per experiment arm.
-E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`); E21's as `data-v10`; E19's as `data-v11`; E22's as `data-v12`; E23's as `data-v13`. E17's derived results are in git under
+E17's raw rung traces are published as `data-v3` (E17a), `data-v5` (E17b) and `data-v6` (E17c), below; E20's as `data-v9` (superseding `data-v8`); E21's as `data-v10`; E19's as `data-v11`; E22's as `data-v12`; E23's as `data-v13`; E24's as `data-v14`. E17's derived results are in git under
 `experiments/e17-lease/results/`.
 The `data-v1` and `data-v2` archives were built before the 2026-11 experiments/ reorganization,
 so their members still use the old paths (`e15/results/...`, `e16/results/...`). The fetch
@@ -338,6 +338,56 @@ The file list is `data/e23.files`. To rebuild the derived records, run from `res
 
 This was verified on 2026-12-16 with E23's analysis, which the results PR holds.
 
+### E24 rung traces (`data-v14`)
+
+Every E24 run, pulled from the AWS metal rig on 2026-12-28 (moca `55236bf1`, `experiments/e24-density-model`): cells
+A, A′, B and C, their calibrations, the §9 turbo-off check and the information runs. **Raw files only**, as `data-v9`
+to `data-v13`. Under `experiments/e24-density-model/results/raw/`:
+
+- `runs/<point>/<arm>/<rung>/`: every E24 rung directory, 405 of them, as `rung.sh` wrote it under the rig's
+  `/srv/e15/runs/`. The points are `default` (cells A and B), `lowduty` (cell C) and `pin2700` (cell A′). The arms are
+  `e24-resident`, `e24-sbx`, `e24-lease` and `control`. The directories hold:
+  - the N = 1 calibration seeds and class probes, with the probe corpora (`probe-corpora/`);
+  - the smoke and banner rungs;
+  - the ladders, their seeds and repeats;
+  - the grace re-runs (`-g300`, `-g900`), and the 8 symlinks that name the counted re-run;
+  - superseded attempts (`.prev-*`, and `.ap-stopped-*` from the stopped first A′ run);
+  - the information rungs (`-info`), the §9 rungs (`-noturbo`), the power test's (`-pwr`) and the control rungs.
+
+  Each rung has its `calls.jsonl`, `samples.jsonl`, `sessions.jsonl`, `driver-cpu.jsonl` and the driver's log. Nearly
+  all have `worker.log`, `worker.env` (the worker's settings: paths, limits and loopback addresses, no key material),
+  the relay's log, `params.json` and `record.json`. Where the chain judged the rung, it has the judge's
+  `e24-verdict.json`. Most also have `perf.jsonl`. Lease and resident rungs have `lease-tail.jsonl`, and resident
+  rungs `resets.jsonl`. `worker.raw.log` (the same log pre-normalization) is not included, as in `data-v3`.
+- `chain/`: the rig's `/srv/e15/e24`. It holds the per-cell `seeds.json` files and the per-call ladder directories
+  (`<cell>-<arm>/`), the stage `.done` files and logs, and the acknowledged-none files. It also holds the binaries'
+  hashes, the §9 and information logs, and the library measurements (`library/shipped`, `library/pin2700`). The power
+  test's turbostat samples and rung logs are in `pwr/`, and the stopped first A′ run's files in `ap-stopped-*`.
+- `e24-manifest.md`: the E24 rig change manifest, with the data volume's id replaced by `<EBS-VOLUME>`.
+
+The files are plain. Uncompressed, the members total 7.1 GB (7,110,919,718 bytes).
+
+| Archive                           | Files | Size   | Extracts under                                                            | sha256                                                             |
+| --------------------------------- | ----- | ------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `moca-experiments-e24-raw.tar.gz` | 6832  | 667 MB | `experiments/e24-density-model/results/raw/` (members carry full paths)   | `a192ab16099fdb4a1fabc09b6d35602aaf5bbd571cc71f7690f40f7c8dd80da2` |
+
+The file list is `data/e24.files`: 6,824 files and the 8 symlinks. To rebuild the derived records, run from
+`results/raw/` with E24's analysis, `experiments/e24-density-model/analysis/`:
+
+1. **Verdicts.** Run `judge.py runs/<point>/<arm>/<rung> <arm>` on a ladder rung (`--guard-only` on the N = 1 seeds
+   and class probes). It rewrites the rung's `e24-verdict.json`, which then equals the committed
+   `results/runs/<point>/<arm>/<rung>/e24-verdict.json`.
+2. **Report.** `results.py runs /tmp/out` reads `chain/` beside `runs/` and writes `RESULTS.md`, `vm-age/` and the
+   figures. It takes about 7 hours. Its parts can be run alone. `results_tables.robust_rung` on a cell's `seeds.json`
+   rungs gives that cell's robustness rows. `results_tables.freq_slowdown` and `results.freq_info` give the §9 rows.
+3. **Power test.** `experiments/e24-density-model/results/chain/pwr/pwr_an.py` prints the report's power-test table.
+   First point its rig paths at `runs/` and `chain/pwr/`.
+
+This was verified on 2026-12-29 with the analysis at `cfc9378` (#64), without running `results.py` in full. All 66
+counted and §9 rungs re-judge to their committed verdicts: every seed of cells A, A′, B and C, and both `-noturbo`
+rungs. Cell C's robustness rows and summary rows equal `RESULTS.md`, and so do the §9 rows and the turbo-off clock.
+The power test's table equals the report's. Its two `-pwr` rungs have no committed verdict.
+
 ### Analysis inputs (`data-v2`)
 
 The tracelab analysis (`analysis/tracelab/`) also needs the E15 AWS preliminary results and the
@@ -356,7 +406,7 @@ the analysis; `data/fetch-data.sh` covers the per-experiment archives only.
 
 ```bash
 data/fetch-data.sh            # all archives
-data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20, e21, e19, e22, e23)
+data/fetch-data.sh e16-sbx    # one archive (e15-metal, e16-resident-inf, e16-sbx, e17-pycache, baseline, e17b, e17c, e17d, e20, e21, e19, e22, e23, e24)
 ```
 
 The script downloads from the release, verifies the sha256 against this table, and extracts
@@ -372,7 +422,7 @@ at the repo root. It refuses to extract an archive whose checksum does not match
 | `driver-cpu.jsonl`                  | driver process CPU samples                                 |
 | `worker.log`, `worker.log.gz`       | worker log for the run                                     |
 
-Only `data-v7` to `data-v13` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
+Only `data-v7` to `data-v14` ship the files plain (`samples.jsonl`, `worker.log`, no `.gz`); every earlier archive gzips them.
 
 Files with the same names under `experiments/e15-session-density/results/calibration/` and `experiments/e16-low-duty/results/calibration/`,
 `experiments/e16-low-duty/results/control/` are small and stay in git.

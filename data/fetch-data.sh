@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Download the raw experiment archives from the data-v1/v3/v4/v5/v6/v7/v9/v10/v11/v12/v13 releases, verify their sha256, and
+# Download the raw experiment archives from the data-v1/v3/v4/v5/v6/v7/v9/v10/v11/v12/v13/v14 releases, verify their sha256, and
 # unpack them into the experiment directories. See data/MANIFEST.md.
 #
 # The data-v1 archives were built before the 2026-11 experiments/ reorganization, so their
 # members still carry the old paths (e15/results/..., e16/results/...); dest_of/member_of map
 # them. data-v3 already uses the new layout.
-#   data/fetch-data.sh [name ...]     names: e15-metal e16-resident-inf e16-sbx e17-pycache baseline e17b e17c e17d e20 e21 e19 e22 e23 (default: all)
+#   data/fetch-data.sh [name ...]     names: e15-metal e16-resident-inf e16-sbx e17-pycache baseline e17b e17c e17d e20 e21 e19 e22 e23 e24 (default: all)
 set -euo pipefail
 
 REPO="${MOCA_EXPERIMENTS_REPO:-rossoctl/moca-experiments}"
@@ -28,6 +28,7 @@ sha_of() {
     e19) echo 9e2961a3242bdc11cd17613ea3ff7b21526f8cdd87eb703bcdd155a33e18424b ;;
     e22) echo 6b6d8aca6d1a50180b28634f5cdfcc2ae42fade8a4f5b6e8897636ac72b850f7 ;;
     e23) echo 293a579f488311748f1aee3d3b09c0f1a43591a40818857e3521498d9355fb46 ;;
+    e24) echo a192ab16099fdb4a1fabc09b6d35602aaf5bbd571cc71f7690f40f7c8dd80da2 ;;
     *) return 1 ;;
   esac
 }
@@ -44,6 +45,7 @@ tag_of() {
     e19) echo data-v11 ;;
     e22) echo data-v12 ;;
     e23) echo data-v13 ;;
+    e24) echo data-v14 ;;
     *) return 1 ;;
   esac
 }
@@ -53,7 +55,7 @@ dest_of() {
     e16-resident-inf) echo experiments/e16-low-duty/results/resident-inf ;;
     e16-sbx) echo experiments/e16-low-duty/results/sbx ;;
     e17-pycache) echo experiments/e17-lease/results/raw/pycache ;;
-    baseline|e17b|e17c|e17d|e20|e21|e19|e22|e23) echo . ;;
+    baseline|e17b|e17c|e17d|e20|e21|e19|e22|e23|e24) echo . ;;
     *) return 1 ;;
   esac
 }
@@ -63,7 +65,7 @@ member_of() {
     e16-resident-inf) echo e16/results/resident-inf ;;
     e16-sbx) echo e16/results/sbx ;;
     e17-pycache) echo experiments/e17-lease/results/raw/pycache ;;
-    baseline|e17b|e17c|e17d|e20|e21|e19|e22|e23) echo . ;;
+    baseline|e17b|e17c|e17d|e20|e21|e19|e22|e23|e24) echo . ;;
     *) return 1 ;;
   esac
 }
@@ -71,7 +73,7 @@ member_of() {
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=(e15-metal e16-resident-inf e16-sbx e17-pycache baseline e17b e17c e17d e20 e21 e19 e22 e23)
+[ ${#names[@]} -gt 0 ] || names=(e15-metal e16-resident-inf e16-sbx e17-pycache baseline e17b e17c e17d e20 e21 e19 e22 e23 e24)
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -91,7 +93,7 @@ for n in "${names[@]}"; do
   tar -xzf "$tmp/$f" -C "$tmp/x"
   dest="$(dest_of "$n")"; member="$(member_of "$n")"
   if [ "$member" = "." ]; then
-    # members already carry full repo-relative paths (baseline, e17b, e17c, e17d, e20, e21, e19, e22, e23)
+    # members already carry full repo-relative paths (baseline, e17b, e17c, e17d, e20, e21, e19, e22, e23, e24)
     tar -xzf "$tmp/$f" -C "$ROOT"
     echo "extracted $n at the repo root"
   else
