@@ -23,7 +23,7 @@
 #                       its own point pin2700 (E15's points.sh: default's corpus and template, the library re-measured
 #                       at the pin; rung.sh runs it only while every policy is pinned at 2700000 kHz), the clock pinned
 #                       for the whole cell: cpu0's base_frequency read once (absent: a rig error, nothing run); turbo.sh
-#                       pin E24_AP_PIN_KHZ (default 2700000); baseline.sh pin2700 ARM per arm, each live as pinned
+#                       pin E24_AP_PIN_KHZ (2700000, its only value); baseline.sh pin2700 ARM per arm, each live pinned
 #                       ($OUT/baseline-pin2700-ARM.live; steps Ap-pin2700-ARM, turbo log Ap-pin2700-turbo.log); the
 #                       ap_sealed check (below); cell A's ladders at point pin2700, three arms, with seeds, tag prefix
 #                       p, no control rung (A2 is cell A's). Ap writes and renames nothing of the default point (ruling
@@ -55,10 +55,12 @@
 # in capped-host.txt); predictions.json "sealed" for A, freq and Ap, "capped_sealed" for B and C (ruling R1). Ap's own
 # "ap_sealed" (cells.Ap) is checked after its calibrations, before its first measured rung: SPEC §10.1 writes cells.Ap
 # from A′'s pinned-clock calibration, so an unsealed Ap calibrates, then refuses (exit 2, the pin released; ruling R27).
-# Ap refuses a non-numeric E24_AP_PIN_KHZ. Before a step runs, the N = 1 baseline it is judged on must be live
-# ($OUT/baseline-POINT-ARM.live: full, noturbo, pinned or capped, written by the baseline steps; freq and cal-capped
-# replace default/e24-resident's; Ap writes pin2700's only). One clock mode at a time (turbo.sh): freq's turbo.sh off
-# while Ap's pin is still recorded fails (exit 3, a TURBO FAILED line saying so), as does Ap's pin while freq's off is.
+# Ap refuses a non-numeric E24_AP_PIN_KHZ, and any other than points.sh's E15_P_PIN_KHZ for pin2700 (2700000: rung.sh
+# runs no rung unless every policy sits there), before the pin. Before a step runs, the N = 1 baseline it is judged on
+# must be live ($OUT/baseline-POINT-ARM.live: full, noturbo, pinned or capped, written by the baseline steps; freq and
+# cal-capped replace default/e24-resident's; Ap writes pin2700's only). One clock mode at a time (turbo.sh): freq's
+# turbo.sh off while Ap's pin is still recorded fails (exit 3, a TURBO FAILED line saying so), as does Ap's pin while
+# freq's off is.
 #
 # Cells (SPEC §7): ladder A/B/A′ 128 192 256 320 384 448 512 576 640 768 896 1024, warm-up 1200 s; C 512 768 1024 1280 1536
 # 1792 2048 2560 3072, warm-up 3600 s. Start: two rungs below predictions.json cells[CELL][ARM].range[0], clamped to the
@@ -130,6 +132,7 @@ MDELTA=${E24_MEASURED_DELTA:-python3 $SRC/e16/rig/measured_delta.py}
 CL="python3 $HERE/chainlib.py"
 IL="python3 $HERE/infolib.py"
 AP_PIN_KHZ=${E24_AP_PIN_KHZ:-2700000}
+POINT_PIN_KHZ=2700000 # E15's points.sh: E15_P_PIN_KHZ at point pin2700, which rung.sh requires of every policy
 AP_POINT=pin2700 # cell A′'s point (E15's points.sh; SPEC §6, revision 2026-12-22b)
 LADDER_AB=(128 192 256 320 384 448 512 576 640 768 896 1024)
 LADDER_C=(512 768 1024 1280 1536 1792 2048 2560 3072)
@@ -634,6 +637,8 @@ Ap)
     exit 0
   fi
   [[ "$AP_PIN_KHZ" =~ ^[1-9][0-9]*$ ]] || refuse - "E24_AP_PIN_KHZ '$AP_PIN_KHZ' is not a whole number of kHz"
+  [ "$AP_PIN_KHZ" = "$POINT_PIN_KHZ" ] || refuse - "E24_AP_PIN_KHZ $AP_PIN_KHZ is not points.sh's E15_P_PIN_KHZ" \
+    "$POINT_PIN_KHZ for point $AP_POINT: rung.sh would refuse every rung at that pin; nothing run, nothing pinned"
   # the clock check's base frequency (SPEC §6), read once: without it no rung's clock can be checked
   BASE_KHZ=$(cat "$SYS/devices/system/cpu/cpu0/cpufreq/base_frequency" 2>/dev/null)
   if ! [[ "$BASE_KHZ" =~ ^[1-9][0-9]*$ ]]; then

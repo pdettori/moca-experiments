@@ -669,10 +669,22 @@ check "Ap: an arm outside its three: usage, exit 2" "$?/$(calls)" "2/"
 out=$(OUT_AT=$O4 E24_AP_PIN_KHZ=2.7GHz run Ap 2>&1)
 check "Ap: E24_AP_PIN_KHZ not a whole number of kHz: refused, nothing run" \
   "$?/$(grep -c "REFUSED: E24_AP_PIN_KHZ '2.7GHz' is not a whole number of kHz" <<<"$out")/$(calls)" "2/1/"
+# points.sh hard-codes pin2700's clock and rung.sh runs a rung only at it: any other pin is refused before the pin
+for khz in 2600000 3000000; do
+  out=$(OUT_AT=$O4 E24_AP_PIN_KHZ=$khz run Ap 2>&1)
+  check "Ap: E24_AP_PIN_KHZ $khz is not points.sh's 2700000: refused before the pin, nothing run" \
+    "$?/$(grep -c "REFUSED: E24_AP_PIN_KHZ $khz is not points.sh's E15_P_PIN_KHZ 2700000 for point pin2700" <<<"$out")/$(calls)/$(pol)" \
+    "2/1//800000/3800000"
+done
+check "chain.sh's pin is points.sh's pin2700 E15_P_PIN_KHZ" \
+  "$(grep -c '^    E15_P_PIN_KHZ=2700000$' "$RIG/../../e15-session-density/rig/points.sh")/$(grep -c '^POINT_PIN_KHZ=2700000 ' "$CHAIN")" "1/1"
 mv "$BASEF" "$T/basef.keep"
 out=$(OUT_AT=$O4 run Ap 2>&1)
 check "Ap without cpu0's base_frequency: a rig error before the pin, nothing run" \
   "$?/$(grep -c '^E24 Ap - RIG_ERROR no base_frequency in .*cpu0/cpufreq/base_frequency' <<<"$out")/$(calls)/$(pol)" "1/1//800000/3800000"
+out=$(OUT_AT=$O4 E24_AP_PIN_KHZ=2700000 run Ap 2>&1)
+check "Ap: E24_AP_PIN_KHZ=2700000 set explicitly passes the pin guards (to the base_frequency check)" \
+  "$?/$(grep -c 'REFUSED' <<<"$out")/$(grep -c 'RIG_ERROR no base_frequency' <<<"$out")" "1/0/1"
 mv "$T/basef.keep" "$BASEF"
 # SPEC §10.1: cells.Ap is written from A′'s pinned-clock calibrations, sealed before A′'s first measured rung
 pred true false false
