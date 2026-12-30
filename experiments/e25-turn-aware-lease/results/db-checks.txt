@@ -1,0 +1,8 @@
+{"sessions": "all", "provider": "all", "n": 83328, "p50_s": 87, "p90_s": 919}
+{"sessions": "all", "provider": "claude", "n": 48248, "p50_s": 120, "p90_s": 916}
+{"sessions": "all", "provider": "codex", "n": 35080, "p50_s": 60, "p90_s": 921}
+{"sessions": "e25", "provider": "all", "n": 65859, "p50_s": 122, "p90_s": 1144}
+{"sessions": "e25", "provider": "claude", "n": 45702, "p50_s": 127, "p90_s": 909}
+{"sessions": "e25", "provider": "codex", "n": 20157, "p50_s": 113, "p90_s": 1582}
+{"turn_audit": {"new_turn_rounds": 25013, "new_turn_with_user": 15094, "new_turn_no_input": 9302, "new_turn_other": 617, "steers": 3627, "steers_starting_new_turn": 1567, "steer_new_turn_share": 0.4320374965536256}}
+{"turn_end_waits": {"all": {"n": 52198, "from_output_p50_p90_s": [209.298, 1400.772], "from_any_event_p50_p90_s": [202.007, 1349.564]}, "claude": {"n": 36618, "from_output_p50_p90_s": [223.883, 1084.845], "from_any_event_p50_p90_s": [223.883, 1084.845]}, "codex": {"n": 15580, "from_output_p50_p90_s": [182.073, 2012.184], "from_any_event_p50_p90_s": [167.444, 1857.117], "usage_report_lag_p50_p90_p99_s": [0.034, 0.086, 1032.212]}}}

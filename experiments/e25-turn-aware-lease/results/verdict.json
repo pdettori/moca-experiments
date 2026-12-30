@@ -1,0 +1,22 @@
+{
+ "criteria": {
+  "1_pick": "fixed 270s",
+  "2_at_least_120s": true,
+  "3_saves_10pct": false,
+  "4_boot_80pct": false,
+  "4_rule_a_h1800_near": false
+ },
+ "saving_pct": 3.620351468932803,
+ "boot_share": 0.115,
+ "other_picks": {
+  "rule_a": "fixed 240s",
+  "h1800": "fixed 600s"
+ },
+ "failed": [
+  "3_saves_10pct",
+  "4_boot_80pct",
+  "4_rule_a_h1800_near"
+ ],
+ "change_default": false,
+ "default": "fixed 300s"
+}

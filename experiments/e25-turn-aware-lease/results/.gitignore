@@ -1,0 +1,12 @@
+# Committed: the files RESULTS.md names, the manifest and SHA256SUMS. The rest regenerate with ../run.sh;
+# check them with: shasum -a 256 -c SHA256SUMS
+*
+!.gitignore
+!SHA256SUMS
+!score-main.json
+!verdict.json
+!verdict-noloop.json
+!repro.json
+!manifest.json
+!corpus-report-h7200.json
+!db-checks.txt
