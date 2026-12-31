@@ -355,11 +355,11 @@ echo "pincheck \$*" >>"\$STUB_CALLS"
 E15_ROOT=$T/e15-rig-test.root E15_TEST_ROOT=$T/e15-rig-test.root bash -c '. "\$1/lib.sh" && e15_pin_bad "\$2"' _ "$E15R" "\$1"
 S
 chmod +x "$T/pincheck"
-for c in slice-stop setup mdelta apt-mark df midduty hostlive nscost; do
+for c in slice-stop setup mdelta grubdefault df midduty hostlive nscost; do
   # shellcheck disable=SC2016 # the stub's body, expanded when it runs
   printf '#!/usr/bin/env bash\necho "%s $*" >>"$STUB_CALLS"\n' "$c" >"$T/$c"
 done
-echo 'echo "linux-image-6.8.0-155-generic"' >>"$T/apt-mark"
+echo 'echo "set default=\"gnulinux-advanced-x>gnulinux-6.8.0-155-generic-advanced-x\""' >>"$T/grubdefault"
 echo 'echo "  ok: host wrapper: a killed process group leaves no child (live)"' >>"$T/hostlive"
 echo 'echo "nscost: unshare -m true: 0 overlays 1.20 ms, 500 overlays 9.80 ms (median of 5)"' >>"$T/nscost"
 echo '{"band": [0.03, 0.05], "sessions": 412}' >"$T/root/corpora/midduty/band.json"
@@ -370,7 +370,7 @@ echo 'exit 1' >>"$T/mdelta"
 # shellcheck disable=SC2016 # the stub's body, expanded when it runs
 printf '#!/usr/bin/env bash\necho "sudo $*" >>"$STUB_CALLS"\nexit 1\n' >"$T/path/sudo"
 chmod +x "$T"/chrt "$T"/stress-ng "$T"/checkp "$T"/turbo "$T"/smt "$T"/cstates "$T"/rung "$T"/judge "$T"/baseline "$T"/classprobe "$T"/cap "$T"/c1e "$T"/cstate \
-  "$T"/taskset "$T"/slice-stop "$T"/setup "$T"/mdelta "$T"/apt-mark "$T"/df "$T"/midduty "$T"/hostlive "$T"/nscost "$T"/path/sudo
+  "$T"/taskset "$T"/slice-stop "$T"/setup "$T"/mdelta "$T"/grubdefault "$T"/df "$T"/midduty "$T"/hostlive "$T"/nscost "$T"/path/sudo
 mkfifo "$T/burn.fifo" "$T/burn.up"
 for f in calls rscen ascen jscen xscen dscen cscen mscen pscen burn.pids; do : >"$T/$f"; done
 for b in microvm-worker-e24 null-responder-e24 e15-driver-e24 e26-worker; do echo "$b v1" >"$T/bin/$b"; done
@@ -410,7 +410,7 @@ run() {
     E26_RUNG="$T/rung" E26_BASELINE="$T/baseline" E26_CLASSPROBE="$T/classprobe" E26_SETUP="$T/setup" E26_JUDGE="$T/judge" \
     E26_VERDICT="python3 $T/verdict.py" E26_SMT="$T/smt" E26_CSTATES="$T/cstates" E26_CSTATE="$T/cstate" E26_C1E="$T/c1e" \
     E26_TURBO="$T/turbo" E26_CAP="$T/cap" E26_CHRT="$T/chrt" E26_CHECK_PREDICTIONS="${CHECKP_REAL:-$T/checkp}" E26_MEASURED_DELTA="$T/mdelta" E26_SLICE_STOP="$T/slice-stop" E26_STRESS_NG="${SNG:-}" \
-    E26_PINCHECK="$T/pincheck" E26_TASKSET="$T/taskset" E26_MIDDUTY="$T/midduty" E26_APT_MARK="$T/apt-mark" E26_DF="$T/df" E26_HOST_LIVE_TEST="$T/hostlive" E26_NSCOST="$T/nscost 500" \
+    E26_PINCHECK="$T/pincheck" E26_TASKSET="$T/taskset" E26_MIDDUTY="$T/midduty" E26_GRUB_DEFAULT="$T/grubdefault" E26_KERNEL=6.8.0-155-generic E26_DF="$T/df" E26_HOST_LIVE_TEST="$T/hostlive" E26_NSCOST="$T/nscost 500" \
     bash "$CHAIN" "$@"
 }
 reset() {
@@ -911,8 +911,8 @@ echo Y >"$T/sys/module/overlay/parameters/index"
 out=$(run bringup 2>&1)
 check "bringup: exit 0, the host shipped after it" "$?/$(host_state)/$([ "$(shipped_sum)" = "$SHIPPED" ] && echo shipped)" "0/on/0/0/0/shipped"
 check "bringup: the checks in order (midduty before setup, so setup.sh 8d records its corpus; live tests, X1 dry run, c1e, cpuidle deep and shallow)" \
-  "$(calls_of apt-mark df midduty setup hostlive nscost smt turbo pincheck c1e cstates cstate)" \
-  "apt-mark showhold;df $T/root;midduty ;setup ;hostlive ;nscost 500;smt off;turbo pin 2700000;pincheck 2700000;turbo status;turbo unpin;smt on;c1e status;cstates deep;cstate start bringup-cpuidle-deep 60;cstates base;cstates shallow;cstate start bringup-cpuidle-shallow 60;cstates base;"
+  "$(calls_of grubdefault df midduty setup hostlive nscost smt turbo pincheck c1e cstates cstate)" \
+  "grubdefault ;df $T/root;midduty ;setup ;hostlive ;nscost 500;smt off;turbo pin 2700000;pincheck 2700000;turbo status;turbo unpin;smt on;c1e status;cstates deep;cstate start bringup-cpuidle-deep 60;cstates base;cstates shallow;cstate start bringup-cpuidle-shallow 60;cstates base;"
 check "bringup: rung.sh's own pin check (lib.sh e15_pin_bad) passes on the SMT-off pinned host (48 online), and the snapshot is written" \
   "$(grep -c "rung.sh's pin check: pinned (SMT off)" "$T/out/bringup-x1dry.log")/$(wc -l <"$T/out/bringup-policies.shipped" | tr -d ' ')" "1/96"
 check "bringup records the per-Exec unshare -m cost with 500 overlays mounted (nscost.sh)" \
@@ -925,8 +925,16 @@ reset
 echo "e15-driver-e24 v2" >"$T/bin/e15-driver-e24"
 out=$(run bringup 2>&1)
 check "bringup: E24's binaries not as E24's bring-up recorded them: fails first, HALT, no binaries.sha256" \
-  "$?/$(calls_of apt-mark setup smt)/$([ -e "$T/out/binaries.sha256" ] && echo sha)/$(grep -c '^bringup - .* bring-up check e24-sha failed' "$T/out/HALT")" "1///1"
+  "$?/$(calls_of grubdefault setup smt)/$([ -e "$T/out/binaries.sha256" ] && echo sha)/$(grep -c '^bringup - .* bring-up check e24-sha failed' "$T/out/HALT")" "1///1"
 echo "e15-driver-e24 v1" >"$T/bin/e15-driver-e24"
+reset
+cp "$T/grubdefault" "$T/grubdefault.keep"
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\necho "grubdefault $*" >>"$STUB_CALLS"\necho "set default=\\"gnulinux-advanced-x>gnulinux-6.8.0-160-generic-advanced-x\\""\n' >"$T/grubdefault"
+out=$(run bringup 2>&1)
+check "bringup: GRUB's default entry names another kernel (the hold is off): fails at khold, HALT, setup never runs" \
+  "$?/$(calls_of setup smt)/$(grep -c '^bringup - .* bring-up check khold failed' "$T/out/HALT")/$(grep -c 'does not name the running kernel 6.8.0-155-generic' "$T/out/bringup-khold.log")" "1//1/1"
+cp "$T/grubdefault.keep" "$T/grubdefault"
 
 fi
 
