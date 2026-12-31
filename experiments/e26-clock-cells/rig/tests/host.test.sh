@@ -16,7 +16,10 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 E26R=$(cd "$HERE/.." && pwd)
-RIG=$(cd "$HERE/../../../e15-session-density/rig" && pwd)
+# E15's rig: the repo's layout (experiments/e15-session-density/rig) on the laptop, the rig's (/srv/e15/src/e15/rig,
+# sync.sh) when bring-up runs this file from /srv/e15/src/e26/rig/tests.
+if [ -d "$HERE/../../../e15-session-density/rig" ]; then RIG=$(cd "$HERE/../../../e15-session-density/rig" && pwd)
+else RIG=$(cd "$HERE/../../../e15/rig" && pwd); fi
 WRAP=$E26R/host-exec.sh
 NETNS=$E26R/host-netns.sh
 fails=0
@@ -39,6 +42,8 @@ for f in "$WRAP" "$NETNS" "$HERE/host.test.sh"; do
     "$SC" -x "$f" >"$T/sc.out" 2>&1
     check "shellcheck ${f##*/}" "$([ -s "$T/sc.out" ] && echo FAIL || echo clean)" "clean"
     [ -s "$T/sc.out" ] && sed 's/^/    /' "$T/sc.out" | head -20
+  elif [ -n "${E26_LIVE_ROOTFS:-}" ]; then
+    echo "  skip: shellcheck ${f##*/} (bring-up's live run on the rig, which has no shellcheck; the laptop's runs lint)"
   else
     check "shellcheck available" "missing" "present"
   fi
@@ -205,11 +210,15 @@ if [ "$(id -u)" = 0 ] && [ -n "${E26_LIVE_ROOTFS:-}" ] && [ -e /run/netns/e26-ho
     'if command -v ip >/dev/null; then ip -br link; else for d in /sys/class/net/*; do f=$(cat "$d/flags"); [ $((f & 1)) = 1 ] && u=UP || u=DOWN; echo "${d##*/} $u"; done; fi')
   check "host wrapper (live): inside an Exec, only lo, and it is UP (the shared netns, not a new one)" \
     "$(awk '{print $1}' <<<"$links" | tr '\n' ' ')/$(grep -c '^lo .*UP' <<<"$links")" "lo /1"
-  check "host wrapper (live): /run/netns/e26-host still carries exactly one mount after the Execs" \
-    "$mounts0/$(findmnt -n /run/netns/e26-host | wc -l | tr -d ' ')" "1/1"
+  # iproute2 lists the named netns twice in mountinfo, one peer group under /run and under /run/netns (seen on the rig
+  # 2026-12-31: shared:347 twice), so the check is that the Execs add none, not a count of one.
+  mounts1=$(findmnt -n /run/netns/e26-host | wc -l | tr -d ' ')
+  check "host wrapper (live): the Execs add no mount on /run/netns/e26-host (it is entered, not created)" \
+    "$([ "$mounts0" -ge 1 ] && echo some)/$((mounts1 - mounts0))" "some/0"
   # review 5106278067: two Execs of one key that overlap both run, on the one overlay. The first writes /e26-a, says it
   # is up (a FIFO in the workspace), and holds until the second has written /e26-b and read /e26-a; then it reads
   # /e26-b. Each blocks on the other's event, never on a clock.
+  h125=$(grep -c '^e26-host exit=125 ' "$HLOG" || true) # earlier checks' refusals are not this check's
   mkfifo "$WSR/$K/ready" "$WSR/$K/go"
   (cd "$WSR/$K" && env "${wenv[@]}" PATH="$T/shim:$PATH" bash -c \
     'echo a >/e26-a && echo up >/workspace/ready && read -r _ </workspace/go && cat /e26-b' >"$T/ov1.out" 2>&1
@@ -221,7 +230,7 @@ if [ "$(id -u)" = 0 ] && [ -n "${E26_LIVE_ROOTFS:-}" ] && [ -e /run/netns/e26-ho
   echo go >"$WSR/$K/go"
   wait "$ov1"
   check "host wrapper (live): two overlapping Execs of one key both succeed, sharing its one overlay" \
-    "$ov2rc/$ov2/$(cat "$T/ov1.rc")/$(cat "$T/ov1.out")/$(grep -c '^e26-host exit=125 ' "$HLOG")" "0/a/0/b/0"
+    "$ov2rc/$ov2/$(cat "$T/ov1.rc")/$(cat "$T/ov1.out")/$(($(grep -c '^e26-host exit=125 ' "$HLOG" || true) - h125))" "0/a/0/b/0"
   rm -f "$WSR/$K/ready" "$WSR/$K/go"
   umount "$B/merged/$K"
 else
