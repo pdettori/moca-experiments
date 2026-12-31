@@ -13,7 +13,7 @@ Every value is made up: no hostnames, addresses or tokens. The tree:
   runs/anchor/e24-resident/N1/baseline.json  the all-core anchor's N = 1 calibration (information only, SPEC §11)
   predictions-M.json                         a mini model M: cells D, Cp, H, X1off, and T, X2base, X1on cells that the
                                              checker must never score (SPEC §7)
-  e24-cal/runs/...                           E24-style N = 1 calibration seeds for make_thresholds.py's test
+  e24-cal/runs/...                           a live calibration's baseline.json and probe dirs for make_thresholds.py's test
 
 Each rung: per seed, TRACES traces (the session clusters); each trace 5 long `test` calls (planned 2000 ms) at the
 trace's slowdown and 1 short `read` call (planned 500 ms) with SHORT_ADDED ms added. A rung's traces sit at slowdown
@@ -210,18 +210,27 @@ def main():
         "T": {"resident-inf": m([192, 256], 240.0, "cpu")},
         "X2base": {"sbx": {"rungs": {"1024": {"p95": 1.27}}}},
         "X1on": {"resident-inf": {"rungs": {"448": {"p95": 1.16}}}}}}, OUT, "predictions-M.json")
-    # E24-style calibration seeds for make_thresholds.py: build in every seed (medians 10, 30, 25 ms), read in one
-    for seed, build_ms, reads in ((1, 10.0, 1), (2, 30.0, 0), (3, 25.0, 0)):
-        d = os.path.join(OUT, "e24-cal", "runs", "default", "e24-resident", "N1-s%d" % seed)
-        rows = [{"class": "build", "planned_dur_ms": 2000, "tail_ms": 0, "observed_ms": 2000 + build_ms + dx,
-                 "status": "ok", "in_window": True} for dx in (-1.0, 0.0, 1.0)]
-        rows += [{"class": "read", "planned_dur_ms": 500, "tail_ms": 0, "observed_ms": 505.0, "status": "ok",
-                  "in_window": True}] * reads
-        rows.append({"class": "build", "planned_dur_ms": 2000, "tail_ms": 0, "observed_ms": 9000.0, "status": "ok",
+    # A live calibration's probe runs for make_thresholds.py (the 2026-12-31 rule): N1/baseline.json and per-class
+    # probe dirs, some renamed by later calibrations. build: the unsuffixed dir reproduces the median (20 ms), its
+    # .prev one does not; B = 9 ms, so the 50 ms floor binds. test: the .prev dir is the generation (7 ms), B = 36,
+    # threshold 108. read: reproduces but has 10 calls (< 20). write: no dir reproduces 99 ms.
+    cal = os.path.join(OUT, "e24-cal", "runs", "default", "e24-resident")
+    devs = [-k for k in range(1, 10)] + [0, 0] + list(range(1, 10))  # median 0; |dev| nearest-rank p95 = 9
+
+    def probe(name, cls, med, scale=1, ds=devs):
+        rows = [{"class": cls, "planned_dur_ms": 2000, "tail_ms": 0, "observed_ms": 2000 + med + scale * d,
+                 "status": "ok", "in_window": True} for d in ds]
+        rows.append({"class": cls, "planned_dur_ms": 2000, "tail_ms": 0, "observed_ms": 9000.0, "status": "ok",
                      "in_window": False})  # outside the window: not counted
-        jlines(rows, d, "calls.jsonl")
-    jdump({"class_counts": {"build": 20, "read": 20, "test": 20}, "class_medians": {"build": 20.0}}, OUT, "e24-cal",
-          "runs", "default", "e24-resident", "N1", "baseline.json")
+        jlines(rows, cal, name, "calls.jsonl")
+    probe("N1-probe-build", "build", 20.0)
+    probe("N1-probe-build.prev-20260101T000000Z", "build", 40.0)
+    probe("N1-probe-test", "test", 8.0, scale=4)
+    probe("N1-probe-test.prev-20260102T000000Z", "test", 7.0, scale=4)
+    probe("N1-probe-read", "read", 5.0, ds=[-4, -3, -2, -1, 0, 0, 1, 2, 3, 4])
+    probe("N1-probe-write", "write", 50.0)
+    jdump({"class_counts": {"build": 20, "read": 10, "test": 20, "write": 20},
+           "class_medians": {"build": 20.0, "read": 5.0, "test": 7.0, "write": 99.0}}, cal, "N1", "baseline.json")
 
 
 if __name__ == "__main__":

@@ -156,7 +156,15 @@ def test_chain_readers_against_the_template(tmp_path):
     base.write_text(json.dumps({"class_medians": {"build": 0.0}, "global_median_ms": 0.0}))
     argv = [CHAIN26, "n1check", "--baseline", base, "--point", "default", "--arm", "e24-resident"]
     r = run(*argv, "--pred", PRED, "--out", tmp_path / "t.json", probe)
-    assert r.returncode == 3, r.stdout + r.stderr  # a class without a threshold: a rig error until the seal's table
+    assert r.returncode == 0, r.stdout + r.stderr  # the committed table (the seal package): 5 ms off, within
+    assert load(tmp_path / "t.json")["classes"]["build"]["threshold_ms"] == \
+        template()["n1_thresholds"]["default"]["e24-resident"]["build"]
+    nt = template()
+    del nt["n1_thresholds"]["default"]["e24-resident"]["build"]
+    np_ = tmp_path / "no-build.json"
+    np_.write_text(json.dumps(nt))
+    r = run(*argv, "--pred", np_, "--out", tmp_path / "n.json", probe)
+    assert r.returncode == 3, r.stdout + r.stderr  # a class without a threshold: a rig error
     r = run(*argv, "--pred", fp, "--out", tmp_path / "f.json", probe)
     assert r.returncode == 0, r.stdout + r.stderr  # 5 ms off, threshold 10 ms
     assert load(tmp_path / "f.json")["classes"]["build"]["threshold_ms"] == 10.0
@@ -164,6 +172,8 @@ def test_chain_readers_against_the_template(tmp_path):
 
 def test_sealed_flags_require_their_values():
     p = template()
+    p["H"]["readings"] = {a: None for a in C.ARMS3}  # the seal package fills these: emptied to test the checks
+    del p["n1_thresholds"]
     p["full_sealed"] = True
     errs = C.check_predictions(p, base=E26)
     for want in ("m_sealed", "H.readings.e24-sbx", "n1_thresholds.default", "n1_thresholds.pin2700"):
@@ -537,20 +547,42 @@ def test_unlabelled_labelled_rung_is_not_tested(meas, m_pred):
 
 
 def test_make_thresholds_on_fixture(tmp_path):
-    prov, table = MT.build(os.path.join(MINI, "e24-cal", "runs"), points=("default",), arms=("e24-resident",))
+    """The user's 2026-12-31 rule: threshold = max(50 ms, 3 x B), B the p95 of |added - class median| over the probe
+    calls that produced the live baseline's class median; the generation is the dir that reproduces that median."""
+    runs = os.path.join(MINI, "e24-cal", "runs")
+    prov, table = MT.build(runs, points=("default",), arms=("e24-resident",))
     t = table["default"]["e24-resident"]
-    assert t["build"] == pytest.approx(20.0)  # seed medians 10, 30, 25 ms: 30 - 10
-    assert t["read"] is None and t["test"] is None  # one seed has read, none has test (a probe class only)
-    why = prov["points"]["default"]["e24-resident"]["classes"]["read"]["why"]
-    assert "1 seed" in why
+    cls = prov["points"]["default"]["e24-resident"]["classes"]
+    assert t["build"] == 50.0 and cls["build"]["b_ms"] == 9.0  # 3 x 9 = 27: the 50 ms floor binds
+    assert cls["build"]["matched"] == "N1-probe-build"  # its .prev dir's median is 40, not the baseline's 20
+    assert t["test"] == 108.0 and cls["test"]["b_ms"] == 36.0  # 3 x 36
+    assert cls["test"]["matched"] == "N1-probe-test.prev-20260102T000000Z"  # the renamed generation, not the newer
+    assert cls["test"]["n"] == 20  # the out-of-window call is not counted
+    assert t["read"] is None and "fewer than 20" in cls["read"]["why"]
+    assert t["write"] is None and "reproduces" in cls["write"]["why"]
     p = tmp_path / "pred.json"
     p.write_text(json.dumps(template()))
     out = tmp_path / "thr.json"
-    assert MT.main([os.path.join(MINI, "e24-cal", "runs"), str(out), "--predictions", str(p),
-                    "--points", "default", "--arms", "e24-resident"]) == 0
+    assert MT.main([runs, str(out), "--predictions", str(p), "--points", "default", "--arms", "e24-resident"]) == 0
     got = load(p)
-    assert got["n1_thresholds"] == {"default": {"e24-resident": {"build": 20.0, "read": None, "test": None}}}
-    assert got["n1_thresholds_source"]["sha256"] == C.sha256(str(out))
+    assert got["n1_thresholds"] == {"default": {"e24-resident": {"build": 50.0, "read": None, "test": 108.0,
+                                                                 "write": None}}}
+    src = got["n1_thresholds_source"]
+    assert src["sha256"] == C.sha256(str(out)) and src["rule"] == MT.RULE
+    assert (src["floor_ms"], src["k_b"], src["min_calls"]) == (50.0, 3.0, 20)
+
+
+def test_make_thresholds_rule():
+    assert MT.threshold(0.0) == 50.0 and MT.threshold(16.0) == 50.0 and MT.threshold(17.0) == 51.0
+    calls = [{"observed_ms": 1000.0 + d, "planned_dur_ms": 1000, "tail_ms": 0} for d in range(-10, 10)]
+    assert MT.jitter(calls, 0.0) == 9  # |d| sorted: 0, 1, 1, ..., 9, 9, 10; nearest-rank p95 is the 19th
+    assert MT.MIN_CALLS == chain26_min_calls()
+
+
+def chain26_min_calls():
+    sys.path.insert(0, RIG)
+    import chain26
+    return chain26.MIN_CLASS_CALLS
 
 
 def test_committed_thresholds_are_the_scripts_output():
@@ -558,11 +590,19 @@ def test_committed_thresholds_are_the_scripts_output():
     src = p["n1_thresholds_source"]
     path = os.path.join(E26, src["file"])
     assert C.sha256(path) == src["sha256"]
+    assert src["rule"] == MT.RULE
     prov = load(path)
+    assert prov["rule"] == MT.RULE
     for pt, arms in p["n1_thresholds"].items():
         for a, classes in arms.items():
-            want = {c: x["threshold_ms"] for c, x in prov["points"][pt][a]["classes"].items()}
+            t = prov["points"][pt][a]
+            want = {c: x["threshold_ms"] for c, x in t["classes"].items()}
             assert classes == want, (pt, a)
+            assert t["check"]["reproduced"] is True, (pt, a)  # the matched probe dirs give baseline.json's B too
+            for c, x in t["classes"].items():  # every class with >= 20 pooled probe calls has a threshold
+                assert (x["threshold_ms"] is not None) == (x["n"] is not None and x["n"] >= MT.MIN_CALLS), (pt, a, c)
+                if x["threshold_ms"] is not None:
+                    assert abs(x["threshold_ms"] - max(50.0, 3 * x["b_ms"])) < 0.01, (pt, a, c)  # b_ms is rounded
     assert set(p["n1_thresholds"]) == {"default", "lowduty", "pin2700"}
 
 

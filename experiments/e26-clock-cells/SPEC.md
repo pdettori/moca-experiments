@@ -274,9 +274,12 @@ E24's footprint-drift repeat applies to rungs with a 1200 s warm-up. For 3600 s 
   the corpus. T2 is read with that limit.
 - **E24's calibrations are reused**, because host, binaries and points are unchanged. Each stage opens with one N = 1
   check rung per arm (seed 1). The stage halts for a ruling if any class median with at least 20 calls differs from
-  E24's calibration by more than the largest difference between E24's calibration seeds 1–5 for that class (the
-  threshold table is committed with the seal). E24's calibration seeds have too few calls per class for this rule,
-  so the threshold rule is re-set and sealed at `full_sealed` (an open seal question).
+  the live E24 calibration's class median by more than that class's threshold, **max(50 ms, 3 × B_class)** (the
+  user's ruling, 2026-12-31). B_class is the class's N = 1 jitter: the p95 of |added latency − the class median| over
+  the class's calls in the probe runs that produced the calibration's class median, pooled. The threshold table
+  (`analysis/n1-thresholds.json`, by `analysis/make_thresholds.py`) is committed with the seal. It replaces the rule
+  first written here, the largest difference between E24's calibration seeds 1–5, whose seeds have too few calls per
+  class.
 - **Sealed predictions:**
   - **T1:** in cell A, at 192 and at 256, every pair of arms is equivalent (§4.2).
   - **T2:** in cell C, at 768 and at 1024, every pair of arms is equivalent.
