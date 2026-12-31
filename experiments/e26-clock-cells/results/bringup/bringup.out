@@ -1,0 +1,86 @@
+E26 bringup - hostcheck.sh: shipped (unpinned, SMT on, no cpuidle state disabled, no switch record, no e26 overlay left)
+E26 bringup E24's binaries (E24's bring-up record) START 2026-12-31T16:52:32Z log /srv/e15/e26/bringup-e24-sha.log
+E26 bringup E24's binaries (E24's bring-up record) OK 2026-12-31T16:52:32Z
+E26 bringup kernel hold START 2026-12-31T16:52:32Z log /srv/e15/e26/bringup-khold.log
+E26 bringup kernel hold FAILED exit 1 (log /srv/e15/e26/bringup-khold.log: chain.sh: no linux- package held (apt-mark showhold): the kernel hold is off)
+E26 bringup - HALT bring-up check khold failed (/srv/e15/e26/bringup-khold.log: chain.sh: no linux- package held (apt-mark showhold): the kernel hold is off) (investigate, report, then rm /srv/e15/e26/HALT)
+E26 bringup - hostcheck.sh: shipped (unpinned, SMT on, no cpuidle state disabled, no switch record, no e26 overlay left)
+E26 bringup E24's binaries (E24's bring-up record) SKIP (done 2026-12-31T16:52:32Z)
+E26 bringup kernel hold START 2026-12-31T16:57:06Z log /srv/e15/e26/bringup-khold.log
+E26 bringup kernel hold OK 2026-12-31T16:57:06Z
+E26 bringup volume START 2026-12-31T16:57:06Z log /srv/e15/e26/bringup-volume.log
+E26 bringup volume OK 2026-12-31T16:57:06Z
+E26 bringup midduty extraction START 2026-12-31T16:57:06Z log /srv/e15/e26/bringup-midduty.log
+E26 bringup midduty extraction OK 2026-12-31T16:57:07Z
+E26 bringup setup.sh (E26=1) START 2026-12-31T16:57:07Z log /srv/e15/e26/bringup-setup.log
+E26 bringup setup.sh (E26=1) OK 2026-12-31T16:57:13Z
+E26 bringup overlay index START 2026-12-31T16:57:13Z log /srv/e15/e26/bringup-ovlindex.log
+E26 bringup overlay index OK 2026-12-31T16:57:13Z
+E26 bringup host wrapper live tests START 2026-12-31T16:57:13Z log /srv/e15/e26/bringup-host-live.log
+E26 bringup host wrapper live tests FAILED exit 1 (log /srv/e15/e26/bringup-host-live.log: host.test.sh: 63 check(s) FAILED)
+E26 bringup - HALT bring-up check host-live failed (/srv/e15/e26/bringup-host-live.log: host.test.sh: 63 check(s) FAILED) (investigate, report, then rm /srv/e15/e26/HALT)
+E26 bringup - hostcheck.sh: shipped (unpinned, SMT on, no cpuidle state disabled, no switch record, no e26 overlay left)
+E26 bringup E24's binaries (E24's bring-up record) SKIP (done 2026-12-31T16:52:32Z)
+E26 bringup kernel hold SKIP (done 2026-12-31T16:57:06Z)
+E26 bringup volume SKIP (done 2026-12-31T16:57:06Z)
+E26 bringup midduty extraction SKIP (done 2026-12-31T16:57:07Z)
+E26 bringup setup.sh (E26=1) SKIP (done 2026-12-31T16:57:13Z)
+E26 bringup overlay index SKIP (done 2026-12-31T16:57:13Z)
+E26 bringup host wrapper live tests START 2026-12-31T17:00:53Z log /srv/e15/e26/bringup-host-live.log
+E26 bringup host wrapper live tests OK 2026-12-31T17:00:55Z
+E26 bringup unshare -m cost with 500 overlays mounted START 2026-12-31T17:00:55Z log /srv/e15/e26/bringup-nscost.log
+E26 bringup unshare -m cost with 500 overlays mounted OK 2026-12-31T17:00:58Z
+Traceback (most recent call last):
+  File "/srv/e15/src/e26/rig/chain26.py", line 41, in <module>
+    from _e24 import holds  # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^
+  File "/srv/e15/src/e26/rig/../analysis/_e24.py", line 42, in <module>
+    results_tables = _load("e24_results_tables", _find("e24-density-model/analysis/results_tables.py",
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/srv/e15/src/e26/rig/../analysis/_e24.py", line 36, in _load
+    spec.loader.exec_module(mod)
+  File "/srv/e15/src/e24/analysis/results_tables.py", line 22, in <module>
+    from _reuse import compare_slowdown, vm_age, vm_age_lease
+  File "/srv/e15/src/e24/analysis/_reuse.py", line 53, in <module>
+    compare_slowdown = _load_functions("e15_compare_slowdown", _find(
+                                                               ^^^^^^
+  File "/srv/e15/src/e24/analysis/_reuse.py", line 26, in _find
+    raise ImportError("none of %s" % ", ".join(os.path.normpath(os.path.join(_ROOT, r)) for r in rels))
+ImportError: none of /srv/e15/src/e15-session-density/results/metal/compare_slowdown.py, /srv/e15/src/e15/results/metal/compare_slowdown.py
+E26 bringup - HALT RIG_ERROR no cpufreq policy snapshot (/srv/e15/e26/bringup-policies.shipped) (investigate, report, then rm /srv/e15/e26/HALT)
+E26 bringup - hostcheck.sh: shipped (unpinned, SMT on, no cpuidle state disabled, no switch record, no e26 overlay left)
+E26 bringup E24's binaries (E24's bring-up record) SKIP (done 2026-12-31T16:52:32Z)
+E26 bringup kernel hold SKIP (done 2026-12-31T16:57:06Z)
+E26 bringup volume SKIP (done 2026-12-31T16:57:06Z)
+E26 bringup midduty extraction SKIP (done 2026-12-31T16:57:07Z)
+E26 bringup setup.sh (E26=1) SKIP (done 2026-12-31T16:57:13Z)
+E26 bringup overlay index SKIP (done 2026-12-31T16:57:13Z)
+E26 bringup host wrapper live tests SKIP (done 2026-12-31T17:00:55Z)
+E26 bringup unshare -m cost with 500 overlays mounted SKIP (done 2026-12-31T17:00:58Z)
+E26 bringup - policies: 96 cpufreq policies' scaling_min_freq/scaling_max_freq snapshot (/srv/e15/e26/bringup-policies.shipped), as bring-up's
+E26 bringup X1 dry run START 2026-12-31T17:02:11Z log /srv/e15/e26/bringup-x1dry.log
+E26 bringup X1 dry run OK 2026-12-31T17:02:17Z
+E26 bringup c1e.sh status START 2026-12-31T17:02:17Z log /srv/e15/e26/bringup-c1e.log
+E26 bringup c1e.sh status FAILED exit 1 (log /srv/e15/e26/bringup-c1e.log: package 0 cpu 0 error: sudo: rdmsr: command not found)
+E26 bringup - HALT bring-up check c1e failed (/srv/e15/e26/bringup-c1e.log: package 0 cpu 0 error: sudo: rdmsr: command not found) (investigate, report, then rm /srv/e15/e26/HALT)
+E26 bringup - POLICIES restore: all 96 back at the snapshot
+E26 bringup - hostcheck.sh: shipped (unpinned, SMT on, no cpuidle state disabled, no switch record, no e26 overlay left)
+E26 bringup E24's binaries (E24's bring-up record) SKIP (done 2026-12-31T16:52:32Z)
+E26 bringup kernel hold SKIP (done 2026-12-31T16:57:06Z)
+E26 bringup volume SKIP (done 2026-12-31T16:57:06Z)
+E26 bringup midduty extraction SKIP (done 2026-12-31T16:57:07Z)
+E26 bringup setup.sh (E26=1) SKIP (done 2026-12-31T16:57:13Z)
+E26 bringup overlay index SKIP (done 2026-12-31T16:57:13Z)
+E26 bringup host wrapper live tests SKIP (done 2026-12-31T17:00:55Z)
+E26 bringup unshare -m cost with 500 overlays mounted SKIP (done 2026-12-31T17:00:58Z)
+E26 bringup - policies: 96 cpufreq policies' scaling_min_freq/scaling_max_freq snapshot (/srv/e15/e26/bringup-policies.shipped), as bring-up's
+E26 bringup X1 dry run SKIP (done 2026-12-31T17:02:17Z)
+E26 bringup c1e.sh status START 2026-12-31T17:02:59Z log /srv/e15/e26/bringup-c1e.log
+E26 bringup c1e.sh status OK 2026-12-31T17:02:59Z
+E26 bringup cpuidle disable on the idle host START 2026-12-31T17:02:59Z log /srv/e15/e26/bringup-cpuidle.log
+E26 bringup cpuidle disable on the idle host OK 2026-12-31T17:05:07Z
+E26 bringup anchor burner START 2026-12-31T17:05:07Z log /srv/e15/e26/bringup-burner.log
+E26 bringup anchor burner OK 2026-12-31T17:05:07Z
+E26 bringup binaries.sha256 START 2026-12-31T17:05:07Z log /srv/e15/e26/bringup-sha256.log
+E26 bringup binaries.sha256 OK 2026-12-31T17:05:08Z
+E26 bringup - POLICIES restore: all 96 back at the snapshot

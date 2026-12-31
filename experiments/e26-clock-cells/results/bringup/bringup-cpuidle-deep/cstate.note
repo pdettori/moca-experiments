@@ -1,0 +1,2 @@
+2026-12-31T17:03:01Z turbostat started: --interval 5 --num_iterations 12 --show Core,CPU,Bzy_MHz,Busy%,POLL%,C1%,C1E%,C6%,CoreTmp,PkgWatt
+2026-12-31T17:04:01Z turbostat exit 0 (turbostat.log)

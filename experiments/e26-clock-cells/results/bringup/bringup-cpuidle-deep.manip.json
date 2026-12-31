@@ -1,0 +1,18 @@
+{
+  "dir": "/srv/e15/e26/bringup-cpuidle-deep",
+  "max": 0.05,
+  "pass": true,
+  "residency": {
+    "C1": 0.0,
+    "C1E": 0.0,
+    "C6": 1.0,
+    "POLL": 0.0
+  },
+  "setting": "deep",
+  "share": 0.0,
+  "states": [
+    "POLL",
+    "C1",
+    "C1E"
+  ]
+}

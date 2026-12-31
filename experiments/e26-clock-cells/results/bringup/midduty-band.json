@@ -1,0 +1,25 @@
+{
+  "band": [
+    0.03,
+    0.05
+  ],
+  "widened": false,
+  "min_sessions": 300,
+  "sessions": 514,
+  "below_min": false,
+  "duty_pct": 3.903475668135163,
+  "work_pct": 3.8753874032154987,
+  "mean_span_h": 1.8496849994595763,
+  "calls_per_s_per_session": 0.01681968071331111,
+  "users": 42,
+  "corpus_sha256": "81c693cc4d4c6d2df1573ad7ffab38bf66f4e4c1ed22e2bd4a58bcb4e5b14d3c",
+  "source": "/srv/e15/corpora/default/corpus.jsonl",
+  "source_sha256": "24050ae8ac96b4cd25e211ebaa961333009bdc6fa083b667909f1ae3ce8a3132",
+  "first_band": {
+    "band": [
+      0.03,
+      0.05
+    ],
+    "sessions": 514
+  }
+}
