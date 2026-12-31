@@ -88,7 +88,10 @@ def cmd_verdict(d):
         rig_error("%s: no e24-verdict.json (%s)" % (d, e))
     if v.get("rig_error"):
         rig_error("%s: %s" % (d, v["rig_error"]))
-    print(json.dumps(v.get("holds")), v.get("label") or "-")
+    lab = v.get("label")
+    if isinstance(lab, dict):  # E24's judge writes a failing rung's label as {"label": ..., "evidence": {...}}
+        lab = lab.get("label")
+    print(json.dumps(v.get("holds")), lab or "-")
 
 
 def _probe_calls(dirs):
