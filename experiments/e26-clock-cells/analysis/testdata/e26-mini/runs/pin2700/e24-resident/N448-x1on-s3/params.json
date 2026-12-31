@@ -1,0 +1,1 @@
+{"arm":"e24-resident","baseline_path":"/srv/e15/runs/pin2700/e24-resident/N1/baseline.json","floor_mb":1536,"library":"/srv/e15/src/e24/library/library-pin2700.json","library_sha256":"3d2049f5d9982fe209ee174badbfe7f7458599e8f3b4b8dc1b5262dcb8b0439a","n":448,"point":"pin2700","seed":3,"warmup_s":100,"window_s":100}

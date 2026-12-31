@@ -1,0 +1,532 @@
+{
+ "experiment": "E26",
+ "spec": "experiments/e26-clock-cells/SPEC.md v0.2: §4 (rule), §6 (parts), §7 (M), §10 (predictions)",
+ "status": "UNSEALED TEMPLATE (PLAN Task 9). The hand-written values are null until the user approves them; each part is sealed by its flag before its first measured rung (SPEC §8, §10). analysis/check_predictions.py validates the file and scores only sealed parts.",
+ "m_sealed": false,
+ "full_sealed": false,
+ "capped_sealed": false,
+ "cprime_sealed": false,
+ "h_sealed": false,
+ "d_sealed": false,
+ "seals": {
+  "m_sealed": "M (SPEC §7), with its code and fitted parameters, before any measured E26 rung",
+  "full_sealed": "T's A rungs (T1, T3 in A), H's readings (H.readings) and X1; needs m_sealed; before the full-host stages",
+  "capped_sealed": "T's C rungs (T2, T3 in C) and X2; needs m_sealed; after the cap",
+  "cprime_sealed": "C′ (cells.Cp, Cp_q1); needs m_sealed; after the C′ smoke rung, its checks and its calibrations",
+  "h_sealed": "H's hand-written cell (cells.H); needs full_sealed; after H's calibration, before H's first measured rung (ruling R28)",
+  "d_sealed": "D's hand-written cells (cells.D); needs capped_sealed; after D's calibrations, before D's first measured rung (ruling R28)"
+ },
+ "rule": {
+  "primary": "the session-cluster reading (SPEC §4.1)",
+  "tail_limit": 1.25,
+  "long_ms": 1000,
+  "min_class_long_calls": 100,
+  "bootstrap_draws": 1000,
+  "rng_seed": 1,
+  "interval_percentiles": [
+   2.5,
+   97.5
+  ],
+  "resampling_unit": "the call's trace, within each seed",
+  "equivalence_percentiles": [
+   5,
+   95
+  ],
+  "equivalence_delta": 0.05,
+  "equivalence_pairing": "ruling R6: the equivalence bootstrap resamples the two arms independently (unpaired): SPEC §4.2 names no pairing, and unpaired is the conservative choice (a wider interval)",
+  "interval_needs": "ruling R8: a reading has an interval only when at least one seed has at least 2 session clusters in the worst group; otherwise it reads `within noise` (lo and hi none; an equivalence reads inconclusive, an N* has no interval)"
+ },
+ "M": {
+  "file": "analysis/clock-model/predictions-M.json",
+  "sha256": null,
+  "base_cells": [
+   "D",
+   "Cp"
+  ],
+  "extensions": {
+   "H": {
+    "file": null,
+    "sha256": null,
+    "seal": "full_sealed"
+   },
+   "X1off": {
+    "file": null,
+    "sha256": null,
+    "seal": "full_sealed"
+   }
+  },
+  "scored_on": [
+   "D",
+   "Cp",
+   "H",
+   "X1off"
+  ],
+  "not_scored_on": [
+   "T",
+   "X2base",
+   "X1on"
+  ],
+  "why": "SPEC §2, §7: M is fitted on E24's rungs; T, X2-base and X1's SMT-on baselines repeat E24's conditions",
+  "sealing": "ruling R26: M.file and M.sha256 are the base model (cells D and Cp, the shipped-clock form), fixed at m_sealed: a change to that file afterwards is an error. Each extension (H: the host arm; X1off: SMT off) is its own file and sha256 under M.extensions, written and checked at its part's flag (SPEC §7)."
+ },
+ "cells": {
+  "H": {
+   "e26-host": {
+    "range": null,
+    "n_star": null,
+    "label": null
+   }
+  },
+  "D": {
+   "e24-resident": {
+    "range": null,
+    "n_star": null,
+    "label": null
+   },
+   "e24-sbx": {
+    "range": null,
+    "n_star": null,
+    "label": null
+   },
+   "e24-lease": {
+    "range": null,
+    "n_star": null,
+    "label": null
+   }
+  },
+  "Cp": {
+   "e24-resident": {
+    "range": null,
+    "n_star": null,
+    "label": null
+   },
+   "e24-sbx": {
+    "range": null,
+    "n_star": null,
+    "label": null
+   },
+   "e24-lease": {
+    "range": null,
+    "n_star": null,
+    "label": null
+   }
+  }
+ },
+ "Cp_q1": {
+  "resident_first_fail_memory_host": null,
+  "order": null,
+  "what": "SPEC §6.1: Q1 is answered by whether e24-resident's first fail is labelled memory_host, and by the order of the three arms' ranges (order: the arms, lowest range first). e24-sbx's and e24-lease's labels are reported, not part of Q1."
+ },
+ "T": {
+  "cells": {
+   "A": {
+    "point": "default",
+    "tag": "ta",
+    "ladder": [
+     160,
+     192,
+     256,
+     320
+    ],
+    "seeds": [
+     7,
+     8,
+     9
+    ],
+    "seal": "full_sealed"
+   },
+   "C": {
+    "point": "lowduty",
+    "tag": "tc",
+    "ladder": [
+     512,
+     768,
+     1024,
+     1280
+    ],
+    "seeds": [
+     7,
+     8,
+     9
+    ],
+    "seal": "capped_sealed"
+   }
+  },
+  "T1": {
+   "cell": "A",
+   "rungs": [
+    192,
+    256
+   ],
+   "claim": "in cell A, at 192 and at 256, every pair of arms is equivalent (SPEC §4.2)"
+  },
+  "T2": {
+   "cell": "C",
+   "rungs": [
+    768,
+    1024
+   ],
+   "claim": "in cell C, at 768 and at 1024, every pair of arms is equivalent (SPEC §4.2)",
+   "limit": "at N >= 456 every seed replays all 456 traces: C's seeds are fresh phasings and session-to-slot assignments, not new samples of the corpus"
+  },
+  "T3": {
+   "claim": "each arm's N* in A and in C lies inside the gap analysis's call-bootstrap interval for it, widened by one ladder step either side",
+   "widen": "each bound moves out by the width of T's ladder segment that contains it (the end segment's beyond the ladder); an open bound (censored in the gap analysis) stays open",
+   "source": "experiments/e26-clock-cells/analysis/e24-gap/tables.md (N* and its call-bootstrap 95% interval; null = open: '>' or '<' there)",
+   "call_bootstrap": {
+    "A": {
+     "e24-resident": {
+      "n_star": 242,
+      "interval": [
+       201,
+       null
+      ]
+     },
+     "e24-sbx": {
+      "n_star": 230,
+      "interval": [
+       193,
+       242
+      ]
+     },
+     "e24-lease": {
+      "n_star": 244,
+      "interval": [
+       220,
+       null
+      ]
+     }
+    },
+    "C": {
+     "e24-resident": {
+      "n_star": 863,
+      "interval": [
+       null,
+       919
+      ]
+     },
+     "e24-sbx": {
+      "n_star": 837,
+      "interval": [
+       null,
+       937
+      ]
+     },
+     "e24-lease": {
+      "n_star": 879,
+      "interval": [
+       744,
+       921
+      ]
+     }
+    }
+   }
+  }
+ },
+ "H": {
+  "compared_with": "T's same-week A rungs (SPEC §6.2), not E24's 192",
+  "readings": {
+   "e24-resident": null,
+   "e24-sbx": null,
+   "e24-lease": null
+  },
+  "reading_names": {
+   "H1": "N*_host's interval overlaps the arm's: virtualization costs no capacity that H can detect",
+   "H2": "N*_host is above the arm's N* with disjoint intervals: the difference, as a share of N*_host, is the arm's capacity tax",
+   "H3": "N*_host is below the arm's N* with disjoint intervals: the wrapper's or the host kernel's cost exceeds the VM's; investigated before the cell is used for H1 or H2",
+   "mixed": "above one arm and overlapping others: each pair is read separately"
+  },
+  "mde": {
+   "share_lo": 0.15,
+   "share_hi": 0.2,
+   "basis": "the gap analysis's N* intervals in A were about ±10% (sbx 193–242 around 230)",
+   "unseen": "the measured sbx CPU tax, about 8% per unit of work",
+   "if_h1": "H can detect a capacity difference of more than about 15–20%; it cannot see the measured sbx CPU tax (about 8% per unit of work). That bound is the result."
+  }
+ },
+ "X1": {
+  "on": {
+   "point": "pin2700",
+   "tag": "x1on",
+   "rungs": {
+    "448": [
+     1,
+     2,
+     3
+    ],
+    "512": [
+     1
+    ]
+   }
+  },
+  "off": {
+   "point": "pin2700-smtoff",
+   "tag": "x1off",
+   "rungs": {
+    "384": [
+     1
+    ],
+    "448": [
+     1,
+     2,
+     3
+    ],
+    "512": [
+     1
+    ]
+   }
+  },
+  "arm": "e24-resident",
+  "X1a": {
+   "n": 448,
+   "claim": "at 448, pooled over the paired seeds 1-3, the worst-group p95 with SMT off is below SMT on by more than the SMT-on interval's half-width"
+  },
+  "X1b": {
+   "n": 512,
+   "psi_cpu_some_p95_min": 1.0,
+   "claim": "with SMT off, CPU PSI some p95 at 512 is >= 1.0 (with SMT on it was <= 0.02 at every E24 rung)"
+  },
+  "falsify": {
+   "n": 448,
+   "within": 0.1,
+   "metrics": [
+    "llc_misses_per_s",
+    "mem_read_mib_s"
+   ],
+   "claim": "the hyper-thread explanation is falsified if X1a fails while LLC misses and DRAM reads at 448 are within 10% between settings; if they differ by more, cache sharing is named as the alternative"
+  },
+  "information": "512 is information for X1a's question: run-queue waiting confounds the comparison there (SPEC §6.3)"
+ },
+ "X2": {
+  "point": "lowduty",
+  "n": 1024,
+  "seeds": [
+   1,
+   2
+  ],
+  "arms": [
+   "e24-sbx",
+   "e24-resident"
+  ],
+  "settings": {
+   "base": "x2base",
+   "deep": "x2deep",
+   "shallow": "x2shallow"
+  },
+  "manipulation": {
+   "deep": {
+    "states": [
+     "POLL",
+     "C1",
+     "C1E"
+    ],
+    "max_share": 0.05
+   },
+   "shallow": {
+    "states": [
+     "C6"
+    ],
+    "max_share": 0.05
+   },
+   "c1e_promotion": "MSR 0x1FC bit 1 off during X2: chain.sh refuses X2 when it is on (ruling R23)",
+   "gate": "a setting that fails the check is reported and its predictions are not scored"
+  },
+  "X2a": {
+   "min_step_mhz": 30,
+   "claim": "busy clock deep > base > shallow, each step by more than 30 MHz, for both arms"
+  },
+  "X2b": {
+   "claim": "worst-group p95 deep < base < shallow, each step outside the other's session-cluster interval, for both arms"
+  },
+  "X2c": {
+   "factor": 2,
+   "claim": "deep raises the p95 of sub-second calls' added latency by at most the largest exit-latency sum that cpuidle declares, x 2"
+  },
+  "falsify": "the C-state explanation is falsified if X2a fails with the manipulation check passed"
+ },
+ "n1_thresholds": {
+  "default": {
+   "e24-resident": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 4.401,
+    "lint_check": 130.88,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 416.154,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": 37.989
+   },
+   "e24-sbx": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 3.485,
+    "lint_check": 153.027,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 429.321,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": 37.039
+   },
+   "e24-lease": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 19.614,
+    "lint_check": 176.927,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 417.7,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": 8.176
+   }
+  },
+  "lowduty": {
+   "e24-resident": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 39.216,
+    "lint_check": null,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 2167.073,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": null
+   },
+   "e24-sbx": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 36.5,
+    "lint_check": null,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 2181.012,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": null
+   },
+   "e24-lease": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 22.225,
+    "lint_check": null,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 2168.305,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": null
+   }
+  },
+  "pin2700": {
+   "e24-resident": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 21.481,
+    "lint_check": 62.453,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 405.426,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": 28.62
+   },
+   "e24-sbx": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 26.943,
+    "lint_check": 196.678,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 409.544,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": 102.745
+   },
+   "e24-lease": {
+    "build": null,
+    "file_ops": null,
+    "host_infra": null,
+    "interpreter": 53.559,
+    "lint_check": 41.462,
+    "network": null,
+    "opaque": null,
+    "other": null,
+    "process": null,
+    "read": null,
+    "search": null,
+    "shell_read": 408.186,
+    "test": null,
+    "unparsed": null,
+    "vcs": null,
+    "wait": null,
+    "write": 34.463
+   }
+  }
+ },
+ "n1_thresholds_source": {
+  "file": "analysis/n1-thresholds.json",
+  "sha256": "91746ae6389dbc93c1605834ce33c41e624a61f2c4c7e8d7249614e2ae241391",
+  "rule": "SPEC §6.5: per class, the largest difference between E24's calibration seeds' class medians (max - min of each seed's median added latency over its in-window ok calls; a seed counts for a class with at least min_calls of them; at least two seeds needed, else null)",
+  "min_calls": 1
+ }
+}

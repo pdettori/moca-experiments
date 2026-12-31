@@ -10,6 +10,8 @@
 #          (E20: E20=1, fresh-metal; E17c's arms on the E20_ROOTFS arm's leaf -- blk, pmem-nodax, pmem-dax, pmem-dax-pin)
 #          | e24-resident | e24-sbx | e24-lease   (E24: E24=1, fresh-metal; main's lease mode as a resident VM, SBX, the
 #            shipped lease; experiments/e24-density-model/SPEC.md §5)
+#          | e26-host   (E26: E26=1, fresh-metal; no VM: moca's reference worker with the rig's per-Exec wrapper,
+#            experiments/e26-clock-cells/rig/host-exec.sh; point default; its banner check refuses with exit 4)
 #   N      session population (>= 1)
 #   POINT  default | short | long | no-infra | no-chains | smoke | mem512 | lowduty   (points.sh: corpus
 #          /srv/e15/corpora/<its corpus>, library, workspace template, image size)
@@ -51,6 +53,14 @@
 #                      copies the N=1 baseline it is judged on into its directory as baseline.json, at its start.
 #                      The worker's start banner must carry the arm's lease settings (e24-resident: SPEC §5's; e24-lease:
 #                      main's defaults, lease_fpr_order=4 and the 30 s cache drop), or the driver is not started.
+#   E26                E26=1 (implies E24=1; experiments/e26-clock-cells/SPEC.md §3, §9): on every rung the perf sampler
+#                      runs on, E26's captures over the same window: experiments/e26-clock-cells/rig/capture.sh
+#                      ($E26_RIG, lib.sh; checked before any host change) DIR WARMUP WINDOW starts from the same launch,
+#                      and runs cstate.sh (cpuidle-start.json, cpuidle-end.json, turbostat.txt, cstate.note) and
+#                      threadcpu.sh (threadcpu.jsonl, threadcpu.note) from the warm-up's end to the window's; it is
+#                      stopped at the rung's end as the perf sampler is. A missing or failing turbostat is a note in the
+#                      rung dir, never a rig error. With E26 unset nothing of this runs. E26_CAPTURE overrides the
+#                      script (tests).
 # The N=1 baseline is the pooled N1/baseline.json that baseline.sh writes (see "the N=1 baseline").
 #
 # Steps:
@@ -74,7 +84,8 @@
 #   6. params.json (every parameter, hashes, commits; unseeded_sessions) and analysis/record.py
 #
 # Output: /srv/e15/runs/<POINT>/<ARM>/N<N>[-<TAG>]/ with calls.jsonl sessions.jsonl
-# driver-cpu.jsonl samples.jsonl worker.log worker.env driver.log params.json record.json (and perf.jsonl under E24=1).
+# driver-cpu.jsonl samples.jsonl worker.log worker.env driver.log params.json record.json (and perf.jsonl under E24=1;
+# E26=1's captures, above).
 # Exit: 0 when record.json was written (whatever holds says), 1 on a rig error, 2 on bad usage.
 set -euo pipefail
 E15_PROG=rung.sh
@@ -124,17 +135,12 @@ esac
 # only while the clock is pinned there, i.e. inside chain.sh Ap's turbo.sh pin. Every cpufreq policy under E15_SYS
 # (default /sys) must have scaling_min_freq = scaling_max_freq = E15_P_PIN_KHZ, else refused (exit 2) before any host
 # change. Never read at any other point.
+# E26 (E26=1; experiments/e26-clock-cells/SPEC.md §6.3, part X1 with SMT off): a policy whose CPUs are all offline is
+# inactive (the kernel answers EBUSY for its files) and is skipped, as E24's turbo.sh pin skips it (its offline():
+# affected_cpus unreadable, or every CPU it names reading online 0; no affected_cpus file counts as online). With E26
+# unset every policy is read, as before.
 if [ -n "${E15_P_PIN_KHZ:-}" ]; then
-  pin_bad=""
-  pin_n=0
-  for pol in "${E15_SYS:-/sys}"/devices/system/cpu/cpufreq/policy*; do
-    [ -d "$pol" ] || continue
-    pin_n=$((pin_n + 1))
-    pmin=$(cat "$pol/scaling_min_freq" 2>/dev/null || echo unreadable)
-    pmax=$(cat "$pol/scaling_max_freq" 2>/dev/null || echo unreadable)
-    [ "$pmin $pmax" = "$E15_P_PIN_KHZ $E15_P_PIN_KHZ" ] || pin_bad+=" ${pol##*/} $pmin-$pmax"
-  done
-  [ "$pin_n" -gt 0 ] || pin_bad=" no cpufreq policy under ${E15_SYS:-/sys}/devices/system/cpu/cpufreq"
+  pin_bad=$(e15_pin_bad "$E15_P_PIN_KHZ")
   [ -z "$pin_bad" ] || {
     echo "rung.sh: POINT $POINT runs only with the clock pinned at $E15_P_PIN_KHZ kHz (every cpufreq policy's scaling_min_freq = scaling_max_freq; cell A′, chain.sh Ap's turbo.sh pin), got:$pin_bad" >&2
     exit 2
@@ -235,6 +241,13 @@ PERF_ON=0
 if [ "${E24:-}" = 1 ] && [ "$ARM" != control ]; then
   PERF_ON=1
   [ -f "$PERFSAMPLE" ] || die "E24=1 samples perf on every rung, but there is no $PERFSAMPLE (run E24's sync.sh)"
+fi
+# E26 (E26=1): E26's captures on every rung the perf sampler runs on (capture.sh; see E26 above).
+E26_CAP_ON=0
+if [ "${E26:-}" = 1 ] && [ "$PERF_ON" = 1 ]; then
+  E26_CAP_ON=1
+  E26_CAPTURE=${E26_CAPTURE:-$E26_RIG/capture.sh}
+  [ -f "$E26_CAPTURE" ] || die "E26=1 captures C-states and per-thread CPU on every rung, but there is no $E26_CAPTURE (stage src/e26)"
 fi
 
 # --- the N=1 baseline (SPEC §8 condition 4) ----------------------------------------------------
@@ -419,12 +432,21 @@ rung_host_restore() {
 }
 # The trap runs under set -e: a kill of a process that already exited, or a failing stop, must not end it before
 # rung_host_restore (each step is guarded).
+# E26's e26-host: once e26_host_seed has started (E26_SEEDED), any exit (the banner check's exit 4, a die, a driver
+# failure, a signal) also unmounts the key overlays host-wide, after stop_rung_units has ended the Execs, so no later
+# stage starts with N*K+1 overlays in the host's namespace (each `unshare -m` pays for them; nscost.sh). Idempotent
+# with step 5's unmount: only keys still mounted are touched. hostcheck.sh shipped refuses a mount left anyway.
+# (review 5110323809)
+E26_SEEDED=0
 cleanup() {
   [ -z "${sampler_pid:-}" ] || kill "$sampler_pid" 2>/dev/null || true
   [ -z "${perf_pid:-}" ] || stop_perf
+  [ -z "${e26cap_pid:-}" ] || stop_e26cap
   [ -z "${watchdog_pid:-}" ] || kill "$watchdog_pid" 2>/dev/null || true
   [ -z "${driver_pid:-}" ] || kill "$driver_pid" 2>/dev/null || true
   stop_rung_units || true
+  [ "$E26_SEEDED" != 1 ] || e26_host_unmount ||
+    log "e26-host: WARNING: a key overlay under $E26_MERGED would not unmount on exit (the manifest has it; hostcheck.sh shipped refuses)" || true
   rung_host_restore || true
 }
 # stop_perf: E24's perfsample.sh and its children (sleep, perf stat), as E16's rung-perf.sh stops it. Never fails.
@@ -433,6 +455,13 @@ stop_perf() {
   kill "$perf_pid" 2>/dev/null || true
   wait "$perf_pid" 2>/dev/null || true
   perf_pid=""
+}
+# stop_e26cap: E26's capture.sh; its SIGTERM handler ends cstate.sh's window (the end snapshot, turbostat) and
+# threadcpu.sh, and it exits once both have. Never fails.
+stop_e26cap() {
+  kill "$e26cap_pid" 2>/dev/null || true
+  wait "$e26cap_pid" 2>/dev/null || true
+  e26cap_pid=""
 }
 trap cleanup EXIT
 
@@ -496,6 +525,14 @@ elif [ "$WS_COPY" = sparse ]; then
     die "not enough disk for $((N * K)) sparse workspaces: $est"
   log "workspaces (sparse): $est"
 fi
+# E26's e26-host (E26=1): no workspace images. Each key gets a directory copy of the template's tree (lib.sh
+# e26_host_seed; the copy setup.sh extracted from the same image), and every session's overlay upper is wiped.
+# (The VM arms' block below is deliberately not re-indented.)
+if [ "$ARM" = e26-host ]; then
+log "pre-creating $((N * K)) e26-host workspace directories (cp -a --reflink=auto of $(e26_template_ws); K=$K, mean span ${span_min} min)"
+E26_SEEDED=1 # the EXIT trap unmounts from here on, a half-done seed included
+e26_host_seed "$(e26_template_ws)" "$RUN_ID" "$N" "$K"
+else
 log "pre-creating $((N * K)) $WS_COPY workspaces (K=$K, mean span ${span_min} min)"
 sudo -n bash -c '
   set -e
@@ -508,6 +545,7 @@ sudo -n bash -c '
       chmod 0600 "$d/workspace.img"
     done
   done' _ "$E15_WORKSPACES" "$TEMPLATE" "$RUN_ID" "$N" "$K" "$(workspace_cp_flag "$WS_COPY")"
+fi
 # OOM kills anywhere in e15.slice over the rung (SPEC §7.2: an OOM kill fails the rung).
 oom_count() { awk '$1=="oom_kill"{print $2; f=1} END{if(!f) print 0}' "$E15_CG/memory.events" 2>/dev/null || echo 0; }
 oom_before=$(oom_count)
@@ -570,7 +608,8 @@ else
   # same one). The worker's startup banner (moca remote-worker/cmd/microvm-worker/main.go, leaseBanner) says lease=on
   # only when the snapshot advertises lease-v1 under firecracker, lease=off otherwise. Checked before the attach
   # probe and the driver, so a rung on the wrong snapshot measures nothing.
-  if [ "${E17B:-}" = 1 ]; then
+  # E26's e26-host runs the reference worker, which has no lease mode: its banner check is after the attach check.
+  if [ "${E17B:-}" = 1 ] && [ "$ARM" != e26-host ]; then
     banner=$(grep -m1 'microvm-worker: relay=' "$DIR/worker.log" || true)
     [ -n "$banner" ] || die "no startup banner ('microvm-worker: relay=...') in $DIR/worker.log: lease=on cannot be confirmed (E17B=1); the driver was not started"
     case " $banner " in
@@ -644,6 +683,22 @@ else
   [ "$probe_rc" = 0 ] ||
     die "relay attach check failed: no Exec through $E15_UNIT_RELAY reached the worker within ${E15_ATTACH_TIMEOUT_S:-60} s (rig error, not a measured result); see $DIR/attach-probe.log, $DIR/worker.log, $E15_LOGS/relay.log"
   log "relay attach check passed (the worker refused the probe key $E15_PROBE_KEY: no VM started)"
+  # E26's e26-host (E26=1; SPEC §5): the banner check. One Exec on E26_PROBE_KEY (a valid key no session uses) makes
+  # the wrapper write its first start line; the worker's banner must show the workspace root and that line every field
+  # (lib.sh e26_host_banner_check), else the rung refuses to start: exit 4 (E24's code), the driver not started. The
+  # probe's workspace and upper are then removed, so the rung starts with the seeded workspaces only.
+  if [ "$ARM" = e26-host ]; then
+    gexec "$E26_PROBE_KEY" true >"$DIR/banner-probe.log" 2>&1 ||
+      die "e26-host banner probe: the Exec on $E26_PROBE_KEY failed (rig error); see $DIR/banner-probe.log, $DIR/worker.log"
+    if ! e26_host_banner_check "$DIR/worker.log" "$DIR/host-exec.log" 2>"$DIR/banner-check.log"; then
+      cat "$DIR/banner-check.log" >&2
+      log "e26-host banner check failed: the rung does not start (exit 4); the driver was not started"
+      exit 4
+    fi
+    e26_host_unmount "$E26_PROBE_KEY" || die "e26-host: the banner probe's overlay $E26_MERGED/$E26_PROBE_KEY would not unmount"
+    sudo -n rm -rf "${E26_HOST_WS_ROOT:?}/$E26_PROBE_KEY" "${E26_UPPER:?}/$E26_PROBE_KEY"
+    log "e26-host banner check passed: $(head -1 "$DIR/host-exec.log")"
+  fi
 fi
 
 # --- 4. driver + sampler ---------------------------------------------------------------------
@@ -679,7 +734,7 @@ fi
 e24_flag=()
 e24_rec=() # params.json's e24_driver_flags: lease_flag's E24 flags and e24_flag, in the driver's argv order
 if [ "${E24:-}" = 1 ]; then
-  case "$ARM" in e24-resident | e24-sbx | e24-lease) e24_flag=(--timeout-factor 1.5 --end-session-defer --end-session-rate "${E15_END_SESSION_RATE:-50}") ;; esac
+  case "$ARM" in e24-resident | e24-sbx | e24-lease | e26-host) e24_flag=(--timeout-factor 1.5 --end-session-defer --end-session-rate "${E15_END_SESSION_RATE:-50}") ;; esac
   [ "$e24_end_reset" != 1 ] || lease_flag+=(--lease-end-reset)
   [ "$e24_cut_unjudged" != 1 ] || lease_flag+=(--first-cut-unjudged)
   for f in "${lease_flag[@]}"; do case "$f" in --lease-end-reset | --first-cut-unjudged) e24_rec+=("$f") ;; esac; done
@@ -706,6 +761,12 @@ perf_pid=""
 if [ "$PERF_ON" = 1 ]; then
   bash "$PERFSAMPLE" "$DIR/perf.jsonl" "$WARMUP" "$WINDOW" &
   perf_pid=$!
+fi
+# E26: the captures over the same window (capture.sh DIR START_DELAY_S WINDOW_S), from the same launch.
+e26cap_pid=""
+if [ "$E26_CAP_ON" = 1 ]; then
+  bash "$E26_CAPTURE" "$DIR" "$WARMUP" "$WINDOW" &
+  e26cap_pid=$!
 fi
 MOCA_RELAY_EXEC_TOKEN=$(cat "$E15_SECRETS/exec.token") "$DRIVER" \
   --corpus "$CORPUS" --library "$LIBRARY" --seed "$SEED" --n "$N" \
@@ -736,6 +797,7 @@ kill "$sampler_pid" 2>/dev/null || true
 wait "$sampler_pid" 2>/dev/null || true
 sampler_pid=""
 [ -z "$perf_pid" ] || stop_perf
+[ -z "$e26cap_pid" ] || stop_e26cap
 
 # Time origin. The driver loads and validates the corpus and library (seconds for a full corpus)
 # before t0, so the pre-exec epoch is NOT within record.py's 2 s of t0. The driver's header
@@ -808,6 +870,11 @@ fi
 
 # --- 5. stop the backend, normalise the log --------------------------------------------------
 oom_after=$(oom_count)
+# E26's e26-host: the scopes and tasks still in e15-host.slice (background children of finished Execs) and the Execs
+# whose setup failed (exit 125), recorded before stop_rung_units kills them (lib.sh e26_host_leftover); then the key
+# overlays are unmounted host-wide (lib.sh e26_host_unmount; a failure is logged, and the next seed refuses).
+[ "$ARM" != e26-host ] || e26_host_leftover "$DIR/host-leftover.json"
+[ "$ARM" != e26-host ] || e26_host_unmount || log "e26-host: WARNING: a key overlay under $E26_MERGED would not unmount (the manifest has it)"
 stop_rung_units
 restore_failed=0
 rung_host_restore || restore_failed=1
@@ -835,6 +902,8 @@ ship_wbin=""
 [ "${E17D:-}" != 1 ] || ship_wbin+=" \"ship-300-l2\": \"$(worker_bin ship-300-l2)\","
 # E24: the e24 arms' entries, resolved only under E24=1.
 [ "${E24:-}" != 1 ] || ship_wbin+=" \"e24-resident\": \"$(worker_bin e24-resident)\", \"e24-sbx\": \"$(worker_bin e24-sbx)\", \"e24-lease\": \"$(worker_bin e24-lease)\","
+# E26: e26-host's entry (the reference worker), resolved only under E26=1.
+[ "${E26:-}" != 1 ] || ship_wbin+=" \"e26-host\": \"$(worker_bin e26-host)\","
 # E17d (E17D=1): the rung's lease mode and restart rule, and whether its snapshot advertises lease-processes-v1.
 e17d_rec=0 e17d_mode="" e17d_lp=0
 if [ "${E17D:-}" = 1 ]; then
@@ -956,7 +1025,7 @@ p = {
     # E24 (E24=1; SPEC §3, §5): the e24 arms' driver settings, read from the flags passed (e24_rec above); a flag not
     # passed is false or null
     **(e24_settings(os.environ.get("E24_DRIVER_FLAGS", "").split())
-       if "${E24:-}" == "1" and arm.startswith("e24-") else {}),
+       if "${E24:-}" == "1" and (arm.startswith("e24-") or arm == "e26-host") else {}),
     # E24 (E24=1): the N=1 baseline was measured with an older driver kept by driver-equivalence.txt (the stale check)
     **({"baseline_driver_equivalence": dict(zip(("baseline", "rung", "commit"), os.environ["E24_BASELINE_EQUIV"].split()))}
        if os.environ.get("E24_BASELINE_EQUIV") else {}),

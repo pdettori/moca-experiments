@@ -1,0 +1,79 @@
+{
+ "points": {
+  "default": {
+   "corpus_sha256": "24050ae8ac96b4cd25e211ebaa961333009bdc6fa083b667909f1ae3ce8a3132",
+   "lease_cold_per_s_per_session": 0.00047309027777757553,
+   "lease_cold_source": "E24 predictions.json model, cell A (N = 256, seed 1, warm-up 1200 s)",
+   "n_probe": 128,
+   "source": "analysis/density-model/out/planning/warmup.json",
+   "warmups": {
+    "1200": {
+     "1": {
+      "calls_per_s_per_session": 0.023897569444444444,
+      "cores_per_session": 0.08962557178579415
+     },
+     "2": {
+      "calls_per_s_per_session": 0.016041666666666666,
+      "cores_per_session": 0.06687035757258436
+     },
+     "3": {
+      "calls_per_s_per_session": 0.024635416666666667,
+      "cores_per_session": 0.08570783936762146
+     }
+    },
+    "3600": {
+     "1": {
+      "calls_per_s_per_session": 0.019913194444444445,
+      "cores_per_session": 0.07743573891203552
+     },
+     "2": {
+      "calls_per_s_per_session": 0.023255208333333333,
+      "cores_per_session": 0.06189879287025117
+     },
+     "3": {
+      "calls_per_s_per_session": 0.02203125,
+      "cores_per_session": 0.08503231753039238
+     }
+    },
+    "7200": {
+     "1": {
+      "calls_per_s_per_session": 0.014114583333333333,
+      "cores_per_session": 0.09740051314592943
+     },
+     "2": {
+      "calls_per_s_per_session": 0.013064236111111112,
+      "cores_per_session": 0.06788180725268102
+     },
+     "3": {
+      "calls_per_s_per_session": 0.018784722222222223,
+      "cores_per_session": 0.08173170230184629
+     }
+    }
+   }
+  },
+  "lowduty": {
+   "corpus_sha256": "0790d748aff79df6fc0f60897b41bbaabb238131d6b1cafb84b6cffce36a0588",
+   "n_probe": 256,
+   "source": "experiments/e24-density-model/predictions.json model block, cell C (resident, sbx and lease N_cpu with resource-params.json's c_cpu and life_core_s)",
+   "warmups": {
+    "3600": {
+     "1": {
+      "calls_per_s_per_session": 0.017764756944444487,
+      "cores_per_session": 0.01602080264992473,
+      "lease_cold_per_s_per_session": 0.0007465277777777441
+     }
+    }
+   }
+  },
+  "lowduty-pin2700": {
+   "same_as": "lowduty",
+   "why": "library-pin2700's per-class CPU share is within 1.7% of the shipped library's; replace at bring-up"
+  },
+  "pin2700": {
+   "same_as": "default",
+   "why": "library-pin2700's per-class CPU share is within 1.7% of the shipped library's; replace at bring-up"
+  }
+ },
+ "spec": "experiments/e26-clock-cells/SPEC.md \u00a77",
+ "status": "recorded from E24's committed planning; points E24 never planned come from `planned.py replica` at bring-up"
+}

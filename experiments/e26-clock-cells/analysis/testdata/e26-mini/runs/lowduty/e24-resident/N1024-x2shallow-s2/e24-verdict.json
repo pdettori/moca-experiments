@@ -1,0 +1,1 @@
+{"guard":{"budget_evictions_delta":0,"lease_ends":{},"ok":true},"holds":false,"label":{"evidence":{"host_cpu_mean":20.0},"label":"none"},"rig_error":null,"rule":{"holds":false,"rules":{"no_failures":true,"no_refusals":true,"pace":true,"short_added":true,"tail_slowdown":false},"worst_tail_p95":1.34}}

@@ -1,0 +1,1 @@
+{"clk_tck":100,"sampler":{"children_s":0.25,"self_s":0.5},"t":150.0,"vms":[{"pid":100,"start":5,"threads":[{"comm":"firecracker","stime":40,"tid":1000,"utime":60},{"comm":"fc_vcpu 0","stime":50,"tid":2000,"utime":250}]},{"pid":101,"start":5,"threads":[{"comm":"firecracker","stime":40,"tid":1001,"utime":60},{"comm":"fc_vcpu 0","stime":50,"tid":2001,"utime":250}]}]}

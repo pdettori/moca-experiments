@@ -405,6 +405,18 @@ if [ -f "$RIG/classprobe.sh" ]; then
   check "classprobe.sh: prints per-class planned spans and the total first" "$(grep -c 'planned span' "$TMP/p.err")" "6"
 fi
 
+# classprobe.sh with E15_PROBE_TAG (E26's check rungs): runs N1-<tag>-<class>, corpora in <tag>-corpora; the default
+# probe runs and probe-corpora stay as they were.
+if [ -f "$RIG/classprobe.sh" ]; then
+  : >"$TMP/pcalls"
+  out=$(env E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" E15_RUNG="$PRUNG" P_SHORT=none P_CALLS="$TMP/pcalls" PATH="$SPATH" E15_MANIFEST="$TMP/m.md" E15_PROBE_TAG=ta-check bash "$RIG/classprobe.sh" default sbx 2>"$TMP/p.err")
+  check "classprobe.sh E15_PROBE_TAG: tags ta-check-<class>, prints those dirs, own corpora dir; probe-corpora kept" \
+    "$?/$(cut -d' ' -f4 "$TMP/pcalls" | tr '\n' '|')/$(echo "$out" | head -1)/$([ -d "$TROOT/runs/default/sbx/ta-check-corpora" ] && [ -d "$TROOT/runs/default/sbx/probe-corpora" ] && echo both)" \
+    "0/tag=ta-check-build|tag=ta-check-host_infra|tag=ta-check-opaque|tag=ta-check-read|tag=ta-check-test|/$TROOT/runs/default/sbx/N1-ta-check-build/both"
+  env E15_ROOT="$TROOT" E15_TEST_ROOT="$TROOT" E15_RUNG="$PRUNG" P_SHORT=none P_CALLS="$TMP/pcalls" PATH="$SPATH" E15_MANIFEST="$TMP/m.md" E15_PROBE_TAG='Bad/tag' bash "$RIG/classprobe.sh" default sbx >/dev/null 2>"$TMP/p.err"
+  check "classprobe.sh E15_PROBE_TAG: a tag that is not lower-case [a-z0-9-] dies" "$?" "1"
+fi
+
 # rung.sh: K has a floor of 16 workspaces per slot
 if [ -f "$RIG/rung.sh" ]; then
   check "rung.sh K floor: max(16, formula) (aws-prelim, sealed)" "$(grep -c 'print(max(16, (int(math.ceil' "$RIG/rung.sh")" "1"
@@ -878,6 +890,19 @@ if [ -f "$RIG/sample.sh" ]; then
   check "sample.sh: E17C=1 reaches the sampler through lib.sh as rung.sh starts it" "$(head -1 "$OUTS" | grep -c '"vm_fp":{"vm-a":580000,')" "1"
   check "rung.sh: the sampler is a plain bash child (inherits E17C; no env -i, no unset)" \
     "$(grep -c '^bash "\$HERE/sample.sh" "\$DIR/samples.jsonl" "\$launch_ts" "\$((WARMUP + WINDOW + 120))" &$' "$RIG/rung.sh")/$(grep -cE 'unset[^#]*E17C|export -n[^#]*E17C' "$RIG/rung.sh" "$RIG/lib.sh" | awk -F: '{s+=$NF} END{print s}')" "1/0"
+fi
+
+# sample.sh under E26=1 (experiments/e26-clock-cells/SPEC.md §9; final review Important 5): the e26-host arm's
+# command CPU, e15.slice/e15-host.slice's cpu.stat usage_usec; null while the slice does not exist; unset: unchanged.
+if [ -f "$RIG/sample.sh" ]; then
+  check "sample.sh E26=1, no e15-host.slice: host_slice_cpu_usec null, the line otherwise unchanged" \
+    "$(s17 E26=1)" "$base"',"host_slice_cpu_usec":null}'
+  mkdir -p "$TMP/fcg17/e15-host.slice"
+  printf 'usage_usec 123456\nuser_usec 100000\nsystem_usec 23456\n' >"$TMP/fcg17/e15-host.slice/cpu.stat"
+  check "sample.sh E26=1: host_slice_cpu_usec from e15-host.slice's cpu.stat" "$(s17 E26=1)" "$base"',"host_slice_cpu_usec":123456}'
+  check "sample.sh E26 unset: the line is byte-identical to the pre-E26 sampler's" "$(s17)" "$base}"
+  check "sample.sh E26=0 (anything but 1): unchanged" "$(s17 E26=0)" "$base}"
+  rm -rf "$TMP/fcg17/e15-host.slice"
 fi
 
 # sample.sh under E24=1 (experiments/e24-density-model/SPEC.md §3, §4.2): physical-core occupancy from the per-CPU
@@ -5202,6 +5227,33 @@ test_e24_pin2700_point() {
     "pin2700 pin_khz=2700000 True True True"
   check "pin2700 rung: the library is the committed one (sha256 3d2049f5d998...)" \
     "$(e24_sha "$RS/src/e24/library/library-pin2700.json" | cut -c1-12)" "3d2049f5d998"
+  # E26 (X1, SMT off): policy1's only CPU offline, its files unreadable as the kernel's EBUSY; policy0 pinned
+  ptpol 2700000 2700000 800000 3800000
+  mkdir -p "$FS/devices/system/cpu/cpu1"
+  echo 0 >"$FS/devices/system/cpu/cpu1/online"
+  echo 0 >"$pol/policy0/affected_cpus"
+  echo 1 >"$pol/policy1/affected_cpus"
+  chmod 000 "$pol/policy1"/*
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/e26-pin-noop-cap.sh"
+  SRUNG_POINT=$PT e24rung e24-sbx E15_SYS="$FS" E26=1 E26_CAPTURE="$TMP/e26-pin-noop-cap.sh" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "pin2700 rung under E26=1: a policy whose CPUs are all offline (SMT off) is skipped; the pinned online one runs" \
+    "$?/$([ -f "$RS/runs/pin2700/e24-sbx/N1/params.json" ] && echo params)" "0/params"
+  rm -rf "$RS/runs/pin2700"
+  SRUNG_POINT=$PT e24rung e24-sbx E15_SYS="$FS" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "pin2700 rung with E26 unset: the offline policy is read as before (unreadable: refused)" \
+    "$?/$(grep -c 'got: policy1 unreadable-unreadable$' "$TMP/ship-rung.out")" "2/1"
+  chmod 644 "$pol/policy1"/*
+  echo 2700000 >"$pol/policy0/scaling_max_freq"
+  echo 1 >"$FS/devices/system/cpu/cpu1/online"
+  SRUNG_POINT=$PT e24rung e24-sbx E15_SYS="$FS" E26=1 E26_CAPTURE="$TMP/e26-pin-noop-cap.sh" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
+  check "pin2700 rung under E26=1: an online unpinned policy is still refused" \
+    "$?/$(grep -c 'got: policy1 800000-3800000$' "$TMP/ship-rung.out")" "2/1"
+  check "e15_pin_bad (lib.sh, rung.sh's pin check; chain.sh's X1 dry run runs it): the online unpinned policy only" \
+    "$(t24 fresh-metal 'e15_pin_bad 2700000; echo "|"; echo 0 >"$E15_SYS/devices/system/cpu/cpu1/online"; e15_pin_bad 2700000; echo "|"' E26=1 E15_SYS="$FS")" \
+    " policy1 800000-3800000|
+|"
+  echo 1 >"$FS/devices/system/cpu/cpu1/online"
+  rm -rf "$FS/devices/system/cpu/cpu1" "$pol/policy0/affected_cpus" "$pol/policy1/affected_cpus"
   ptpol 800000 3800000 800000 3800000
   e24rung e24-sbx E15_SYS="$FS" STUB_BANNER=custom STUB_BANNER_TEXT="$(e24b "$E24_DEF_LEASE")"
   check "pin2700 rung: the default point never reads the clock (unpinned: its rung runs, exit 0)" \
@@ -5261,6 +5313,255 @@ PY
 }
 test_e24_pin2700_point
 # <<< E24 v0.2 Task PT <<<
+# >>> E26 Task 3 >>>
+# --- E26's points lowduty-pin2700 (C′, SPEC §6.1) and midduty (D, SPEC §6.6) ---------------------------------------
+# Both exist only under E26=1 on fresh-metal. lowduty-pin2700 is lowduty's corpus and template with pin2700's library
+# and pin; midduty replays $E15_CORPORA/midduty (experiments/e26-clock-cells/extract/midduty.sh) with the default
+# library and template. Every older point resolves, and signs, as before.
+test_e26_points() {
+  local s fields
+  t26() { t24 "$1" "$2" E26=1 "${@:3}"; } # PROFILE EXPR [VAR=val ...]: E24=1 E26=1
+  fields='echo "$E15_P_ARMS|$E15_P_CORPUS|${E15_P_LIBRARY#"$E15_ROOT"/}|${E15_P_TEMPLATE#"$E15_ROOT"/}|$E15_P_TEMPLATE_STAMP|$E15_P_IMAGE_MB|$E15_P_DATASET_MIB|$E15_P_DATASET_SEED|$E15_P_SCAN_CLASSES|$E15_P_SCAN_CMD|$E15_P_FALLBACK|${E15_P_PIN_KHZ-unset}|${E15_P_PROBE_CAP_MS-unset}"'
+  check "points: lowduty-pin2700 under E26=1 sets the pin and the pinned library" \
+    "$(t26 fresh-metal "e15_point lowduty-pin2700; $fields")" \
+    "e24-resident e24-sbx e24-lease control|lowduty|src/e24/library/library-pin2700.json|template/workspace.img|template|256|0|1|||0|2700000|unset"
+  check "points: lowduty-pin2700's settings name lowduty's corpus, the pinned library and the pin" \
+    "$(t26 fresh-metal 'e15_point lowduty-pin2700; echo "$E15_P_SETTINGS"')" \
+    "point=lowduty-pin2700 corpus=lowduty library=src/e24/library/library-pin2700.json template=template/workspace.img image_mb=256 dataset_mib=0 dataset_seed=1 scan_classes= scan_cmd= pin_khz=2700000"
+  check "points: midduty under E26=1 names its corpus" \
+    "$(t26 fresh-metal "e15_point midduty; $fields")" \
+    "e24-resident e24-sbx e24-lease control|midduty|src/e15/commands/library.json|template/workspace.img|template|256|0|1|||0|unset|unset"
+  check "points: midduty's settings (no pin)" "$(t26 fresh-metal 'e15_point midduty; echo "$E15_P_SETTINGS"')" \
+    "point=midduty corpus=midduty library=src/e15/commands/library.json template=template/workspace.img image_mb=256 dataset_mib=0 dataset_seed=1 scan_classes= scan_cmd="
+  check "points: midduty's corpus is /srv/e15/corpora/midduty on the rig root (where midduty.sh writes it)" \
+    "$(env -u E17B E24=1 E26=1 E15_HOST_PROFILE=fresh-metal E15_ROOT=/srv/e15 E15_TEST_PINS="$TMP/e24-test-pins.sh" bash -c 'source "$1"; source "$2"; e15_point midduty; echo "$E15_CORPORA/$E15_P_CORPUS $E15_P_LIBRARY"' _ "$RIG/lib.sh" "$RIG/points.sh" 2>&1)" \
+    "/srv/e15/corpora/midduty /srv/e15/src/e15/commands/library.json"
+  check "points: E26=1 alone (E24 not set by the caller) resolves both points the same" \
+    "$(t17m fresh-metal unset "e15_point lowduty-pin2700; $fields; e15_point midduty; $fields" E26=1 | tr '\n' ' ')" \
+    "e24-resident e24-sbx e24-lease control|lowduty|src/e24/library/library-pin2700.json|template/workspace.img|template|256|0|1|||0|2700000|unset e24-resident e24-sbx e24-lease control|midduty|src/e15/commands/library.json|template/workspace.img|template|256|0|1|||0|unset|unset "
+  check "points: both refused without E26 (E24=1, E17B=1, unset) and on aws-prelim under E26=1" \
+    "$(t24 fresh-metal 'for p in lowduty-pin2700 midduty; do e15_point $p || printf "unknown "; e15_point_arms $p || printf "unknown "; done')/$(t17m fresh-metal 1 'for p in lowduty-pin2700 midduty; do e15_point $p || printf "unknown "; done')/$(t17m fresh-metal unset 'for p in lowduty-pin2700 midduty; do e15_point $p || printf "unknown "; done')/$(t26 aws-prelim 'for p in lowduty-pin2700 midduty; do e15_point $p || printf "unknown "; done')" \
+    "unknown unknown unknown unknown /unknown unknown /unknown unknown /unknown unknown "
+  check "points: an E26=0 is not E26=1 (both refused)" \
+    "$(t24 fresh-metal 'for p in lowduty-pin2700 midduty; do e15_point $p || printf "unknown "; done' E26=0)" "unknown unknown "
+  check "points: pin2700 and lowduty unchanged with E26=1 (point_sig: lowduty's golden, pin2700's E24-only sig, before and after the E26 points)" \
+    "$(t26 fresh-metal 'e15_point_sig lowduty; e15_point_sig pin2700; e15_point_sig lowduty-pin2700 >/dev/null; e15_point_sig midduty >/dev/null; e15_point_sig lowduty; e15_point_sig pin2700; e15_point_sig default' | tr '\n' ' ')" \
+    "$(sed -n 's/^point_sig=//p' "$GOLD/point-lowduty.txt") $(t24 fresh-metal 'e15_point_sig pin2700') $(sed -n 's/^point_sig=//p' "$GOLD/point-lowduty.txt") $(t24 fresh-metal 'e15_point_sig pin2700') $(sed -n 's/^point_sig=//p' "$GOLD/point-default.txt") "
+  check "points: lowduty and pin2700 arms unchanged with E26=1" \
+    "$(t26 fresh-metal 'e15_point_arms lowduty; e15_point_arms pin2700' | tr '\n' '/')" \
+    "$(t24 fresh-metal 'e15_point_arms lowduty; e15_point_arms pin2700' | tr '\n' '/')"
+  s=$(t26 fresh-metal 'e15_point lowduty-pin2700; echo "$E15_P_SETTINGS"')
+  check "points: the E26 points' point_sigs are their settings' sha256, apart from each other and from lowduty, pin2700, default" \
+    "$([ "$(t26 fresh-metal 'e15_point_sig lowduty-pin2700')" = "$(sha_s "$s")" ] && echo sig-of-settings)/$(t26 fresh-metal 'for p in lowduty-pin2700 midduty lowduty pin2700 default; do e15_point_sig $p; done' | sort -u | grep -cE '^[0-9a-f]{64}$')" \
+    "sig-of-settings/5"
+  check "points: E15_P_PIN_KHZ does not leak from lowduty-pin2700 into the next point, and midduty never sets it" \
+    "$(t26 fresh-metal 'for p in lowduty midduty default pin2700 lowduty-pin2700; do e15_point lowduty-pin2700; e15_point midduty; e15_point lowduty-pin2700; e15_point $p; printf "%s " "${E15_P_PIN_KHZ-unset}"; done')" \
+    "unset unset unset 2700000 2700000 "
+  check "points: setup.sh's template list is unchanged under E26=1 (both points run the default template)" \
+    "$(t26 fresh-metal 'e15_templates' | tr '\n' ' ')" "default mem512 "
+  check "points: midduty.sh's test passes" \
+    "$(bash "$RIG/../../e26-clock-cells/extract/test_midduty.sh" >"$TMP/e26-midduty-test.out" 2>&1 && echo pass || echo fail)" "pass"
+}
+test_e26_points
+# <<< E26 Task 3 <<<
+
+# >>> E26 Task 8 >>>
+# --- E26's points pin2700-smtoff (X1's SMT-off calibration) and anchor (the all-core anchor's calibration) ----------
+# pin2700's and default's settings under their own names, E26=1 and fresh-metal only: their N = 1 baselines and run
+# directories are their own, so chain.sh never rewrites cell A′'s or cell A's calibrations.
+test_e26_chain_points() {
+  t26() { t24 "$1" "$2" E26=1 "${@:3}"; }
+  local fields='echo "$E15_P_ARMS|$E15_P_CORPUS|${E15_P_LIBRARY#"$E15_ROOT"/}|${E15_P_TEMPLATE#"$E15_ROOT"/}|$E15_P_FALLBACK|${E15_P_PIN_KHZ-unset}"'
+  check "points: pin2700-smtoff is pin2700's corpus, pinned library and pin under its own name" \
+    "$(t26 fresh-metal "e15_point pin2700-smtoff; $fields; e15_point pin2700; $fields" | tr '\n' ' ')" \
+    "e24-resident e24-sbx e24-lease control|default|src/e24/library/library-pin2700.json|template/workspace.img|0|2700000 e24-resident e24-sbx e24-lease control|default|src/e24/library/library-pin2700.json|template/workspace.img|0|2700000 "
+  check "points: anchor is default's corpus and library, no pin" \
+    "$(t26 fresh-metal "e15_point anchor; $fields")" \
+    "e24-resident e24-sbx e24-lease control|default|src/e15/commands/library.json|template/workspace.img|0|unset"
+  check "points: pin2700-smtoff and anchor sign apart from pin2700 and default, which are unchanged" \
+    "$(t26 fresh-metal 'for p in pin2700-smtoff anchor pin2700 default; do e15_point_sig $p; done' | sort -u | grep -cE '^[0-9a-f]{64}$')/$(t26 fresh-metal 'e15_point_sig default; e15_point_sig pin2700' | tr '\n' ' ')" \
+    "4/$(sed -n 's/^point_sig=//p' "$GOLD/point-default.txt") $(t24 fresh-metal 'e15_point_sig pin2700') "
+  check "points: both refused without E26 (E24=1) and on aws-prelim" \
+    "$(t24 fresh-metal 'for p in pin2700-smtoff anchor; do e15_point $p || printf "unknown "; done')/$(t26 aws-prelim 'for p in pin2700-smtoff anchor; do e15_point $p || printf "unknown "; done')" \
+    "unknown unknown /unknown unknown "
+}
+test_e26_chain_points
+# <<< E26 Task 8 <<<
+
+# >>> E26 Task 4 >>>
+# --- E26's e26-host rung (experiments/e26-clock-cells/SPEC.md §5; PLAN Task 4): E24's rung harness under E26=1 alone.
+# An extra stub dir first on PATH: sudo writes the reference worker's banner (E26_BANNER_ROOT: its workspace_root) and
+# attach line for the worker unit, else hands over to the harness's sudo; grpcurl, for the banner probe's key, appends
+# E26_START (the wrapper's start line) to the rung's host-exec.log and ends the Exec with 0, else the harness's refusal;
+# ip says the netns is up with lo only (host-netns.sh status). The host's pieces (e26-worker, the shim, the rootfs, the
+# template tree) are files in the harness root.
+e26rung() { # [VAR=val ...]: an e26-host rung at N=1, point default; exit code as rung.sh's
+  local e=$RS/e26stub
+  mkdir -p "$e" "$RS/e26/shim" "$RS/e26/rootfs/bin" "$RS/e26/template-ws/template/project"
+  cat >"$e/sudo" <<SH
+#!/usr/bin/env bash
+case "\$*" in
+*"systemd-run "*"--unit=e15-worker.service"*)
+  echo "\${*:2}" >>"$SSYS"
+  touch "$RS/worker-up"; echo worker-start >>"$SORD"
+  for a; do case "\$a" in StandardOutput=file:*)
+    printf '2026/12/30 10:00:00 worker: relay=127.0.0.1:9643 sandbox_id=e15 tls=false capacity=1024 caps=[bash base64 file python3 git] labels=map[] workspace_root=%s workspace_idle=24h0m0s\n2026/12/30 10:00:01 worker: attached, serving execs\n' "\${E26_BANNER_ROOT:-$RS/workspaces/e26-host}" >"\${a#StandardOutput=file:}" ;;
+  esac; done
+  exit 0 ;;
+esac
+exec "$RSS/sudo" "\$@"
+SH
+  cat >"$e/grpcurl" <<SH
+#!/usr/bin/env bash
+case "\$*" in *'"workspace_key": "e26-banner-probe"'*) ;; *) exec "$RSS/grpcurl" "\$@" ;; esac
+echo "\$E26_START" >>"$RS/runs/default/e26-host/N1/host-exec.log"
+mkdir -p "$RS/workspaces/e26-host/e26-banner-probe" "$RS/e26/upper/e26-banner-probe"
+echo '{"end": {"exitCode": 0}}'
+SH
+  printf '#!/usr/bin/env bash\necho ro,relatime\n' >"$e/findmnt" # the rootfs's read-only bind (setup.sh 8e)
+  # the key overlays (lib.sh e26_host_seed, e26_host_unmount): the host's mount table in $RS/e26-mounts
+  printf '#!/usr/bin/env bash\necho "mount $*" >>"%s"\necho "${@: -1}" >>"%s"\n' "$SORD" "$RS/e26-mounts" >"$e/mount"
+  printf '#!/usr/bin/env bash\necho "umount $*" >>"%s"\ngrep -vxF "$1" "%s" >"%s.new"; mv "%s.new" "%s"\n' "$SORD" "$RS/e26-mounts" "$RS/e26-mounts" "$RS/e26-mounts" "$RS/e26-mounts" >"$e/umount"
+  printf '#!/usr/bin/env bash\ngrep -qxF "$2" "%s"\n' "$RS/e26-mounts" >"$e/mountpoint"
+  : >"$RS/e26-mounts"
+  cat >"$e/ip" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+"netns list") echo e26-host ;;
+"-n e26-host -br link show") echo "lo UNKNOWN 00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP>" ;;
+esac
+SH
+  chmod +x "$e"/*
+  printf '#!/bin/sh\n# the reference worker\n' >"$RS/bin/e26-worker"
+  printf '#!/bin/sh\n' >"$RS/e26/shim/bash"
+  printf '#!/bin/sh\n' >"$RS/e26/rootfs/bin/bash"
+  chmod +x "$RS/bin/e26-worker" "$RS/e26/shim/bash" "$RS/e26/rootfs/bin/bash"
+  echo seeded >"$RS/e26/template-ws/template/project/file"
+  mkdir -p "$RS/e26/upper/e15-old-0-0"
+  printf 'exit 0\n' >"$RS/e26cap-noop.sh" # E26's captures (Task 5) are tested below and in cstate.test.sh
+  e24rung e26-host E26=1 PATH="$e:$RSS:$STUB:$PATH" E26_CAPTURE="$RS/e26cap-noop.sh" \
+    E26_START="e26-host start root=$RS/e26/rootfs slice=e15-host.slice quota=100% netns=e26-host ws=$RS/workspaces/e26-host/e26-banner-probe pid=4242" "$@"
+}
+test_e26_host_rung() {
+  local rc w
+  e26rung
+  rc=$?
+  w=$(find "$RS/workspaces/e26-host" -mindepth 1 -maxdepth 1 2>/dev/null | sed 's#.*/##' | sort | tr '\n' ' ')
+  check "e26 rung: e26-host runs (exit 0) the reference worker as root with the shim first on PATH, the driver with E24's flags" \
+    "$rc/$(grep -c -- "--unit=e15-worker.service.* $RS/bin/e26-worker\$" "$SSYS")/$(grep -- '--unit=e15-worker.service' "$SSYS" | grep -c -e 'User=' -e /dev/kvm)/$(sed -n 's/^PATH=//p' "$RS/runs/default/e26-host/N1/worker.env" | cut -d: -f1)/$(e24tail)" \
+    "0/1/0/$RS/e26/shim/--timeout-factor 1.5 --end-session-defer --end-session-rate 50"
+  # (the harness's sudo records an rm instead of running it, so the probe's removal is read from its log)
+  check "e26 rung: the workspaces are directory copies of the template tree per key (no image); old uppers wiped; the probe's dirs removed" \
+    "$(case "$w" in e15-*) echo keys ;; esac)/$(cat "$RS"/workspaces/e26-host/e15-*-0-0/project/file 2>/dev/null | sort -u)/$(find "$RS/workspaces/e26-host" -name workspace.img | wc -l | tr -d ' ')/$([ -e "$RS/e26/upper/e15-old-0-0" ] && echo old-upper || echo 0)/$(grep -cxF "sudo-rm -rf $RS/workspaces/e26-host/e26-banner-probe $RS/e26/upper/e26-banner-probe" "$SORD")" \
+    "keys/seeded/0/0/1"
+  check "e26 rung: host-leftover.json is written at the rung's end (no e15-host.slice here: present false)" \
+    "$(cat "$RS/runs/default/e26-host/N1/host-leftover.json" 2>&1)" '{"slice": "e15-host.slice", "present": false, "scopes": 0, "tasks": 0, "exit125": 0}'
+  check "e26 rung: one overlay per key mounted host-wide at the seed (every key and the banner probe's), all unmounted by the rung's end" \
+    "$(grep -c '^mount -t overlay ' "$SORD")/$(grep -c '^umount ' "$SORD")/$(grep -c . "$RS/e26-mounts")" \
+    "$(($(find "$RS/workspaces/e26-host" -mindepth 1 -maxdepth 1 -name 'e15-*' | wc -l) + 1))/$(($(find "$RS/workspaces/e26-host" -mindepth 1 -maxdepth 1 -name 'e15-*' | wc -l) + 1))/0"
+  check "e26 rung: params.json records the e26-host worker binary and the E24 driver flags" \
+    "$([ "$(sparams e26-host worker_bin_sha256)" = "$(e24_sha "$RS/bin/e26-worker")" ] && echo e26-worker)/$(sparams e26-host timeout_factor)/$(sparams e26-host end_session_defer)" \
+    "e26-worker/1.5/True"
+  e26rung E26_START="e26-host start root=$RS/e26/rootfs slice=e15-host.slice netns=e26-host ws=$RS/workspaces/e26-host/e26-banner-probe pid=4242"
+  rc=$?
+  check "e26 rung: a start line without quota: the rung refuses to start (exit 4), the driver not started" \
+    "$rc/$(grep -c '^driver$' "$SORD")/$(grep -c 'first start line has no quota=100%' "$TMP/ship-rung.out")" "4/0/1"
+  # review 5110323809: an exit after e26_host_seed leaves no key overlay mounted host-wide (the EXIT trap unmounts)
+  check "e26 rung: the banner check's exit 4 leaves no key overlay mounted (every overlay the seed mounted is unmounted)" \
+    "$(grep -c '^mount -t overlay ' "$SORD")/$(grep -c '^umount ' "$SORD")/$(grep -c . "$RS/e26-mounts")" \
+    "$(($(find "$RS/workspaces/e26-host" -mindepth 1 -maxdepth 1 -name 'e15-*' | wc -l) + 1))/$(($(find "$RS/workspaces/e26-host" -mindepth 1 -maxdepth 1 -name 'e15-*' | wc -l) + 1))/0"
+  e26rung STUB_DRIVER_TERM=1
+  rc=$?
+  check "e26 rung: a SIGTERM while the driver runs: the rung fails and leaves no key overlay mounted" \
+    "$([ "$rc" != 0 ] && echo failed)/$(grep -c '^driver$' "$SORD")/$(grep -c '^mount -t overlay ' "$SORD")/$(grep -c . "$RS/e26-mounts")" \
+    "failed/1/$(($(find "$RS/workspaces/e26-host" -mindepth 1 -maxdepth 1 -name 'e15-*' | wc -l) + 1))/0"
+  e26rung E26_BANNER_ROOT=/srv/e15/workspaces
+  rc=$?
+  check "e26 rung: a banner with another workspace root: exit 4, the driver not started" \
+    "$rc/$(grep -c '^driver$' "$SORD")/$(grep -c 'does not show workspace_root=' "$TMP/ship-rung.out")" "4/0/1"
+  e24rung e26-host
+  check "e26 rung: with E26 unset (E24=1) e26-host is an unknown ARM (exit 2, nothing started)" "$?/$(grep -c . "$SSYS")" "2/0"
+}
+test_e26_host_rung
+# <<< E26 Task 4 <<<
+# >>> E26 Task 5 >>>
+# --- sample.sh's core occupancy with SMT off (E26 X1; PLAN Task 5, ruling R2; constraints Review Focus 4) -------------
+# With SMT off the kernel offlines every second thread: 48 online CPUs, each its own thread_siblings_list ("0" .. "47":
+# the list names online siblings only), and 48 offline CPUs with a cpuN dir but no topology and no /proc/stat line. One
+# offline CPU (cpu48) is given a stale "0,48" list anyway: with no /proc/stat line it is never counted. Each single-
+# thread core's lo and hi are that CPU's own busy fraction: even CPUs 1.0, odd 0.5 -> lo 0.75, hi 0.75 (a pairing of
+# CPUs k and k+24, or a sum over two threads, would read hi 1 or 0.375). And the paired-SMT lines (the 4-CPU fixtures
+# above, under E24=1) are byte-identical to golden/e26-occ-paired.txt, written from sample.sh before Task 5.
+if [ -f "$RIG/sample.sh" ]; then
+  FS48="$TMP/fsys48"
+  for c in $(seq 0 95); do
+    mkdir -p "$FS48/devices/system/cpu/cpu$c"
+    if [ "$c" -lt 48 ]; then
+      mkdir -p "$FS48/devices/system/cpu/cpu$c/topology"
+      echo "$c" >"$FS48/devices/system/cpu/cpu$c/topology/thread_siblings_list"
+      echo 1 >"$FS48/devices/system/cpu/cpu$c/online"
+    else
+      echo 0 >"$FS48/devices/system/cpu/cpu$c/online"
+    fi
+  done
+  mkdir -p "$FS48/devices/system/cpu/cpu48/topology"
+  echo 0,48 >"$FS48/devices/system/cpu/cpu48/topology/thread_siblings_list"
+  pstat48() { # FILE ADD_EVEN ADD_ODD: cpu0..cpu47 at "user 100+u, idle 100+i" (u:i per parity), the total their sum
+    awk -v ae="$2" -v ao="$3" 'BEGIN {
+      split(ae, e, ":"); split(ao, o, ":")
+      for (c = 0; c < 48; c++) { u = 100 + (c % 2 ? o[1] : e[1]); i = 100 + (c % 2 ? o[2] : e[2]); tu += u; ti += i
+        l = l sprintf("cpu%d %d 0 0 %d 0 0 0 0 0 0\n", c, u, i) }
+      printf "cpu  %d 0 0 %d 0 0 0 0 0 0\n%sintr 1 2 3\nctxt 4\n", tu, ti, l }' >"$1"
+  }
+  pstat48 "$P24/stat48-0" 0:0 0:0
+  pstat48 "$P24/stat48-1" 100:0 50:50 # even CPUs busy 1.0, odd 0.5
+  check "sample core occupancy, SMT off: 48 online CPUs each its own sibling list -> lo = hi = the mean busy fraction 0.75" \
+    "$(OCC_BASE="$P24/stat48-0" occ24 "$P24/stat48-1" E24=1 E15_SYS="$FS48")" "-|0.75/0.75"
+  occ48=$OCC_L2
+  check "sample core occupancy, SMT off: the line is the paired line's shape (only the two values differ)" \
+    "$(printf '%s' "$occ48" | sed -E 's/"host_cpu_busy_pct":[0-9.]+,//; s/,"core_occ_lo":[0-9.]+,"core_occ_hi":[0-9.]+//')" \
+    "$(occ24 "$P24/stat-half" E24=1 >/dev/null; printf '%s' "$OCC_L2" | sed -E 's/"host_cpu_busy_pct":[0-9.]+,//; s/,"core_occ_lo":[0-9.]+,"core_occ_hi":[0-9.]+//')"
+  gp=""
+  for s in stat-one stat-half stat-3q; do
+    occ24 "$P24/$s" E24=1 >/dev/null
+    gp+="$s $OCC_L2"$'\n'
+  done
+  OCC_BASE="$P24/stat0-io" occ24 "$P24/stat-io" E24=1 >/dev/null
+  gp+="stat-io $OCC_L2"$'\n'
+  check "sample core occupancy, paired SMT (siblings 0,2 and 1,3): every E24=1 line byte-identical to golden/e26-occ-paired.txt" \
+    "$(printf '%s' "$gp" | diff - "$RIG/tests/golden/e26-occ-paired.txt" >/dev/null && echo same || printf '%s' "$gp")" "same"
+  rm -f "$P24/meminfo" "$OUT24"
+fi
+# --- rung.sh's E26 hook: under E26=1, capture.sh (E26's C-state and per-thread CPU captures) starts with the driver
+# from the same launch as the perf sampler, DIR the rung dir, START_DELAY_S the warm-up, WINDOW_S the window, and is
+# stopped at the rung's end. The stub records its pid and argv, signals the driver stub (STUB_DRIVER_WAIT) and waits
+# on a FIFO no one writes until it is killed. With E26 unset, nothing; with E26=1 and no capture.sh, the rung is refused
+# before the worker starts.
+test_e26_rung_captures() {
+  local cap="$RS/e26cap.sh" clog="$RS/e26cap-args.log" cdir="$RS/runs/default/e24-sbx/N1" cpid cargs rc
+  cat >"$cap" <<SH
+echo "\$\$ \$*" >>"$clog"
+: >"\$STUB_DRIVER_WAIT"
+read -r _ <"$TMP/cap-never" # blocks until the rung stops the capture (no one writes the FIFO)
+SH
+  rm -f "$clog" "$TMP/cap-wait" "$TMP/cap-never"
+  mkfifo "$TMP/cap-wait" "$TMP/cap-never"
+  e24rung e24-sbx E26=1 E26_CAPTURE="$cap" E15_WARMUP_S=7 E15_WINDOW_S=11 STUB_DRIVER_WAIT="$TMP/cap-wait"
+  rc=$?
+  read -r cpid cargs <"$clog"
+  check "rung under E26: capture.sh starts with the driver: DIR the rung dir, START_DELAY_S the warm-up, WINDOW_S the window" \
+    "$rc/$(grep -c . "$clog")/$cargs" "0/1/$cdir 7 11"
+  check "rung under E26: the capture is stopped at the rung's end" "$(kill -0 "$cpid" 2>/dev/null && echo running || echo stopped)" "stopped"
+  rm -f "$clog"
+  e24rung e24-sbx E26_CAPTURE="$cap"
+  check "rung with E26 unset (E24=1): no capture (and the rung runs, exit 0)" "$?/$([ -e "$clog" ] && echo ran || echo none)" "0/none"
+  e24rung e24-sbx E26=1 E26_CAPTURE="$RS/no-such-capture.sh"
+  check "rung under E26 without capture.sh: refused before the worker or the driver starts" \
+    "$?/$(grep -c '^worker-start\|^driver$' "$SORD")/$(grep -c 'no-such-capture.sh' "$TMP/ship-rung.out")" "1/0/1"
+  rm -f "$TMP/cap-wait" "$TMP/cap-never"
+}
+test_e26_rung_captures
+# <<< E26 Task 5 <<<
 check "ship-300-l2: record.py judges its footprint drift as the other lease arms (RESIDENT)" \
   "$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import record; print("ship-300-l2" in record.RESIDENT)' "$RIG/../analysis" 2>&1)" "True"
 rm -rf "$RS" "$RSS"

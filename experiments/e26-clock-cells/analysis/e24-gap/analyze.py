@@ -6,7 +6,9 @@
 
 Uses E24's rule and robustness-reading code (experiments/e24-density-model/analysis) unchanged: rule.group_slowdowns
 (rule 4's grouping, classes >= 20 long calls), results_tables.robust_reading / ROBUST_MIN_CLASS (SPEC §11: seeds
-pooled, classes >= 100), holds.percentile (nearest rank). Bootstrap: random.Random(1), 1000 draws, as SPEC §11.
+pooled, classes >= 100), holds.percentile (nearest rank). Bootstrap: random.Random(1), 1000 draws, as SPEC §11. clock_points.csv's
+worst_p95_s41 is E26 SPEC §4.1's reading (cluster.worst_p95, seeds pooled, classes >= cluster.MIN_CLASS), the target
+M's sharing term is fitted on; worst_p95_rule4 (per seed, classes >= 20) is kept as information.
 """
 import csv
 import json
@@ -20,6 +22,9 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "..", "e24-de
 import results_tables as T  # noqa: E402
 import rule  # noqa: E402
 from _e15 import holds  # noqa: E402
+
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+import cluster  # noqa: E402  E26's §4.1 reading (MIN_CLASS, worst_p95)
 
 CELLS = ("A", "Ap", "B", "C")
 CELL_NAME = {"A": "A", "Ap": "A′", "B": "B", "C": "C"}
@@ -282,13 +287,32 @@ def capacity(R, est):
 
 # ---- clock points --------------------------------------------------------------------------------------------------
 
+def worst_s41(recs):
+    """SPEC §4.1's reading of a rung's tail: the worst group's p95 over the long calls of the rung's seeds pooled,
+    classes with fewer than cluster.MIN_CLASS (100) pooled long calls in "pooled" (cluster.worst_p95). This is the
+    reading M's N* is scored on, so it is what M's sharing term is fitted on (review 5106278057)."""
+    g = rule.group_slowdowns([(c, s) for r in recs for c, s, _ in r["longs"]], cluster.MIN_CLASS)
+    w = cluster.worst_p95(g)
+    return None if w is None else w[1]
+
+
+def rung_pools(R):
+    """{id(record): the records of its rung}: a rung is (cell, arm, n, counted); its counted seeds pool, and an
+    information rung (counted False) is its one record."""
+    by = {}
+    for r in R:
+        by.setdefault((r["cell"], r["arm"], r["n"], r["counted"]), []).append(r)
+    return {id(r): recs for recs in by.values() for r in recs}
+
+
 def clock_points(R, out_dir):
     hdr = ("cell", "arm", "n", "seed", "counted", "holds", "dir", "busy_mhz", "host_cpu_pct", "core_occ_lo",
            "core_occ_hi", "psi_cpu_mean", "slice_cores", "calls_per_s", "short_share", "worst_p95_rule4",
-           "ts_src", "ts_busy_pct", "ts_bzy_mhz", "ts_c1_pct", "ts_c1e_pct", "ts_c6_pct")
+           "worst_p95_s41", "ts_src", "ts_busy_pct", "ts_bzy_mhz", "ts_c1_pct", "ts_c1e_pct", "ts_c6_pct")
     with open(os.path.join(out_dir, "clock_points.csv"), "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(hdr)
+        pools = rung_pools(R)
         for r in R:
             ts = r.get("turbostat") or {}
             g = rule.group_slowdowns([(c, s) for c, s, _ in r["longs"]])
@@ -297,7 +321,7 @@ def clock_points(R, out_dir):
                         f(r["busy_mhz"], "%.0f"), f(r["host_cpu"], "%.2f"), f(r["occ_lo"], "%.4f"),
                         f(r["occ_hi"], "%.4f"), f(r["psi"], "%.3f"), f(r["slice_cores"], "%.2f"),
                         "%.3f" % (r["calls_ok"] / r["window_s"]), f(short_share, "%.3f"), "%.4f" % worst(g),
-                        ts.get("src", ""), f(ts.get("busy_pct")), f(ts.get("bzy_mhz"), "%.0f"),
+                        f(worst_s41(pools[id(r)]), "%.4f"), ts.get("src", ""), f(ts.get("busy_pct")), f(ts.get("bzy_mhz"), "%.0f"),
                         f(ts.get("c1_pct")), f(ts.get("c1e_pct")), f(ts.get("c6_pct"))))
 
 

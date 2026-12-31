@@ -1,0 +1,6 @@
+microvm-worker: attached, serving execs
+2027-01-15T07:59:30Z vmpool: restore phases id=vm-1 prep_us=1 wsimg_us=1 spawn_us=1
+2027-01-15T07:59:30Z vmpool: restore phases id=vm-2 prep_us=1 wsimg_us=1 spawn_us=1
+2027-01-15T07:59:30Z vmpool: restore phases id=vm-3 prep_us=1 wsimg_us=1 spawn_us=1
+2027-01-15T07:59:35Z vmpool: lease start workspace_key="k1" vm=vm-1 mode=lease
+2027-01-15T07:59:35Z vmpool: lease start workspace_key="k2" vm=vm-2 mode=lease

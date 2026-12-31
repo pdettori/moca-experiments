@@ -9,18 +9,23 @@
 #           old no_turbo in $E24_STATE_DIR/e24-no_turbo.prev (kept if already there, so a second off cannot lose it)
 #           and in the manifest with its UNDO (which also drops the state file), then writes 1
 #   on      writes back exactly the recorded value and drops the record; with none recorded, exit 1 and change nothing
-#   pin KHZ sets scaling_min_freq and scaling_max_freq of every cpufreq policy to KHZ. Records each policy's old values in
+#   pin KHZ sets scaling_min_freq and scaling_max_freq of every online cpufreq policy to KHZ (an offline CPU's policy is
+#           skipped, see offline() below). Records each policy's old values in
 #           $E24_STATE_DIR/e24-pin.prev ("POLICY_DIR MIN MAX" lines; kept if already there, so a second pin cannot
 #           lose them) and in the manifest with its UNDO (which also drops the state file), before the change. Refused:
 #           KHZ not a whole number (exit 2), KHZ outside any policy's [cpuinfo_min_freq, cpuinfo_max_freq] (exit 1), no
 #           policy (exit 5)
-#   unpin   writes back exactly the recorded values and drops the record; with none recorded, exit 1 and change nothing
+#   unpin   writes back exactly the recorded values and drops the record; with none recorded, exit 1 and change nothing;
+#           with a recorded policy now offline, exit 3 and change nothing
 # One clock mode at a time: pin while turbo is off (the off record, or no_turbo 1), and off while pinned, are refused
 # (exit 3, nothing changed). Each policy write widens scaling_max_freq to cpuinfo_max_freq first, then writes the min,
 # then the max, so no write is ever refused for crossing the other bound, whatever the old and new ranges.
 # The manifest is E15's (lib.sh: E15_MANIFEST, default ~/e15-manifest.md), in its line format; E24_MANIFEST overrides.
 # E24_STATE_DIR defaults to the manifest's directory. E24_SYS and E24_PROC replace /sys and /proc (tests). A write uses
 # sudo -n only when its target is not writable. Never reboots, never calls systemctl.
+# offline() and the offline-policy skips in pin and unpin are an E26-sanctioned E24 edit (experiments/e26-clock-cells
+# PLAN Task 6, for X1's SMT-off pin). With every CPU online, as in all of E24's runs, offline() is false for
+# every policy, so pin, unpin and status do exactly what they did before (E24's rig tests pass unchanged).
 set -euo pipefail
 USAGE="usage: turbo.sh status|off|on|pin KHZ|unpin"
 VERB=${1:-}
@@ -44,8 +49,20 @@ S=""
 [ -w "$NT" ] || S="sudo -n "
 set_no_turbo() { if [ -n "$S" ]; then echo "$1" | sudo -n tee "$NT" >/dev/null; else echo "$1" >"$NT"; fi; }
 driver() { cat "$DRV" 2>/dev/null || echo none; }
-# policies: every cpufreq policy directory, one per line (none: nothing).
-policies() { for p in "$POLICIES"/policy*; do [ ! -d "$p" ] || echo "$p"; done; }
+# offline POLICY: true when the policy belongs to offline CPUs only (SMT off: E26 SPEC §6.3). Its affected_cpus lists
+# the policy's online CPUs; the kernel answers EBUSY for every attribute of an inactive policy, so an affected_cpus
+# that exists but cannot be read, is empty, or names only CPUs whose cpuN/online is 0 is offline. A policy with no
+# affected_cpus file at all is online (E24's two-policy fake trees), so with every CPU online nothing is skipped.
+offline() {
+  local a c
+  [ -e "$1/affected_cpus" ] || return 1
+  a=$(cat "$1/affected_cpus" 2>/dev/null) || return 0
+  for c in $a; do [ "$(cat "$SYS/devices/system/cpu/cpu$c/online" 2>/dev/null || echo 1)" = 0 ] || return 1; done
+  return 0
+}
+# policies: every cpufreq policy directory of an online CPU, one per line (none: nothing). An offline CPU's policy
+# cannot be read or written, so pin and unpin skip it and record only what they write.
+policies() { for p in "$POLICIES"/policy*; do [ ! -d "$p" ] || offline "$p" || echo "$p"; done; }
 # PS: "sudo -n " when policy0's scaling_max_freq is not writable by this user (the real sysfs), else "" (a fake root).
 PS=""
 [ -w "$POLICIES/policy0/scaling_max_freq" ] || PS="sudo -n "
@@ -145,6 +162,14 @@ unpin)
     echo "turbo.sh: no recorded policy values in $PSTATE (turbo.sh pin was not run): nothing changed" >&2
     exit 1
   fi
+  # A recorded policy whose CPUs went offline after the pin (SMT off by hand) cannot be written: refused before any
+  # write, the record kept, so unpin restores every policy once its CPUs are back online (SPEC §6.3's order).
+  while read -r p _; do
+    if offline "$p"; then
+      echo "turbo.sh: $(basename "$p") was pinned but its CPUs are offline now: bring them online (smt.sh on) first; nothing changed" >&2
+      exit 3
+    fi
+  done <"$PSTATE"
   while read -r p mn mx; do set_range "$p" "$mn" "$mx"; done <"$PSTATE"
   n=$(wc -l <"$PSTATE" | tr -d ' ')
   rm -f "$PSTATE"

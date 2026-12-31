@@ -1,0 +1,1438 @@
+{
+ "min_calls": 1,
+ "points": {
+  "default": {
+   "e24-lease": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": -58.89799999999997,
+        "n": 2
+       },
+       "5": {
+        "median_ms": -39.28399999999999,
+        "n": 1
+       }
+      },
+      "threshold_ms": 19.614,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {
+       "1": {
+        "median_ms": -22.427999999999997,
+        "n": 3
+       },
+       "5": {
+        "median_ms": 154.4989999999998,
+        "n": 1
+       }
+      },
+      "threshold_ms": 176.927,
+      "why": null
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "5": {
+        "median_ms": -22.961,
+        "n": 5
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -98.27799999999999,
+        "n": 6
+       },
+       "3": {
+        "median_ms": -47.2765,
+        "n": 22
+       },
+       "5": {
+        "median_ms": -464.977,
+        "n": 12
+       }
+      },
+      "threshold_ms": 417.7,
+      "why": null
+     },
+     "test": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {
+       "3": {
+        "median_ms": -5.808,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "1": {
+        "median_ms": 29.54200000000003,
+        "n": 3
+       },
+       "3": {
+        "median_ms": 30.319000000000003,
+        "n": 1
+       },
+       "5": {
+        "median_ms": 22.14300000000003,
+        "n": 9
+       }
+      },
+      "threshold_ms": 8.176,
+      "why": null
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "6e0b0c339843be7ab404466fb25ce10b081bc792f09d0ca52f1acb0414ced443",
+      "window_ok": 14
+     },
+     "2": {
+      "calls_sha256": "bfa547b48322c7ed43f999b3635907faa16ed3f2f0b358c032f6f39e035d341c",
+      "window_ok": 0
+     },
+     "3": {
+      "calls_sha256": "61713a04957bf7d1bed9987df60ddeee89c0ace163700c802ac42a535b53e917",
+      "window_ok": 25
+     },
+     "4": {
+      "calls_sha256": "1c530b57100be59fbeea0a09dba99a70c68cc0978da01bddf19fa1fca7228a52",
+      "window_ok": 0
+     },
+     "5": {
+      "calls_sha256": "e7da403d4e8af57eeea9353940ee86a7011ad31cc60cd9d1a22c79a971aa34f5",
+      "window_ok": 28
+     }
+    }
+   },
+   "e24-resident": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": -62.315,
+        "n": 2
+       },
+       "5": {
+        "median_ms": -66.71600000000001,
+        "n": 1
+       }
+      },
+      "threshold_ms": 4.401,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {
+       "1": {
+        "median_ms": -34.891999999999996,
+        "n": 3
+       },
+       "5": {
+        "median_ms": -165.77200000000084,
+        "n": 1
+       }
+      },
+      "threshold_ms": 130.88,
+      "why": null
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "5": {
+        "median_ms": -23.688,
+        "n": 5
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -108.97200000000001,
+        "n": 6
+       },
+       "3": {
+        "median_ms": -47.591499999999996,
+        "n": 22
+       },
+       "5": {
+        "median_ms": -463.745,
+        "n": 12
+       }
+      },
+      "threshold_ms": 416.154,
+      "why": null
+     },
+     "test": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {
+       "3": {
+        "median_ms": -16.26550000000001,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "1": {
+        "median_ms": -25.706999999999994,
+        "n": 3
+       },
+       "3": {
+        "median_ms": 12.281999999999996,
+        "n": 1
+       },
+       "5": {
+        "median_ms": -2.222999999999999,
+        "n": 9
+       }
+      },
+      "threshold_ms": 37.989,
+      "why": null
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "f61e90d7352767db49835439a5bba00e9146fa297733b6fc6e227db1eaac6ff8",
+      "window_ok": 14
+     },
+     "2": {
+      "calls_sha256": "6bad7453b614d13f18080cfbf6caa7d96af2696f5ea266beb20278dfa9547962",
+      "window_ok": 0
+     },
+     "3": {
+      "calls_sha256": "48978daa795f93e26edd3e175c8836e442f0a92d0b5b5805ec3aa3b0627e89d1",
+      "window_ok": 25
+     },
+     "4": {
+      "calls_sha256": "16107a90fb3ecbbccc95546d9a8667dd96a8fc706999788edb94056aa80a34b4",
+      "window_ok": 0
+     },
+     "5": {
+      "calls_sha256": "ea0ee8f66d009cf471381c0799e38794cd85bfc9d153c94e214800ef3111b445",
+      "window_ok": 28
+     }
+    }
+   },
+   "e24-sbx": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": 15.745000000000005,
+        "n": 2
+       },
+       "5": {
+        "median_ms": 12.259999999999991,
+        "n": 1
+       }
+      },
+      "threshold_ms": 3.485,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {
+       "1": {
+        "median_ms": 54.56999999999999,
+        "n": 3
+       },
+       "5": {
+        "median_ms": -98.45699999999852,
+        "n": 1
+       }
+      },
+      "threshold_ms": 153.027,
+      "why": null
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "5": {
+        "median_ms": 23.265,
+        "n": 5
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -45.0185,
+        "n": 6
+       },
+       "3": {
+        "median_ms": 5.6285000000000025,
+        "n": 22
+       },
+       "5": {
+        "median_ms": -423.692,
+        "n": 12
+       }
+      },
+      "threshold_ms": 429.321,
+      "why": null
+     },
+     "test": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {
+       "3": {
+        "median_ms": 63.53200000000001,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "1": {
+        "median_ms": 107.15300000000002,
+        "n": 3
+       },
+       "3": {
+        "median_ms": 70.114,
+        "n": 1
+       },
+       "5": {
+        "median_ms": 103.20000000000005,
+        "n": 9
+       }
+      },
+      "threshold_ms": 37.039,
+      "why": null
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "3bca8333a9d802e4161e9501eb1a47b279296daf41b61fd2585ecbf318de6427",
+      "window_ok": 14
+     },
+     "2": {
+      "calls_sha256": "c69ba7d1977b0b3e658eed2d8e17bed7e156fd89886f4b19e224e8ef9d204831",
+      "window_ok": 0
+     },
+     "3": {
+      "calls_sha256": "ebdf6fbf75734c0d182410823d4156f24e95d893e184b8a58cdfa2916e59b7a3",
+      "window_ok": 25
+     },
+     "4": {
+      "calls_sha256": "58c64e5118fe8c9050febf62b421d2c56bf7446e4e3de83ede76b3b09c74546d",
+      "window_ok": 0
+     },
+     "5": {
+      "calls_sha256": "7cb5e913d2e22713e99e03a26cf27c698248a8f2e9dcdaa7e93e0191a6bc0b36",
+      "window_ok": 28
+     }
+    }
+   }
+  },
+  "lowduty": {
+   "e24-lease": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": 8.170000000000073,
+        "n": 7
+       },
+       "3": {
+        "median_ms": -14.055000000000064,
+        "n": 2
+       }
+      },
+      "threshold_ms": 22.225,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "2": {
+        "median_ms": -23.573,
+        "n": 17
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {
+       "2": {
+        "median_ms": 1.8435000000000024,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -160.861,
+        "n": 3
+       },
+       "2": {
+        "median_ms": -38.152,
+        "n": 8
+       },
+       "3": {
+        "median_ms": -2206.4575,
+        "n": 6
+       }
+      },
+      "threshold_ms": 2168.305,
+      "why": null
+     },
+     "test": {
+      "seeds": {
+       "1": {
+        "median_ms": 170.5049999999992,
+        "n": 1
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "3": {
+        "median_ms": 23.093499999999995,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "d2e4b802b5a7cc21d6824c8931004b41eb61fc1383464b9bf909ca70515bec85",
+      "window_ok": 11
+     },
+     "2": {
+      "calls_sha256": "166a7ecaaa58e09ada31d7b29c9b0775dff20ff9dcefa41a7a32c28c071610a0",
+      "window_ok": 27
+     },
+     "3": {
+      "calls_sha256": "eafe4563979102807fdb7818f0dc9733cb395826d8f07549f584dcda350321ad",
+      "window_ok": 10
+     }
+    }
+   },
+   "e24-resident": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": 9.813000000000102,
+        "n": 7
+       },
+       "3": {
+        "median_ms": -29.402500000000146,
+        "n": 2
+       }
+      },
+      "threshold_ms": 39.216,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "2": {
+        "median_ms": -23.317,
+        "n": 17
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {
+       "2": {
+        "median_ms": 2.0070000000000014,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -165.40699999999998,
+        "n": 3
+       },
+       "2": {
+        "median_ms": -37.6225,
+        "n": 8
+       },
+       "3": {
+        "median_ms": -2204.696,
+        "n": 6
+       }
+      },
+      "threshold_ms": 2167.073,
+      "why": null
+     },
+     "test": {
+      "seeds": {
+       "1": {
+        "median_ms": 136.91500000000087,
+        "n": 1
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "3": {
+        "median_ms": -12.891499999999997,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "540985770eefa8334893931b1b45ef1b1db31036ca77b8e9ad79bab4cd78263f",
+      "window_ok": 11
+     },
+     "2": {
+      "calls_sha256": "5fd9636e145f7bc20e8165a541e06dceee1fae6e5d4ade19ad87873ac8941eea",
+      "window_ok": 27
+     },
+     "3": {
+      "calls_sha256": "8c3db3fc0af5cc5d40b21bf1708d6af9e16969ccae1268d42432a33ea6005447",
+      "window_ok": 10
+     }
+    }
+   },
+   "e24-sbx": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": 88.06900000000041,
+        "n": 7
+       },
+       "3": {
+        "median_ms": 51.56899999999996,
+        "n": 2
+       }
+      },
+      "threshold_ms": 36.5,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "2": {
+        "median_ms": 21.840000000000003,
+        "n": 17
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {
+       "2": {
+        "median_ms": 49.394000000000005,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -81.39500000000001,
+        "n": 3
+       },
+       "2": {
+        "median_ms": -3.1534999999999975,
+        "n": 8
+       },
+       "3": {
+        "median_ms": -2184.165,
+        "n": 6
+       }
+      },
+      "threshold_ms": 2181.012,
+      "why": null
+     },
+     "test": {
+      "seeds": {
+       "1": {
+        "median_ms": 202.15200000000004,
+        "n": 1
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "3": {
+        "median_ms": 71.306,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "e58f86182dd1f60b1e6ca125d79ff321b0f00e1b1c77a293a06fcef141b9e6b6",
+      "window_ok": 11
+     },
+     "2": {
+      "calls_sha256": "8850dc45db86eb479a64337ffd2e1bed7fcf2e5fe661047b371e6a7d413cc5e9",
+      "window_ok": 27
+     },
+     "3": {
+      "calls_sha256": "160fc318908672afe2e48853f517a825e23a23afad7c249aba48ad8cca757152",
+      "window_ok": 10
+     }
+    }
+   }
+  },
+  "pin2700": {
+   "e24-lease": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": -52.446500000000015,
+        "n": 2
+       },
+       "5": {
+        "median_ms": 1.1120000000000232,
+        "n": 1
+       }
+      },
+      "threshold_ms": 53.559,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {
+       "1": {
+        "median_ms": -14.963000000000022,
+        "n": 3
+       },
+       "5": {
+        "median_ms": 26.498999999999796,
+        "n": 1
+       }
+      },
+      "threshold_ms": 41.462,
+      "why": null
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "5": {
+        "median_ms": -20.181,
+        "n": 5
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -84.99499999999999,
+        "n": 6
+       },
+       "3": {
+        "median_ms": -45.994,
+        "n": 22
+       },
+       "5": {
+        "median_ms": -454.18,
+        "n": 12
+       }
+      },
+      "threshold_ms": 408.186,
+      "why": null
+     },
+     "test": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {
+       "3": {
+        "median_ms": 17.424000000000007,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "1": {
+        "median_ms": -15.770999999999958,
+        "n": 3
+       },
+       "3": {
+        "median_ms": 18.692,
+        "n": 1
+       },
+       "5": {
+        "median_ms": -0.20100000000002183,
+        "n": 9
+       }
+      },
+      "threshold_ms": 34.463,
+      "why": null
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "3adeb0cd3c8bbfdd9f31d3892ec1648d4ba934ae85d03d3ad54ef326bed8a5d3",
+      "window_ok": 14
+     },
+     "2": {
+      "calls_sha256": "cb96959514189b591d16e0652e0114bc25d1ccfbcf61e8d16d997fdc0a029d78",
+      "window_ok": 0
+     },
+     "3": {
+      "calls_sha256": "67fa2fe41ef3bfab95ecf326cdae66baa7b2cce8ca0605488ba337438a48d4a0",
+      "window_ok": 25
+     },
+     "4": {
+      "calls_sha256": "3a83a338a8e4b15e94338f1b524449cbb36d426bee83dedb84dfb97a7b67b1ae",
+      "window_ok": 0
+     },
+     "5": {
+      "calls_sha256": "bf293a7d7cdcddc9004b5a4f613e88dc7efb3b2fe452fd3c56b8927a25466fcb",
+      "window_ok": 28
+     }
+    }
+   },
+   "e24-resident": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": -57.62549999999999,
+        "n": 2
+       },
+       "5": {
+        "median_ms": -36.144000000000005,
+        "n": 1
+       }
+      },
+      "threshold_ms": 21.481,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {
+       "1": {
+        "median_ms": -22.00799999999998,
+        "n": 3
+       },
+       "5": {
+        "median_ms": 40.44499999999971,
+        "n": 1
+       }
+      },
+      "threshold_ms": 62.453,
+      "why": null
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "5": {
+        "median_ms": -18.876000000000005,
+        "n": 5
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -105.739,
+        "n": 6
+       },
+       "3": {
+        "median_ms": -46.8475,
+        "n": 22
+       },
+       "5": {
+        "median_ms": -452.2735,
+        "n": 12
+       }
+      },
+      "threshold_ms": 405.426,
+      "why": null
+     },
+     "test": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {
+       "3": {
+        "median_ms": 2.3585000000000065,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "1": {
+        "median_ms": -24.982999999999947,
+        "n": 3
+       },
+       "3": {
+        "median_ms": 3.6370000000000005,
+        "n": 1
+       },
+       "5": {
+        "median_ms": -8.548000000000002,
+        "n": 9
+       }
+      },
+      "threshold_ms": 28.62,
+      "why": null
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "ee931cd8fd6c8cd233a6e2a8acc0946521e3c725ce18a1efb73224c7a22c00ca",
+      "window_ok": 14
+     },
+     "2": {
+      "calls_sha256": "08101f30d30e245d0a3f6d2bbbb0adcaf6cb6cee9a1886eb867a07e77954c6df",
+      "window_ok": 0
+     },
+     "3": {
+      "calls_sha256": "d8dde406d6c706866ab4d5a638970be557a802afc76a1c546bc846edceb70b48",
+      "window_ok": 25
+     },
+     "4": {
+      "calls_sha256": "9ac2a39cbf9584308b64e6414b0b6781cdb9d0a0ebc904af231b8b6f1d8504a3",
+      "window_ok": 0
+     },
+     "5": {
+      "calls_sha256": "8572bcf1016253c558e9686b9abb80607012b8af64e21579846efbd7c8142a53",
+      "window_ok": 28
+     }
+    }
+   },
+   "e24-sbx": {
+    "classes": {
+     "build": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "file_ops": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "host_infra": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "interpreter": {
+      "seeds": {
+       "1": {
+        "median_ms": 37.76850000000002,
+        "n": 2
+       },
+       "5": {
+        "median_ms": 64.71199999999999,
+        "n": 1
+       }
+      },
+      "threshold_ms": 26.943,
+      "why": null
+     },
+     "lint_check": {
+      "seeds": {
+       "1": {
+        "median_ms": 89.76600000000002,
+        "n": 3
+       },
+       "5": {
+        "median_ms": -106.91200000000026,
+        "n": 1
+       }
+      },
+      "threshold_ms": 196.678,
+      "why": null
+     },
+     "network": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "opaque": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "other": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "process": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "read": {
+      "seeds": {
+       "5": {
+        "median_ms": 39.06399999999999,
+        "n": 5
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "search": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "shell_read": {
+      "seeds": {
+       "1": {
+        "median_ms": -27.226500000000016,
+        "n": 6
+       },
+       "3": {
+        "median_ms": 9.399999999999999,
+        "n": 22
+       },
+       "5": {
+        "median_ms": -400.1445,
+        "n": 12
+       }
+      },
+      "threshold_ms": 409.544,
+      "why": null
+     },
+     "test": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "unparsed": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "vcs": {
+      "seeds": {
+       "3": {
+        "median_ms": 98.2245,
+        "n": 2
+       }
+      },
+      "threshold_ms": null,
+      "why": "1 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "wait": {
+      "seeds": {},
+      "threshold_ms": null,
+      "why": "0 seed(s) with 1 or more in-window ok calls of the class; two are needed"
+     },
+     "write": {
+      "seeds": {
+       "1": {
+        "median_ms": 42.93299999999999,
+        "n": 3
+       },
+       "3": {
+        "median_ms": 64.516,
+        "n": 1
+       },
+       "5": {
+        "median_ms": 145.678,
+        "n": 9
+       }
+      },
+      "threshold_ms": 102.745,
+      "why": null
+     }
+    },
+    "seeds": {
+     "1": {
+      "calls_sha256": "63630ffabb8f1ce915809e12acd1903dc600650fd0c024e064f24d7285c16de4",
+      "window_ok": 14
+     },
+     "2": {
+      "calls_sha256": "b59a4c15609f9e414027cd481c92824b13ad153561aabbfe6a93e218d18fb4a6",
+      "window_ok": 0
+     },
+     "3": {
+      "calls_sha256": "a2a6272750f0eade718e49aac363a18d0c2c8cff4cad9579bd202cf7ebe0f0a7",
+      "window_ok": 25
+     },
+     "4": {
+      "calls_sha256": "ef22cfb8743a1d46bcc7ee2b214b6420d594124cbe9acf506e0969177bd9eab5",
+      "window_ok": 0
+     },
+     "5": {
+      "calls_sha256": "b917103be3a2e85333436bd6d8b69a7fbd8ff95174014ef82ba314ffd649412d",
+      "window_ok": 28
+     }
+    }
+   }
+  }
+ },
+ "rule": "SPEC \u00a76.5: per class, the largest difference between E24's calibration seeds' class medians (max - min of each seed's median added latency over its in-window ok calls; a seed counts for a class with at least min_calls of them; at least two seeds needed, else null)",
+ "source": "E24's calibration seed runs, runs/<point>/<arm>/N1-s<k>/calls.jsonl of E24's pulled raw tree (rig output, not in the repo; each seed's calls.jsonl sha256 is listed under its point and arm)"
+}

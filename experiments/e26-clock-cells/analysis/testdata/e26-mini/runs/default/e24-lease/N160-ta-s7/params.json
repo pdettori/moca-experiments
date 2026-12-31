@@ -1,0 +1,1 @@
+{"arm":"e24-lease","baseline_path":"/srv/e15/runs/default/e24-lease/N1/baseline.json","floor_mb":1536,"library":"/srv/e15/src/e15/commands/library.json","library_sha256":"3c8251383a81239366d5e9c4781af747f4c67cb18b75dc93de4db7045cce7b5f","n":160,"point":"default","seed":7,"warmup_s":100,"window_s":100}

@@ -10,6 +10,8 @@
 # failures are in its calls.jsonl and baseline.py reports them. E15_RUNG overrides the rung command.
 # make_probe.py caps planned durations at the point's E15_P_PROBE_CAP_MS (points.sh: 120000 at the
 # pycache points, whose py_test has one fixed ~62 s runtime), else at 30000 as before.
+# E15_PROBE_TAG (default probe; E26's chain.sh: its N = 1 check rungs) names the runs N1-<tag>-<class> and the probe
+# corpora's directory <tag>-corpora, so a check probe never rewrites the calibration's probe runs.
 set -euo pipefail
 E15_PROG=classprobe.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,7 +31,9 @@ e15_is_arm "$ARM" || usage
 e15_point "$POINT" || usage
 
 RUNG=${E15_RUNG:-$HERE/rung.sh}
-PROBES=$E15_RUNS/$POINT/$ARM/probe-corpora
+PTAG=${E15_PROBE_TAG:-probe}
+[[ "$PTAG" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "E15_PROBE_TAG '$PTAG' is not a lower-case tag"
+PROBES=$E15_RUNS/$POINT/$ARM/$PTAG-corpora
 rm -rf "$PROBES"
 # The point's own corpus and library (points.sh): at mem512 the probe draws from the default corpus,
 # and its rungs run at mem512 (rung.sh: the mem512 template and the driver's scan flags), so the
@@ -51,10 +55,10 @@ PY
 while read -r cls; do
   [ -n "$cls" ] || continue
   window=$(python3 -c 'import json,math,sys; print(2 * int(math.ceil(json.load(open(sys.argv[1]))["span_ms"] / 1000.0)) + 120)' "$PROBES/$cls/corpus-report.json")
-  env E15_CORPUS_OVERRIDE="$PROBES/$cls/corpus.jsonl" E15_START_ZERO=1 E15_MAX_SESSIONS=1 E15_TAG="probe-$cls" \
+  env E15_CORPUS_OVERRIDE="$PROBES/$cls/corpus.jsonl" E15_START_ZERO=1 E15_MAX_SESSIONS=1 E15_TAG="$PTAG-$cls" \
     E15_WARMUP_S=0 E15_WINDOW_S="$window" E15_SPREAD_S=0 bash "$RUNG" "$ARM" 1 "$POINT" >&2 ||
     die "rung.sh $ARM 1 $POINT (probe $cls) failed: rig error"
-  dir=$E15_RUNS/$POINT/$ARM/N1-probe-$cls
+  dir=$E15_RUNS/$POINT/$ARM/N1-$PTAG-$cls
   got=$(python3 -c 'import json,sys
 n = 0
 for line in open(sys.argv[1]):

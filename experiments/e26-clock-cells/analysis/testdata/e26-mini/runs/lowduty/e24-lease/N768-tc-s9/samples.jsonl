@@ -1,0 +1,4 @@
+{"core_occ_hi":0.5,"core_occ_lo":0.4,"host_cpu_busy_pct":20.0,"mem_available_kb":314572800,"psi_cpu_some_avg10":0.1,"slice_cpu_usec":0,"t":0.0,"ts":1800000000.0,"vm_mem":{},"worker":{}}
+{"core_occ_hi":0.5,"core_occ_lo":0.4,"host_cpu_busy_pct":20.0,"mem_available_kb":314572800,"psi_cpu_some_avg10":0.1,"slice_cpu_usec":1152000000,"t":120.0,"ts":1800000120.0,"vm_mem":{},"worker":{}}
+{"core_occ_hi":0.5,"core_occ_lo":0.4,"host_cpu_busy_pct":20.0,"mem_available_kb":314572800,"psi_cpu_some_avg10":0.1,"slice_cpu_usec":1440000000,"t":150.0,"ts":1800000150.0,"vm_mem":{},"worker":{}}
+{"core_occ_hi":0.5,"core_occ_lo":0.4,"host_cpu_busy_pct":20.0,"mem_available_kb":314572800,"psi_cpu_some_avg10":0.1,"slice_cpu_usec":1728000000,"t":180.0,"ts":1800000180.0,"vm_mem":{},"worker":{}}

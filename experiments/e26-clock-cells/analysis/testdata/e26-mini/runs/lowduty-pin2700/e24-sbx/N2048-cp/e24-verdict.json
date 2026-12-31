@@ -1,0 +1,1 @@
+{"guard":{"budget_evictions_delta":0,"lease_ends":{},"ok":true},"holds":true,"label":null,"rig_error":null,"rule":{"holds":true,"rules":{"no_failures":true,"no_refusals":true,"pace":true,"short_added":true,"tail_slowdown":true},"worst_tail_p95":1.16}}

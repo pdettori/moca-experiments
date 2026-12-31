@@ -1,0 +1,9 @@
+{
+ "arm": "e24-resident",
+ "baseline_path": "/srv/e15/runs/default/e24-resident/N1/baseline.json",
+ "floor_mb": 1536,
+ "n": 256,
+ "point": "default",
+ "warmup_s": 100,
+ "window_s": 100
+}

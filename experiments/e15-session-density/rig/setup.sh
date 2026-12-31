@@ -60,6 +60,11 @@
 # null-responder-e24 (stamp go-stock-e24), and e15-driver-e24 (stamp go-driver-e24) from this repo's driver; the
 # end-to-end check's stamp is e2e-e24. No sealed or -e17b binary is written. No snapshot is built here: the leaf is
 # experiments/e17-lease/rig/snapshot-e17b.sh's (E24=1 E17B=1).
+#
+# E26 profile (E26=1, which implies E24=1; lib.sh; experiments/e26-clock-cells/SPEC.md §5): E24's steps, then step 8d
+# (the midduty corpus's sha256, as 8a for lowduty) and step 8e (the host arm e26-host: $E15_BIN/e26-worker built from
+# remote-worker/cmd/worker at the E24 pin, the guest rootfs extracted read-only to $E15_ROOT/e26/rootfs from E24's leaf,
+# the template trees, the wrapper installed as $E15_ROOT/e26/shim/bash, and the netns e26-host).
 set -euo pipefail
 E15_PROG=setup.sh
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -479,6 +484,120 @@ if [ "$METAL" = 1 ]; then
   done
 fi
 # end pycache corpora
+
+# --- 8d. the midduty corpus (E26, fresh-metal) -------------------------------------------------
+# Staged like lowduty's (experiments/e26-clock-cells/extract/midduty.sh writes corpus.jsonl, corpus-report.json,
+# corpus.jsonl.sha256 and band.json into $E15_CORPORA/midduty/ at bring-up). Under E26=1: checked against the report's
+# corpus_sha256 and against corpus.jsonl.sha256 (sha256sum's format), and recorded in state/artifacts. Absent: a note
+# only (only point midduty needs it). With E26 unset nothing here runs.
+if [ "$METAL" = 1 ] && [ "${E26:-}" = 1 ]; then
+  md=$E15_CORPORA/midduty
+  if [ -f "$md/corpus.jsonl" ]; then
+    [ -f "$md/corpus-report.json" ] || die "$md has corpus.jsonl but no corpus-report.json"
+    [ -f "$md/corpus.jsonl.sha256" ] || die "$md has corpus.jsonl but no corpus.jsonl.sha256"
+    mdsha=$(sha256_of "$md/corpus.jsonl")
+    mdwant=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("corpus_sha256") or "")' "$md/corpus-report.json")
+    [ "$mdsha" = "$mdwant" ] || die "$md/corpus.jsonl sha256 $mdsha is not its report's corpus_sha256 ${mdwant:-(none)}"
+    mdfile=$(awk 'NR == 1 {print $1}' "$md/corpus.jsonl.sha256")
+    [ "$mdsha" = "$mdfile" ] || die "$md/corpus.jsonl sha256 $mdsha is not corpus.jsonl.sha256's ${mdfile:-(none)}"
+    e15_artifact corpus-midduty "$mdsha" "$md/corpus.jsonl"
+    log "midduty corpus sha256 $mdsha"
+    m_note "midduty corpus $md/corpus.jsonl sha256 $mdsha (staged; nothing to undo)"
+  else
+    log "note: no $md/corpus.jsonl staged; point midduty cannot run"
+  fi
+fi
+
+# --- 8e. E26's host arm (E26=1, fresh-metal; experiments/e26-clock-cells/SPEC.md §5) --------------
+# e26-host's pieces, each skipped when unchanged:
+#   - $E26_WORKER_BIN: moca's reference worker, remote-worker/cmd/worker, from $E15_MOCA at E15_MOCA_PIN (E24's pin,
+#     55236bf), stamp go-e26-worker. An existing binary of another pin is refused, never overwritten.
+#   - $E26_ROOTFS: E24's leaf rootfs (worker_snapimg) extracted (a ro loop mount, cp -a), stamp e26-rootfs = the leaf
+#     manifest's rootfs_sha256, then bound onto itself read-only (an UNDO line). No leaf yet: a note, and e26-host
+#     cannot run.
+#   - each template the e26-host points run, its image's tree extracted the same way into $E26_TEMPLATE_WS/<stamp>
+#     (e26_template_ws), stamp e26-<stamp> = the image's sha256: rung.sh copies it per key (e26_host_seed).
+#   - the wrapper, host-exec.sh, installed as $E26_SHIM_DIR/bash (0755, root's); the directory of the per-key overlays'
+#     mount points ($E26_MERGED/<key>, mounted by rung.sh's seed) and the upper layers' directory.
+#   - the netns e26-host (host-netns.sh up: loopback only; its own manifest line, UNDO host-netns.sh down).
+# Built files are PURGE lines (teardown.sh --purge); the netns is an UNDO line. With E26 unset nothing here runs.
+if [ "$METAL" = 1 ] && [ "${E26:-}" = 1 ]; then
+  refuse_outside_root "$E26_BASE" "$E26_WORKER_BIN"
+  if ! stamp_ok go-e26-worker "$E15_MOCA_PIN" || [ ! -x "$E26_WORKER_BIN" ]; then
+    old=$(stamp_get go-e26-worker || true)
+    [ ! -e "$E26_WORKER_BIN" ] || [ -z "$old" ] || [ "$old" = "$E15_MOCA_PIN" ] ||
+      die "refusing to overwrite $E26_WORKER_BIN: it was built at $old, not $E15_MOCA_PIN (stamp go-e26-worker)"
+    log "building $E26_WORKER_BIN (remote-worker/cmd/worker at $E15_MOCA_PIN; log $E15_LOGS/go-e26-worker.log)"
+    (cd "$E15_MOCA/remote-worker" && env "${GOENV_USER[@]}" go build -o "$E26_WORKER_BIN" ./cmd/worker) \
+      >"$E15_LOGS/go-e26-worker.log" 2>&1 || die "e26-worker build failed; see $E15_LOGS/go-e26-worker.log"
+    stamp_set go-e26-worker "$E15_MOCA_PIN"
+    m_purge "built $E26_WORKER_BIN (remote-worker/cmd/worker at $E15_MOCA_PIN, sha256 $(sha256_of "$E26_WORKER_BIN"); E26)" "rm -f $E26_WORKER_BIN"
+  fi
+  e15_artifact e26-worker "$(sha256_of "$E26_WORKER_BIN")" "$E26_WORKER_BIN"
+  sudo -n mkdir -p "$E26_BASE" "$E26_MERGED" "$E26_UPPER" "$E26_TEMPLATE_WS" "$E26_SHIM_DIR"
+  # e26_extract IMAGE DEST STAMP KEY WHAT: IMAGE's tree into DEST (ro loop mount, cp -a, then moved into place), unless
+  # STAMP already holds KEY and DEST exists. A failure between mount and umount leaves no loop device attached.
+  e26_extract() {
+    local img=$1 dest=$2 stamp=$3 key=$4 what=$5 mnt
+    if stamp_ok "$stamp" "$key" && sudo -n test -d "$dest"; then return 0; fi
+    mnt=$(mktemp -d "$E26_BASE/mnt.XXXXXX")
+    # shellcheck disable=SC2064  # mnt is fixed now
+    trap "mountpoint -q '$mnt' && sudo -n umount -d '$mnt'; rmdir '$mnt' 2>/dev/null || true" EXIT
+    sudo -n rm -rf "$dest.tmp"
+    sudo -n mkdir -p "$dest.tmp"
+    sudo -n mount -o loop,ro "$img" "$mnt" || die "cannot mount $img read-only at $mnt"
+    sudo -n cp -a "$mnt/." "$dest.tmp/" || die "cannot copy $img's tree to $dest.tmp"
+    sudo -n umount -d "$mnt"
+    rmdir "$mnt"
+    trap - EXIT
+    sudo -n rm -rf "$dest"
+    sudo -n mv "$dest.tmp" "$dest"
+    stamp_set "$stamp" "$key"
+    m_purge "extracted $img ($key) to $dest ($what; E26)" "sudo -n rm -rf $dest"
+  }
+  leaf=$E15_SNAPDIR/$(worker_snapimg)
+  if [ -f "$leaf/manifest.json" ]; then
+    rsha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["rootfs_sha256"])' "$leaf/manifest.json") ||
+      die "no rootfs_sha256 in $leaf/manifest.json"
+    # A new leaf replaces the tree: the read-only bind (below) comes off first, and goes back on after.
+    if ! stamp_ok e26-rootfs "$rsha" && findmnt -rn -M "$E26_ROOTFS" >/dev/null 2>&1; then sudo -n umount "$E26_ROOTFS"; fi
+    e26_extract "$leaf/rootfs" "$E26_ROOTFS" e26-rootfs "$rsha" "e26-host's overlay lower, read-only"
+    # Read-only for every process on the host (review M1): bound onto itself, then remounted ro. Recorded once per
+    # setup cycle with its undo; a reboot drops it, and the next setup puts it back (e26_require_host checks it).
+    if ! e26_rootfs_ro; then
+      if ! findmnt -rn -M "$E26_ROOTFS" >/dev/null 2>&1; then
+        ro_line="bind-mount $E26_ROOTFS read-only onto itself (e26-host's overlay lower; E26)"
+        m_cycle_has "$ro_line" ||
+          m_change "$ro_line" "if mountpoint -q $E26_ROOTFS; then sudo -n umount $E26_ROOTFS; fi"
+        sudo -n mount --bind "$E26_ROOTFS" "$E26_ROOTFS"
+      fi
+      sudo -n mount -o remount,bind,ro "$E26_ROOTFS"
+      e26_rootfs_ro || die "$E26_ROOTFS is still not read-only after the bind and remount"
+    fi
+    e15_artifact e26-rootfs "$rsha" "$E26_ROOTFS"
+    log "e26-host rootfs: $E26_ROOTFS ($leaf/rootfs, $rsha)"
+  else
+    log "note: no snapshot leaf $leaf yet: $E26_ROOTFS is not extracted and e26-host cannot run; build the leaf, then re-run E26=1 setup.sh"
+  fi
+  while read -r tpoint; do
+    e15_point "$tpoint" || die "points.sh: unknown template point $tpoint"
+    case " $E15_P_ARMS " in *" e26-host "*) ;; *) continue ;; esac
+    e26imgsum=$(sudo -n sha256sum "$E15_P_TEMPLATE" | cut -d' ' -f1)
+    [ -n "$e26imgsum" ] || die "cannot hash $E15_P_TEMPLATE"
+    e26_extract "$E15_P_TEMPLATE" "$(e26_template_ws)" "e26-$E15_P_TEMPLATE_STAMP" "$e26imgsum" "e26-host's workspace tree, point $tpoint"
+    log "e26-host template tree: $(e26_template_ws) ($E15_P_TEMPLATE, $e26imgsum)"
+  done < <(e15_templates)
+  shim_sha=$(sha256_of "$E26_RIG/host-exec.sh")
+  if [ "$(sudo -n sha256sum "$E26_SHIM_DIR/bash" 2>/dev/null | cut -d' ' -f1)" != "$shim_sha" ]; then
+    sudo -n install -m 0755 "$E26_RIG/host-exec.sh" "$E26_SHIM_DIR/bash"
+    m_purge "installed $E26_RIG/host-exec.sh as $E26_SHIM_DIR/bash (sha256 $shim_sha; E26)" "sudo -n rm -rf $E26_SHIM_DIR"
+  fi
+  e15_artifact e26-shim "$shim_sha" "$E26_SHIM_DIR/bash"
+  E15_MANIFEST=$E15_MANIFEST bash "$E26_RIG/host-netns.sh" up >>"$E15_LOGS/e26-netns.log" 2>&1 ||
+    die "host-netns.sh up failed; see $E15_LOGS/e26-netns.log"
+  log "e26-host netns: $(bash "$E26_RIG/host-netns.sh" status)"
+fi
+# end e26 host arm
 
 # --- 7b. workspace disk estimate (fresh-metal: reflinked copies, the per-session delta) -------
 # aws-prelim is XFS with reflink (rung.sh's default); it has no estimate. fresh-metal: reflink was

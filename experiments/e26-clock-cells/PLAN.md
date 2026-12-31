@@ -216,8 +216,8 @@ below are the spec's. E24's SPEC and PLAN are the background.
 
 **Interfaces:**
 - **The wrapper** is called by the worker as `bash -c CMD`, with cwd `SH_WORKSPACE_ROOT/<session>`. It runs:
-  `systemd-run --scope --quiet --slice=e15-host.slice -p CPUQuota=100% -- unshare -m --net=/run/netns/e26-host --fork -- <setup> chroot ROOT /bin/bash -c CMD`.
-  `<setup>` mounts the overlay (lower = rootfs, upper and work = `/srv/e15/e26/upper/<session>`), a tmpfs `/tmp`, and binds the cwd to `$E26_GUEST_WS`.
+  `systemd-run --scope --quiet --slice=e15-host.slice -p CPUQuota=100% -- nsenter --net=/run/netns/e26-host -- unshare -m --fork -- <setup> chroot ROOT /bin/bash -c CMD`.
+  `<setup>` binds the session's overlay (lower = rootfs, upper and work = `/srv/e15/e26/upper/<session>`, mounted once per session at `/srv/e15/e26/merged/<session>` when the rung seeds the workspaces, unmounted at its end), mounts a tmpfs `/tmp`, and binds the cwd to `$E26_GUEST_WS`, all in the Exec's own mount namespace. A setup step that fails exits 125 and logs one `e26-host exit=125` line, counted per rung into `host-leftover.json`.
 - **The start line.** Before the exec, the wrapper writes one line to `$E26_HOST_LOG`: `e26-host start root=… slice=e15-host.slice quota=100% netns=e26-host ws=… pid=…`.
 - `E26_DRYRUN=1` prints the assembled command instead of running it (tests).
 - **The unit.** `e26-host` runs `/srv/e15/bin/e26-worker` as root with `PATH=/srv/e15/e26/shim:$PATH`, `SH_WORKSPACE_ROOT=/srv/e15/workspaces/e26-host` and E24's relay settings.
@@ -226,11 +226,12 @@ below are the spec's. E24's SPEC and PLAN are the background.
   fields above. On a mismatch, the rung refuses to start (exit 4, E24's code).
 - **`E26_GUEST_WS`** is the guest's workspace path. The builder reads it from the guest agent's config in the
   template at Step 1 and pins it in `lib.sh`.
-- **The netns:** `host-netns.sh up` creates `e26-host` with a veth to the host and applies the same nft allowlist the
-  rig's egress applies to VMs. The builder reads that allowlist from the rig's moca-egress config at Step 1 and
-  copies its rule set, recorded in the manifest with `down` as the undo.
+- **The netns:** `host-netns.sh up` creates `e26-host` with loopback only (lo up, no other device), recorded in the
+  manifest with `down` as the undo. The VM arms' guests have no network device on this rig, so loopback only is the
+  guest's network (SPEC §5 item 2; ruling R16).
 
-- [ ] **Step 1: Read on the rig (read-only)** the guest's workspace path and the egress rule set. Write both into the
+- [ ] **Step 1: Read on the rig (read-only)** the guest's workspace path and the egress rule set (none: the guests have
+  no network device). Write both into the
   task's commit message and `lib.sh`'s comment.
 - [ ] **Step 2: Write the failing tests** (`host.test.sh`, all with `E26_DRYRUN=1` or fakes):
   - `host wrapper: assembles scope, quota, namespaces, overlay, chroot in order`

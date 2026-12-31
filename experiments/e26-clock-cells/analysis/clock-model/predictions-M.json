@@ -1,0 +1,296 @@
+{
+ "experiment": "E26",
+ "spec": "experiments/e26-clock-cells/SPEC.md \u00a77",
+ "model": "M",
+ "sealed": false,
+ "status": "unsealed: built in PLAN Task 7; the seal is a later, user-approved step",
+ "params": {
+  "form": "active = a*planned_busy + b*planned_calls_s; mhz = f1 - c*active - d*calls_s; p95 = (f(1)/f(N)) * (1 + g0 + s*max(0, active/cores - knee))",
+  "cores": 48,
+  "occupancy": {
+   "a": 1.0472954135358663,
+   "b": -0.2828578779822387,
+   "rows": 38,
+   "rmse_cores": 1.5479555681919783
+  },
+  "clock": {
+   "f1": 3860.045780168984,
+   "c": 16.806377636579462,
+   "d": 17.236049207009238,
+   "rows": 38,
+   "rmse_mhz": 51.64321789150832,
+   "inputs": "predicted active cores, planned calls/s"
+  },
+  "sharing": {
+   "g0": 0.12396153785828432,
+   "s": 1.3253812685065667,
+   "knee": 0.614044808418287,
+   "rows": 26,
+   "rmse": 0.059870038703692244,
+   "target": "worst_p95_s41"
+  }
+ },
+ "limit": 1.25,
+ "cells": {
+  "Cp": {
+   "resident-inf": {
+    "n_star": 2896.025486111641,
+    "censored": null,
+    "n_mem": 1709.5825471698113,
+    "n_max": 1709.5825471698113,
+    "range": [
+     1536,
+     1792
+    ],
+    "below_ladder": false,
+    "label": "memory_host",
+    "planned_how": [
+     "exact",
+     "lowduty-pin2700 uses lowduty's planned inputs",
+     "seed 2 not planned at 3600 s: the mean of seeds 1",
+     "seed 3 not planned at 3600 s: the mean of seeds 1",
+     "warm-up 7200 s not planned: the nearest, 3600 s"
+    ]
+   },
+   "sbx": {
+    "n_star": 2760.563757777214,
+    "censored": null,
+    "n_mem": 8995.322580645163,
+    "n_max": 2760.563757777214,
+    "range": [
+     2560,
+     3072
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact",
+     "lowduty-pin2700 uses lowduty's planned inputs",
+     "seed 2 not planned at 3600 s: the mean of seeds 1",
+     "seed 3 not planned at 3600 s: the mean of seeds 1"
+    ]
+   },
+   "lease": {
+    "n_star": 2890.065937399864,
+    "censored": null,
+    "n_mem": 4541.748120300751,
+    "n_max": 2890.065937399864,
+    "range": [
+     2560,
+     3072
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact",
+     "lowduty-pin2700 uses lowduty's planned inputs",
+     "seed 2 not planned at 3600 s: the mean of seeds 1",
+     "seed 3 not planned at 3600 s: the mean of seeds 1"
+    ]
+   }
+  },
+  "D": {
+   "resident-inf": {
+    "pending": "no planned inputs for point 'midduty' (have default, lowduty, lowduty-pin2700, pin2700); at bring-up, run `python3 planned.py replica --point midduty --corpus <its corpus> ...` (README.md)"
+   },
+   "sbx": {
+    "pending": "no planned inputs for point 'midduty' (have default, lowduty, lowduty-pin2700, pin2700); at bring-up, run `python3 planned.py replica --point midduty --corpus <its corpus> ...` (README.md)"
+   },
+   "lease": {
+    "pending": "no planned inputs for point 'midduty' (have default, lowduty, lowduty-pin2700, pin2700); at bring-up, run `python3 planned.py replica --point midduty --corpus <its corpus> ...` (README.md)"
+   }
+  },
+  "H": {
+   "host": {
+    "n_star": 231.2416069805622,
+    "censored": null,
+    "n_mem": null,
+    "n_max": 231.2416069805622,
+    "range": [
+     224,
+     256
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact"
+    ],
+    "role": "the H extension's starting point (ruling R26): H is scored from M.extensions.H, its own file sealed at full_sealed, not from this cell"
+   }
+  }
+ },
+ "pending": {
+  "X1-smt-off": "extension (the sharing term at 48 logical CPUs), sealed before X1",
+  "E28": "extension (E28's platform inputs), sealed before E28's first rung"
+ },
+ "in_sample_e24": {
+  "A": {
+   "e24-resident": {
+    "n_star": 231.24160705506802,
+    "censored": null,
+    "n_mem": 4018.848,
+    "n_max": 231.24160705506802,
+    "range": [
+     192,
+     256
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact"
+    ]
+   },
+   "e24-sbx": {
+    "n_star": 229.65159653127193,
+    "censored": null,
+    "n_mem": 17943.190476190477,
+    "n_max": 229.65159653127193,
+    "range": [
+     192,
+     256
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact"
+    ]
+   },
+   "e24-lease": {
+    "n_star": 231.20642288029194,
+    "censored": null,
+    "n_mem": 6106.43435980551,
+    "n_max": 231.20642288029194,
+    "range": [
+     192,
+     256
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact"
+    ]
+   }
+  },
+  "B": {
+   "e24-resident": {
+    "n_star": 231.24160705506802,
+    "censored": null,
+    "n_mem": 1932.968,
+    "n_max": 231.24160705506802,
+    "range": [
+     192,
+     256
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact"
+    ]
+   }
+  },
+  "C": {
+   "e24-resident": {
+    "n_star": 773.558121740818,
+    "censored": null,
+    "n_mem": 1709.5825471698113,
+    "n_max": 773.558121740818,
+    "range": [
+     768,
+     1024
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact",
+     "seed 2 not planned at 3600 s: the mean of seeds 1",
+     "seed 3 not planned at 3600 s: the mean of seeds 1",
+     "warm-up 7200 s not planned: the nearest, 3600 s"
+    ]
+   },
+   "e24-sbx": {
+    "n_star": 758.9707581400871,
+    "censored": null,
+    "n_mem": 8995.322580645163,
+    "n_max": 758.9707581400871,
+    "range": [
+     512,
+     768
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact",
+     "seed 2 not planned at 3600 s: the mean of seeds 1",
+     "seed 3 not planned at 3600 s: the mean of seeds 1"
+    ]
+   },
+   "e24-lease": {
+    "n_star": 772.9338268637657,
+    "censored": null,
+    "n_mem": 4541.748120300751,
+    "n_max": 772.9338268637657,
+    "range": [
+     768,
+     1024
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact",
+     "seed 2 not planned at 3600 s: the mean of seeds 1",
+     "seed 3 not planned at 3600 s: the mean of seeds 1"
+    ]
+   }
+  },
+  "Ap": {
+   "e24-resident": {
+    "n_star": 433.8110440671444,
+    "censored": null,
+    "n_mem": 4018.848,
+    "n_max": 433.8110440671444,
+    "range": [
+     384,
+     448
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact",
+     "pin2700 uses default's planned inputs"
+    ]
+   },
+   "e24-sbx": {
+    "n_star": 429.98148879408836,
+    "censored": null,
+    "n_mem": 17943.190476190477,
+    "n_max": 429.98148879408836,
+    "range": [
+     384,
+     448
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact",
+     "pin2700 uses default's planned inputs"
+    ]
+   },
+   "e24-lease": {
+    "n_star": 433.726142257452,
+    "censored": null,
+    "n_mem": 6106.43435980551,
+    "n_max": 433.726142257452,
+    "range": [
+     384,
+     448
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact",
+     "pin2700 uses default's planned inputs"
+    ]
+   }
+  }
+ }
+}

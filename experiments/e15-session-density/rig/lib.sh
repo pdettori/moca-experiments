@@ -84,6 +84,13 @@ E15_MOCA_URL=${E15_MOCA_URL:-https://github.com/rossoctl/moca.git}
 # null_bin, stock_stamp; setup.sh), so no -e17b binary is overwritten. Its arms are e24-resident, e24-sbx and e24-lease
 # (worker_env), and the fresh-metal ladder runs on to 3072 (E15_LADDER_EXTRA, cell C). E24 is exclusive with E17C, E17D,
 # E20 and E21_CONFIRM (each runs its own pin). With E24 unset (or anything but 1) nothing here runs.
+# E26 profile (experiments/e26-clock-cells/SPEC.md §5, §16 D2): E26=1 is E24=1 (exported to child scripts, so E26=1
+# alone resolves E24's arms, pin, binaries, settings and banner checks) plus the no-sandbox arm e26-host (below: the E26
+# paths, E15_ARMS, worker_env, worker_bin, start_worker) and the points lowduty-pin2700 and midduty (points.sh). With
+# E26 unset (or anything but 1) nothing here runs.
+if [ "${E26:-}" = 1 ]; then
+  export E26 E24=1
+fi
 if [ "${E24:-}" = 1 ]; then
   for _e24_v in E17C E17D E20 E21_CONFIRM; do
     if [ "${!_e24_v:-}" = 1 ]; then
@@ -376,6 +383,11 @@ if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17D:-}" = 1 ]; then E15_ARMS+=
 # lease-only memory step off and a 24 h idle timeout, reset at the session's end), e24-sbx (main's SBX) and e24-lease (the
 # shipped lease, idle 300 s, the real admission budget), all on the -e24 stock worker (worker_env, worker_bin).
 if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E24:-}" = 1 ]; then E15_ARMS+=(e24-resident e24-sbx e24-lease); fi
+# E26 (E26=1, fresh-metal only; experiments/e26-clock-cells/SPEC.md §5): e26-host, no VM: moca's reference worker
+# (remote-worker/cmd/worker at the E24 pin, $E15_BIN/e26-worker) on the host, each Exec wrapped by the rig's shim
+# (experiments/e26-clock-cells/rig/host-exec.sh: per-Exec scope in e15-host.slice at CPUQuota=100%, mount and network
+# namespaces, an overlay over the guest's root filesystem, a tmpfs /tmp, chroot).
+if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E26:-}" = 1 ]; then E15_ARMS+=(e26-host); fi
 E15_LADDER=(1 8 16 24 32 40 48 56 64 80 96 128)
 # fresh-metal (SPEC §13, user decision 2026-11-04): the ladder extends past 128 until one arm fails,
 # resident arms warm up 1200 s (their VMs are still growing at 600 s), and footprint drift is judged
@@ -399,6 +411,7 @@ e15_default_warmup() {
   fresh-metal:ship-1800) echo 1200 ;;                                                # E22: as ship-300
   fresh-metal:ship-300-l2) echo 1200 ;;                                              # E17d: as ship-300
   fresh-metal:e24-resident | fresh-metal:e24-sbx | fresh-metal:e24-lease) echo 1200 ;; # E24 cells A, B (SPEC §7)
+  fresh-metal:e26-host) echo 1200 ;;                                                 # E26 part H (SPEC §6.2)
   *) echo 600 ;;
   esac
 }
@@ -462,6 +475,33 @@ die() {
   exit 1
 }
 utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# e15_pin_bad KHZ: rung.sh's pin check (E24's pin2700, E26's pinned points; see rung.sh): prints " policyN MIN-MAX" for
+# every cpufreq policy under E15_SYS (default /sys) not at scaling_min_freq = scaling_max_freq = KHZ, or " no cpufreq
+# policy under ..." when none is read; nothing when the clock is pinned. Under E26=1 a policy whose CPUs are all offline
+# (SMT off) is skipped, as E24's turbo.sh offline() skips it (affected_cpus unreadable, or every CPU it names reading
+# online 0; no affected_cpus file counts as online). E26's chain.sh runs it at bring-up's X1 dry run.
+e15_pin_bad() {
+  local pol pmin pmax c pol_cpus pol_off bad="" n=0 sys=${E15_SYS:-/sys}
+  for pol in "$sys"/devices/system/cpu/cpufreq/policy*; do
+    [ -d "$pol" ] || continue
+    if [ "${E26:-}" = 1 ] && [ -e "$pol/affected_cpus" ]; then
+      pol_off=1
+      if pol_cpus=$(cat "$pol/affected_cpus" 2>/dev/null); then
+        for c in $pol_cpus; do
+          [ "$(cat "$sys/devices/system/cpu/cpu$c/online" 2>/dev/null || echo 1)" = 0 ] || pol_off=0
+        done
+      fi
+      [ "$pol_off" = 0 ] || continue
+    fi
+    n=$((n + 1))
+    pmin=$(cat "$pol/scaling_min_freq" 2>/dev/null || echo unreadable)
+    pmax=$(cat "$pol/scaling_max_freq" 2>/dev/null || echo unreadable)
+    [ "$pmin $pmax" = "$1 $1" ] || bad+=" ${pol##*/} $pmin-$pmax"
+  done
+  [ "$n" -gt 0 ] || bad=" no cpufreq policy under $sys/devices/system/cpu/cpufreq"
+  printf '%s' "$bad"
+}
 
 # --- guards ----------------------------------------------------------------------------------
 
@@ -964,6 +1004,198 @@ E15_CORPORA=$E15_ROOT/corpora
 E15_CG=/sys/fs/cgroup/e15.slice
 E15_VMCG=$E15_CG/e15-vms.slice
 
+# E26 (E26=1; experiments/e26-clock-cells/SPEC.md §5, decision D3): the e26-host arm's paths, defined only under E26=1.
+#   E26_BASE          $E15_ROOT/e26: everything the arm keeps on the host
+#   E26_ROOTFS        the guest's root filesystem, extracted read-only (setup.sh) from E24's snapshot leaf rootfs
+#                     (worker_snapimg; the image E24's golden snapshot was built from); the overlay's lower layer only
+#   E26_SHIM_DIR      the wrapper, installed as $E26_SHIM_DIR/bash (setup.sh): first on the worker's PATH, so the
+#                     reference worker's `bash -c CMD` (remote-worker/internal/exec/runner.go) runs it
+#   E26_UPPER         per-session overlay upper and work dirs ($E26_UPPER/<key>/{upper,work}), wiped every rung
+#   E26_MERGED        the per-key overlays' mount points, $E26_MERGED/<key>: mounted host-wide once per key when the
+#                     rung seeds the workspaces (e26_host_seed) and unmounted at its end (e26_host_unmount); each Exec
+#                     binds its key's in its own mount namespace (host-exec.sh; review 5106278067)
+#   E26_TEMPLATE_WS   each workspace template's tree, extracted (setup.sh) from its image: $E26_TEMPLATE_WS/<stamp>
+#   E26_HOST_WS_ROOT  the worker's SH_WORKSPACE_ROOT: one directory copy of the template tree per key (e26_host_seed)
+#   E26_GUEST_WS      where the guest has its workspace, read at Step 1 (Task 4) from E24's leaf e17b-55236bf1-1024 on
+#                     the rig: its /sbin/init (debugfs -R "cat /sbin/init", read-only) ends with
+#                     `exec /usr/local/bin/agent --listen vsock:1024 --workdir /workspace ...`, as moca's
+#                     deploy/microvm/build-snapshot.sh writes it at 55236bf
+#   E26_NETNS         the named network namespace (experiments/e26-clock-cells/rig/host-netns.sh): loopback only. The
+#                     rig applies no egress to E24's VMs (Step 1: no MOCA_EGRESS_CONTROL_SOCK in worker_env, so vmpool
+#                     binds no moca-egress listener and Firecracker gives the guest no NIC; nft and iptables rule sets
+#                     empty; no moca-egress running), so the guests' allowlist is empty: lo only, no veth, no nft
+#   E26_HOST_SLICE    every Exec's scope runs in it (under e15.slice), at CPUQuota=100% (one vCPU's worth); E26_HOST_CG
+#                     its cgroup directory (e26_host_leftover reads it at the rung's end)
+# What the arm does not copy from the guests (review M3, M4; read with H's results):
+#   - identity: every command runs as root with HOME=/ (the wrapper's env -i), as the guest agent's non-lease path
+#     runs it (root, init's environment), not as the lease arms' exec identity (uid 7000, HOME=/tmp/sbx-home);
+#   - the proxy: HTTPS_PROXY=http://127.0.0.1:3128 as in the guest, but nothing listens on 3128 in the netns, so a
+#     proxied call is refused at connect; in the guest the agent's forwarder accepts it and then fails the splice
+#     (no host listener). Both fail; the error and its timing differ.
+#   - $E26_ROOTFS is bind-mounted read-only onto itself (setup.sh; UNDO umount), so no host process can change the
+#     toolchain under the overlays; e26_require_host refuses a rung when it is not (e.g. after a reboot).
+if [ "${E26:-}" = 1 ]; then
+  E26_BASE=$E15_ROOT/e26
+  E26_ROOTFS=$E26_BASE/rootfs
+  E26_SHIM_DIR=$E26_BASE/shim
+  E26_UPPER=$E26_BASE/upper
+  E26_MERGED=$E26_BASE/merged
+  E26_TEMPLATE_WS=$E26_BASE/template-ws
+  E26_HOST_WS_ROOT=$E15_WORKSPACES/e26-host
+  E26_GUEST_WS=/workspace
+  E26_NETNS=e26-host
+  E26_HOST_SLICE=e15-host.slice
+  E26_HOST_CG=$E15_CG/e15-host.slice
+  E26_WORKER_BIN=$E15_BIN/e26-worker
+  # systemd's default PATH, behind the shim (an EnvironmentFile does not expand $PATH)
+  E26_WORKER_PATH=$E26_SHIM_DIR:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  # The banner probe's workspace_key (rung.sh): a valid key no session uses (sessions are e15-<run>-<s>-<q>).
+  E26_PROBE_KEY=e26-banner-probe
+  _e26_here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  # The repo layout (experiments/e26-clock-cells) and the rig's staged one ($E15_ROOT/src/e26).
+  E26_RIG=$_e26_here/../../e26-clock-cells/rig
+  [ -d "$E26_RIG" ] || E26_RIG=$_e26_here/../../e26/rig
+  unset _e26_here
+fi
+
+# e26_template_ws: the current point's template tree (points.sh E15_P_TEMPLATE_STAMP), under E26=1.
+e26_template_ws() { echo "$E26_TEMPLATE_WS/$E15_P_TEMPLATE_STAMP"; }
+
+# e26_host_seed TEMPLATE_TREE RUN N K: the e26-host rung's workspaces (rung.sh step 2), before t0: any key overlay an
+# earlier rung left mounted unmounted (a mount that stays refuses the seed: nothing is removed under it), every
+# session's overlay upper from earlier rungs removed, then one directory copy of the template tree per key,
+# $E26_HOST_WS_ROOT/e15-RUN-s-q (cp -a --reflink=auto: reflinked on the XFS volume), and one overlay per key mounted
+# host-wide at $E26_MERGED/<key> (lower $E26_ROOTFS, upper and work $E26_UPPER/<key>/{upper,work}), the banner
+# probe's key ($E26_PROBE_KEY) among them. The VM arms' reflinked images hold the same tree. The mounts go in the
+# manifest, with their undo, before they are made.
+e26_host_seed() {
+  local tpl=$1 run=$2 n=$3 k=$4
+  [ -d "$tpl" ] || die "e26-host: no template tree $tpl (run E26=1 setup.sh)"
+  refuse_outside_root "$E26_UPPER"
+  refuse_outside_root "$E26_HOST_WS_ROOT"
+  refuse_outside_root "$E26_MERGED"
+  m_change "e26-host: $((n * k + 1)) key overlays mounted host-wide at $E26_MERGED/<key> (lowerdir $E26_ROOTFS, upper and work $E26_UPPER/<key>; rung $run)" \
+    "for d in $E26_MERGED/*; do if mountpoint -q \"\$d\"; then sudo -n umount \"\$d\"; fi; done"
+  sudo -n bash -c '
+    set -e
+    up=$1 ws=$2 tpl=$3 run=$4 n=$5 k=$6 merged=$7 lower=$8 probe=$9
+    for d in "$merged"/*; do
+      if [ -d "$d" ] && mountpoint -q "$d"; then umount "$d" || true; fi # one that stays is refused below
+    done
+    for d in "$merged"/*; do
+      if [ -d "$d" ] && mountpoint -q "$d"; then echo "e26-host: $d is still mounted" >&2; exit 1; fi
+    done
+    rm -rf "$up" "$ws"
+    mkdir -p -m 0700 "$up"
+    mkdir -p -m 0755 "$ws" "$merged"
+    ovl() {
+      mkdir -p "$up/$1/upper" "$up/$1/work" "$merged/$1"
+      mount -t overlay overlay -o "lowerdir=$lower,upperdir=$up/$1/upper,workdir=$up/$1/work" "$merged/$1"
+    }
+    for ((s = 0; s < n; s++)); do
+      for ((q = 0; q < k; q++)); do
+        d="$ws/e15-$run-$s-$q"
+        mkdir "$d"
+        cp -a --reflink=auto "$tpl/." "$d/"
+        ovl "e15-$run-$s-$q"
+      done
+    done
+    ovl "$probe"' _ "$E26_UPPER" "$E26_HOST_WS_ROOT" "$tpl" "$run" "$n" "$k" "$E26_MERGED" "$E26_ROOTFS" "$E26_PROBE_KEY"
+}
+
+# e26_host_unmount [KEY]: unmount KEY's overlay (or every key's) from $E26_MERGED, host-wide (rung.sh: the probe's after
+# the banner check, every key's at the rung's end, beside e26_host_leftover). A process still inside an Exec keeps its
+# own namespace's copy until stop_rung_units kills it. One manifest line; 1 when an unmount fails (the next seed
+# refuses while a mount stays).
+e26_host_unmount() {
+  local n rc=0
+  n=$(sudo -n bash -c '
+    merged=$1 key=$2 n=0
+    for d in "$merged"/*; do
+      [ -n "$key" ] && [ "$d" != "$merged/$key" ] && continue
+      [ -d "$d" ] && mountpoint -q "$d" || continue
+      umount "$d" || exit 1
+      n=$((n + 1))
+    done
+    echo "$n"' _ "$E26_MERGED" "${1:-}") || rc=1
+  m_note "e26-host: ${n:-?} key overlay(s) unmounted from $E26_MERGED${1:+ ($1)}$([ "$rc" = 0 ] || echo ': an unmount FAILED')"
+  return "$rc"
+}
+
+# e26_host_banner_check WORKER_LOG HOST_LOG: the e26-host rung's banner check (rung.sh; a mismatch is exit 4). Passes
+# when the reference worker's banner (remote-worker/cmd/worker/main.go: "worker: relay=... workspace_root=...") shows
+# workspace_root=$E26_HOST_WS_ROOT and the wrapper's first start line in HOST_LOG shows every field as host-exec.sh
+# writes it: root=$E26_ROOTFS slice=$E26_HOST_SLICE quota=100% netns=$E26_NETNS ws=$E26_HOST_WS_ROOT/<key> pid=<n>.
+# Prints the reason and returns 1 otherwise.
+e26_host_banner_check() {
+  local wlog=$1 hlog=$2 banner line f want
+  banner=$(grep -m1 ' worker: relay=' "$wlog" 2>/dev/null || true)
+  [ -n "$banner" ] || {
+    printf 'e26-host: no reference worker banner (" worker: relay=...") in %s\n' "$wlog" >&2
+    return 1
+  }
+  case " $banner " in *" workspace_root=$E26_HOST_WS_ROOT "*) ;; *)
+    printf 'e26-host: the worker banner does not show workspace_root=%s: %s\n' "$E26_HOST_WS_ROOT" "$banner" >&2
+    return 1
+    ;;
+  esac
+  line=$(grep -m1 '^e26-host start ' "$hlog" 2>/dev/null || true)
+  [ -n "$line" ] || {
+    printf 'e26-host: no wrapper start line ("e26-host start ...") in %s\n' "$hlog" >&2
+    return 1
+  }
+  for want in "root=$E26_ROOTFS" "slice=$E26_HOST_SLICE" "quota=100%" "netns=$E26_NETNS"; do
+    case " $line " in *" $want "*) ;; *)
+      printf 'e26-host: the first start line has no %s: %s\n' "$want" "$line" >&2
+      return 1
+      ;;
+    esac
+  done
+  f=" ${line#* ws=}"
+  f=${f%% pid=*}
+  f=${f# }
+  case "$f" in "$E26_HOST_WS_ROOT"/?*) ;; *)
+    printf 'e26-host: the first start line has no ws= under %s: %s\n' "$E26_HOST_WS_ROOT" "$line" >&2
+    return 1
+    ;;
+  esac
+  [[ " $line " =~ \ pid=[1-9][0-9]*\  ]] || {
+    printf 'e26-host: the first start line has no pid=: %s\n' "$line" >&2
+    return 1
+  }
+}
+
+# e26_rootfs_ro: $E26_ROOTFS is a mount point mounted read-only (setup.sh's bind onto itself).
+e26_rootfs_ro() { findmnt -rn -o OPTIONS -M "$E26_ROOTFS" 2>/dev/null | tr ',' '\n' | grep -qx ro; }
+
+# e26_host_leftover OUT [CGROUP_DIR] [HOST_LOG]: what is still running in e15-host.slice (default $E26_HOST_CG) at the
+# rung's end, before stop_rung_units kills it (review M2): the worker kills an Exec's group only on a timeout or an
+# Abort, so a command's background child (`x &`) outlives a normal Exec. Writes {"slice", "present", "scopes",
+# "tasks", "exit125"} to OUT: scopes = the *.scope directories under it, tasks = every pid in their cgroup.procs
+# (recursively), exit125 = the wrapper's "e26-host exit=125" lines in HOST_LOG (default OUT's dir's host-exec.log: the
+# Execs whose setup failed, review 5106278067). Never fails.
+e26_host_leftover() {
+  local out=$1 cg=${2:-$E26_HOST_CG} hlog=${3:-$(dirname "$1")/host-exec.log} present=false scopes=0 tasks=0 x125=0
+  if [ -d "$cg" ]; then
+    present=true
+    scopes=$(find "$cg" -mindepth 1 -maxdepth 1 -type d -name '*.scope' 2>/dev/null | wc -l | tr -d ' ')
+    tasks=$(find "$cg" -name cgroup.procs -exec cat {} + 2>/dev/null | grep -c . || true)
+  fi
+  [ ! -f "$hlog" ] || x125=$(grep -c '^e26-host exit=125 ' "$hlog" 2>/dev/null || true)
+  printf '{"slice": "%s", "present": %s, "scopes": %s, "tasks": %s, "exit125": %s}\n' "$E26_HOST_SLICE" "$present" "${scopes:-0}" "${tasks:-0}" "${x125:-0}" >"$out" || true
+}
+
+# e26_require_host: the host is set up for e26-host (start_worker, before the worker starts): the e26-worker build,
+# the shim, the guest rootfs and the netns (host-netns.sh status). Dies naming the first missing piece.
+e26_require_host() {
+  [ -x "$E26_WORKER_BIN" ] || die "e26-host: no $E26_WORKER_BIN (run E26=1 setup.sh)"
+  [ -x "$E26_SHIM_DIR/bash" ] || die "e26-host: no shim $E26_SHIM_DIR/bash (run E26=1 setup.sh)"
+  [ -x "$E26_ROOTFS/bin/bash" ] || die "e26-host: no guest rootfs at $E26_ROOTFS (run E26=1 setup.sh)"
+  e26_rootfs_ro || die "e26-host: $E26_ROOTFS is not mounted read-only (a reboot drops the bind; run E26=1 setup.sh)"
+  bash "$E26_RIG/host-netns.sh" status >/dev/null 2>&1 ||
+    die "e26-host: netns $E26_NETNS is not up with loopback only (bash $E26_RIG/host-netns.sh status; run E26=1 setup.sh)"
+}
+
 # stamp_ok NAME KEY / stamp_set NAME KEY: a build step is skipped when its stamp holds KEY.
 stamp_ok() { [ -f "$E15_STATE/$1" ] && [ "$(cat "$E15_STATE/$1")" = "$2" ]; }
 stamp_get() { cat "$E15_STATE/$1" 2>/dev/null; }
@@ -1143,6 +1375,9 @@ stop_rung_units() {
   stop_e15_unit "$E15_UNIT_WORKER"
   stop_e15_unit "$E15_UNIT_NULL"
   kill_vm_cgroups
+  # E26 (E26=1): the e26-host Execs' scopes live in e15-host.slice, outside the worker's unit; stopping the slice
+  # kills any left (a command that left the worker's process group, which the wrapper never does).
+  [ "${E26:-}" != 1 ] || stop_e15_unit "$E26_HOST_SLICE"
 }
 
 # e15_lease_budget_mb: the shipped lease's admission budget, host RAM (MemTotal in $E15_MEMINFO) less 8192 MiB (E17b
@@ -1159,6 +1394,32 @@ e15_lease_budget_mb() {
 # IMAGE_MB is the point's workspace image size (points.sh E15_P_IMAGE_MB; default 256).
 worker_env() {
   local arm=$1 out=$2 image_mb=${3:-256} depth committed=$E15_MAX_COMMITTED_MB slots=256 runs=$E15_MAX_RUNS snap ram
+  # E26 (E26=1; SPEC §5): e26-host runs the reference worker, no VM: E24's relay settings and slots (1024), the
+  # workspace root, the shim first on PATH, and the wrapper's settings (E26_*: the worker passes them to every
+  # command, and strips only SH_*, MOCA_*, SANDBOX_* and its own). No VM knob: the reference worker reads none.
+  if [ "$arm" = e26-host ]; then
+    [ "${E26:-}" = 1 ] || die "worker_env: arm $arm exists only under E26=1"
+    local hlog
+    hlog=$(dirname "$out")/host-exec.log
+    {
+      echo "RELAY_ADDR=127.0.0.1:$E15_PORT_ATTACH"
+      echo "RELAY_TLS=false"
+      echo "SANDBOX_ID=e15"
+      echo "WORKER_MAX_CONCURRENT=1024"
+      echo "SH_WORKSPACE_ROOT=$E26_HOST_WS_ROOT"
+      echo "SH_WORKSPACE_IDLE=24h"
+      echo "PATH=$E26_WORKER_PATH"
+      echo "E26_BASE=$E26_BASE"
+      echo "E26_ROOTFS=$E26_ROOTFS"
+      echo "E26_UPPER=$E26_UPPER"
+      echo "E26_MERGED=$E26_MERGED"
+      echo "E26_WS_ROOT=$E26_HOST_WS_ROOT"
+      echo "E26_GUEST_WS=$E26_GUEST_WS"
+      echo "E26_HOST_LOG=$hlog"
+      echo "TZ=UTC"
+    } >"$out"
+    return 0
+  fi
   snap=$(worker_snapimg) || exit 1
   ram=$(worker_guest_ram_mb) || exit 1
   case "$arm" in
@@ -1455,6 +1716,11 @@ worker_bin() {
     [ "${E24:-}" = 1 ] || die "worker_bin: no worker for arm $1"
     stock_worker_bin
     ;;
+  e26-host)
+    # E26 only (E26=1): the reference worker, remote-worker/cmd/worker at the E24 pin (setup.sh)
+    [ "${E26:-}" = 1 ] || die "worker_bin: no worker for arm $1"
+    echo "$E26_WORKER_BIN"
+    ;;
   resident-inf | resident-300) echo "$E15_BIN/microvm-worker-resident" ;;
   lease-30 | lease-120) echo "$E15_BIN/microvm-worker-resident" ;; # E17
   *) die "worker_bin: no worker for arm $1" ;;
@@ -1467,6 +1733,26 @@ start_worker() {
   local arm=$1 dir=$2 image_mb=${3:-256} bin
   bin=$(worker_bin "$arm")
   [ -x "$bin" ] || die "no worker binary $bin (run setup.sh)"
+  # E26's e26-host (E26=1): the reference worker as root (the wrapper mounts and chroots), no /dev/kvm and no VM
+  # limits; its attach line is "worker: attached, serving execs" (remote-worker/cmd/worker/main.go).
+  if [ "$arm" = e26-host ]; then
+    e26_require_host
+    unit_active "$E15_UNIT_WORKER" && die "$E15_UNIT_WORKER is already running"
+    worker_env "$arm" "$dir/worker.env" "$image_mb"
+    : >"$dir/worker.log"
+    sctl start "$E15_VM_SLICE"
+    sudo -n systemd-run --quiet --unit="$E15_UNIT_WORKER" --slice="$E15_VM_SLICE" \
+      -p Type=simple -p KillMode=control-group -p KillSignal=SIGTERM -p TimeoutStopSec=180 \
+      -p LimitNOFILE=1048576 -p MemoryAccounting=yes -p CPUAccounting=yes -p TasksAccounting=yes \
+      -p EnvironmentFile="$E15_SECRETS/worker.env" -p EnvironmentFile="$dir/worker.env" \
+      -p StandardOutput="file:$dir/worker.log" \
+      "$bin" >/dev/null || die "systemd-run $E15_UNIT_WORKER failed"
+    if ! wait_for 180 grep -q ' worker: attached, serving execs' "$dir/worker.log"; then
+      tail -20 "$dir/worker.log" >&2
+      die "worker ($arm) did not attach within 180 s; see $dir/worker.log"
+    fi
+    return 0
+  fi
   e17b_require_snapshot
   unit_active "$E15_UNIT_WORKER" && die "$E15_UNIT_WORKER is already running"
   refuse_ports "$E15_PORT_STATS"

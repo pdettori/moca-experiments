@@ -120,7 +120,9 @@ at about half the cores. A′'s cores are not comparable with A's cycle for cycl
 
 - **Distinct-trace share, cell C:** 0.44–0.54 at N 512–768 and 0.37–0.41 at N1024, for every arm (`tables.md`).
 - **`clock_points.csv`:** one row per rung record (counted and information) with the busy clock (aperf/mperf ×
-  2400 MHz), host CPU, core occupancy lo/hi, PSI, slice cores, calls/s, short-call share and the rule-4 worst p95.
+  2400 MHz), host CPU, core occupancy lo/hi, PSI, slice cores, calls/s, short-call share, the rule-4 worst p95 (per
+  seed, classes of 20 or more) and `worst_p95_s41`, E26 SPEC §4.1's reading (the rung's seeds pooled, classes under
+  100 pooled, `cluster.worst_p95`), the same for every seed row of a rung and the target of M's sharing term.
   turbostat columns are filled for the seven rungs that have them. The five information rungs give per-CPU snapshot
   averages over the whole file, including C1%, C1E% and C6% *state residency*. The two power-test rungs give
   window-filtered summaries whose `CPU%c1` is turbostat's *leftover* share, a different quantity. The two are not

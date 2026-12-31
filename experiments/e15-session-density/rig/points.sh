@@ -19,7 +19,7 @@
 #                         N=1 baseline (rung.sh); 0 for default itself and for mem512
 #     E15_P_FIXTURE       E20 only (E20=1; unset otherwise): the rootfs fixture of the point's E20 snapshot leaves
 #                         (lib.sh worker_snapimg): baked at pycache-baked, orig at every other point
-#     E15_P_PIN_KHZ       E24's pin2700 only (unset otherwise): the clock its rungs need, every cpufreq policy's
+#     E15_P_PIN_KHZ       E24's pin2700 and E26's lowduty-pin2700 only (unset otherwise): the clock its rungs need, every cpufreq policy's
 #                         scaling_min_freq = scaling_max_freq = this kHz (rung.sh refuses the rung otherwise)
 #     E15_P_PROBE_CAP_MS  the class probe's cap on planned durations (classprobe.sh -> make_probe.py
 #                         --cap-ms); set by the pycache points only, unset otherwise (classprobe.sh:
@@ -86,6 +86,19 @@
 # e24-resident e24-sbx e24-lease control, no fallback. E15_P_PIN_KHZ=2700000 (set at this point only, unset otherwise):
 # rung.sh refuses a rung here unless every cpufreq policy is pinned at it. The library and the pin are in its settings,
 # so its point_sig, N = 1 baselines and run directories are its own; default's are not touched.
+#
+# lowduty-pin2700 and midduty (E26: E26=1 and fresh-metal only, else return 1; experiments/e26-clock-cells/SPEC.md §6.1,
+# §6.6): cell C′'s and cell D's points, arms e24-resident e24-sbx e24-lease control, no fallback. lowduty-pin2700 is
+# lowduty's corpus and template replaying pin2700's library with pin2700's E15_P_PIN_KHZ=2700000. midduty replays its
+# own corpus, $E15_CORPORA/midduty (the default corpus's (3%, 5%] duty band, widened to (2.5%, 6%] below 300 sessions;
+# experiments/e26-clock-cells/extract/midduty.sh writes it at bring-up), with the default library and template. Their
+# names (and lowduty-pin2700's library and pin) are in their settings, so their point_sig is their own; pin2700's and
+# lowduty's are unchanged.
+# pin2700-smtoff and anchor (E26: E26=1 and fresh-metal only, else return 1; SPEC §6.3 and the anchor stage of
+# experiments/e26-clock-cells/rig/chain.sh): pin2700's and default's settings under their own names, so X1's SMT-off
+# N = 1 calibration and the all-core anchor's have their own baselines and run directories (baseline.sh rewrites
+# POINT/ARM/N1*): cell A′'s pin2700 and cell A's default calibrations are never touched. pin2700-smtoff is pin2700 with
+# its library and pin; anchor is default's corpus, library and template.
 
 E15_MEM512_SCAN_CLASSES=read,shell_read,search,test,interpreter,lint_check
 E15_MEM512_SCAN_CMD='cat /workspace/data.bin >/dev/null'
@@ -107,7 +120,7 @@ e15_point() {
   # E20 (E20=1): the rootfs fixture of the point's snapshot leaves; never set, and never left over, with E20 unset.
   unset E15_P_FIXTURE
   [ "${E20:-}" != 1 ] || E15_P_FIXTURE=orig
-  # E24's pin2700 only: never set, and never left over, at any other point.
+  # E24's pin2700 and E26's lowduty-pin2700 only: never set, and never left over, at any other point.
   unset E15_P_PIN_KHZ
   case "$1" in
   default)
@@ -188,13 +201,38 @@ e15_point() {
     # one plans calls the corpus never has (E17D-D2).
     E15_P_PROBE_CLASSES="py_requery py_refit py_short"
     ;;
-  pin2700)
-    [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E24:-}" = 1 ] || return 1
+  # E26's lowduty-pin2700 (E26=1 and fresh-metal only, else return 1; experiments/e26-clock-cells/SPEC.md §6.1) is
+  # pin2700 on lowduty's corpus: one case, so the two points share one library and one pin. E26=1 implies E24=1, so
+  # its guard is E26's alone.
+  pin2700 | lowduty-pin2700 | pin2700-smtoff)
+    if [ "$1" = pin2700 ]; then
+      [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E24:-}" = 1 ] || return 1
+      E15_P_CORPUS=default
+    elif [ "$1" = pin2700-smtoff ]; then
+      [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E26:-}" = 1 ] || return 1
+      E15_P_CORPUS=default
+    else
+      [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E26:-}" = 1 ] || return 1
+      E15_P_CORPUS=lowduty
+    fi
     E15_P_ARMS="e24-resident e24-sbx e24-lease control"
-    E15_P_CORPUS=default
     E15_P_LIBRARY=$E15_ROOT/src/e24/library/library-pin2700.json
     E15_P_FALLBACK=0
     E15_P_PIN_KHZ=2700000
+    ;;
+  # E26's midduty (E26=1 and fresh-metal only, else return 1; SPEC §6.6): its own corpus, $E15_CORPORA/midduty
+  # (experiments/e26-clock-cells/extract/midduty.sh), the default library and template.
+  midduty)
+    [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E26:-}" = 1 ] || return 1
+    E15_P_ARMS="e24-resident e24-sbx e24-lease control"
+    E15_P_FALLBACK=0
+    ;;
+  # E26's anchor (E26=1 and fresh-metal only, else return 1): default's corpus, library and template, its own name.
+  anchor)
+    [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E26:-}" = 1 ] || return 1
+    E15_P_CORPUS=default
+    E15_P_ARMS="e24-resident e24-sbx e24-lease control"
+    E15_P_FALLBACK=0
     ;;
   *) return 1 ;;
   esac
@@ -216,6 +254,11 @@ e15_point() {
   # baselines (E15_P_FALLBACK=0 already). The arm list is not in E15_P_SETTINGS, so point_sig is unchanged.
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E24:-}" = 1 ]; then
     case "$1" in default | lowduty) E15_P_ARMS="e24-resident e24-sbx e24-lease control" ;; esac
+  fi
+  # E26 (E26=1, fresh-metal; experiments/e26-clock-cells/SPEC.md §6.2): part H runs e26-host at the default point, after
+  # E24's arms. The arm list is not in E15_P_SETTINGS, so point_sig is unchanged.
+  if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E26:-}" = 1 ]; then
+    case "$1" in default) E15_P_ARMS+=" e26-host" ;; esac
   fi
   # E17d (E17D=1, fresh-metal): ship-300-l2 runs E17d's two points only (rung.sh refuses an arm its point does not list).
   if [ "$E15_HOST_PROFILE" = fresh-metal ] && [ "${E17D:-}" = 1 ]; then

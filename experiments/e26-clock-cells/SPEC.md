@@ -90,7 +90,9 @@ reading**, sealed as the primary rule:
   so resampling calls (E24 §11) gives intervals that are too narrow. E24's call bootstrap is still computed and
   reported as information.
 - **The reading.** **hold** when the interval's top is ≤ 1.25, **fail** when its bottom is > 1.25, else **within
-  noise**. A rung where most counted seeds fail any condition other than 4 reads **fail**.
+  noise**. A rung where most counted seeds fail any condition other than 4 reads **fail**. A reading has an
+  interval only when at least one seed has at least 2 session clusters in the worst group; otherwise it reads
+  **within noise** (ruling R8).
 - **Seeds.** A rung that reads `hold` on one seed and would set the bottom of an N_max range is run on two more
   seeds before it counts. Other rungs run one seed, and more if they read `within noise`.
 - **N_max** is a range, from the highest `hold` rung to the highest rung that is not `fail`, with every lower rung
@@ -107,7 +109,8 @@ Two arms are **equivalent** at a rung when the session-cluster bootstrap 90% int
 pooled worst-group p95 lies inside **±δ, δ = 0.05** (two one-sided tests at 5%). δ is sealed: 0.05 is a fifth of the
 rule's 25-point margin, and about the spread between E24's seeds at A's boundary (1.22–1.29 at 256). **An arm is
 ahead** when the interval lies entirely beyond ±δ. Otherwise the reading is **inconclusive**, which is reported as
-such and is not a tie.
+such and is not a tie. The bootstrap resamples the two arms independently (unpaired), the conservative choice since
+nothing pairs their sessions (ruling R6).
 
 ## 5. Arms
 
@@ -127,11 +130,14 @@ in a **rig wrapper**, a root-owned script that the worker runs as its `bash`. Fo
 1. **Creates a cgroup.** `systemd-run --scope --slice=e15-host.slice -p CPUQuota=100%`. The 1-core quota is the
    default, because a VM's command can use only its 1 vCPU and `rg`, `git` and compilers are multi-threaded per call.
    A no-quota variant is optional (D3).
-2. **Creates namespaces.** A new mount namespace (`unshare -m`) and a network namespace with the guest's egress
-   rules (`moca-egress`'s allowlist, as the VM arms see it). Decision D3 offers the alternative: `network` is
-   excluded from H's comparison, sealed.
+2. **Creates namespaces.** A new mount namespace (`unshare -m`) and a network namespace with loopback only (the named
+   netns `e26-host`, entered with `nsenter`). The VM arms' guests have no network device on this rig (E24's VMs run
+   without egress), so loopback only is the guest's network.
 3. **Builds the root.** An overlay over a read-only extraction of the guest image's root filesystem (the image E24's
-   golden snapshot was built from), with a per-session upper layer for `$HOME` and caches, and a tmpfs `/tmp`.
+   golden snapshot was built from), with a per-session upper layer for `$HOME` and caches, and a tmpfs `/tmp`. The
+   overlay is one per session, mounted once when the rung seeds the workspaces and unmounted at its end; each Exec
+   binds it in its own mount namespace, so a session's overlapping Execs share one mount, as a VM's share one
+   filesystem.
 4. **Mounts the workspace.** The session's workspace is extracted from the same template as the VM arms' (the VM
    arms use reflinked images; `host` uses a directory copy on the same volume) and bind-mounted where the guest has
    it.
@@ -269,7 +275,8 @@ E24's footprint-drift repeat applies to rungs with a 1200 s warm-up. For 3600 s 
 - **E24's calibrations are reused**, because host, binaries and points are unchanged. Each stage opens with one N = 1
   check rung per arm (seed 1). The stage halts for a ruling if any class median with at least 20 calls differs from
   E24's calibration by more than the largest difference between E24's calibration seeds 1–5 for that class (the
-  threshold table is committed with the seal).
+  threshold table is committed with the seal). E24's calibration seeds have too few calls per class for this rule,
+  so the threshold rule is re-set and sealed at `full_sealed` (an open seal question).
 - **Sealed predictions:**
   - **T1:** in cell A, at 192 and at 256, every pair of arms is equivalent (§4.2).
   - **T2:** in cell C, at 768 and at 1024, every pair of arms is equivalent.
@@ -323,11 +330,15 @@ its own settings (unpin, SMT on, cpuidle states enabled) in a trap, also on a fa
    and the volume; build and test the `host` wrapper; turbostat and cpuidle capture; the X1 dry run; the X2
    `disable` check on an idle host (writing `disable` changes the residency counters) and the C1E MSR reading; the
    `midduty` extraction.
-2. **Seal M**, then the predictions for H, X1 and T's A rungs (§10).
-3. **Full host:** T's A rungs, then H (calibration and ladder), then X1 (the SMT-off calibration, its rungs, the
-   SMT-on baselines).
-4. **Cap** (`mem=192G`, reboot, E24's checks). Seal the predictions for T's C rungs, X2 and D.
-5. **Capped, shipped clocks:** T's C rungs, then X2, then D (its calibrations and ladder).
+2. **Seal M**, then the predictions for H's readings, X1 and T's A rungs (§10, `full_sealed`). H's hand-written
+   predictions are written from H's calibration, so they are sealed after it (`h_sealed`), before H's first measured
+   rung.
+3. **Full host:** T's A rungs, then H (calibration, `h_sealed`, ladder), then X1 (the SMT-off calibration, its rungs,
+   the SMT-on baselines).
+4. **Cap** (`mem=192G`, reboot, E24's checks). Seal the predictions for T's C rungs and X2 (`capped_sealed`). D's
+   hand-written predictions are written from D's calibrations, so they are sealed after them (`d_sealed`), before
+   D's first measured rung.
+5. **Capped, shipped clocks:** T's C rungs, then X2, then D (its calibrations, `d_sealed`, its ladder).
 6. **Capped, pinned:** the C′ smoke and checks (§6.1), C′'s calibrations at the pin, C′'s seal (`cprime_sealed`),
    then C′'s ladders.
 7. **Uncap,** reboot, record the host as returned. E27's replay may share this cap window (E27 §7).
@@ -452,6 +463,17 @@ A subagent reviewed v0.1 against E24's spec, report, rig scripts and the gap ana
   in-flight estimate corrected (30–55).
 - **Rig time (§13):** re-estimated with seeds, re-runs, D and waits; development listed apart.
 - **Q4's wording (§1):** the 49% is turbostat's `CPU%c1`, a leftover share, not C1 residency.
+
+Changes from the build's final review (2026-12-30):
+- **The `host` arm's network (§5):** the network namespace is loopback only, the named netns `e26-host` entered with
+  `nsenter`, in place of "the guest's egress rules" and D3's alternative, since the VM arms' guests have no network
+  device on this rig; PLAN Task 4's wrapper command is changed to match (`nsenter --net=/run/netns/e26-host --
+  unshare -m --fork -- …`, ruling R17).
+- **Seals (§8, ruling R28):** H's and D's hand-written predictions are sealed after their calibrations (`h_sealed`,
+  `d_sealed`), as C′'s are, which resolves §8 against §10 ("written from … the part's calibration"); M is still
+  sealed before everything.
+- **The rule (§4, rulings R6 and R8):** the equivalence bootstrap is unpaired; a reading has an interval only when at
+  least one seed has at least 2 session clusters in the worst group, else it reads `within noise`.
 
 ## 16. Decisions taken (user, 2026-12-29)
 
