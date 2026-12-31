@@ -759,8 +759,8 @@ def anchor_section(meas):
              "calibration run while a busy loop holds every other core busy, so its clock is the all-core clock, not "
              "maximum turbo. Re-judged on it, each rung shows how much of the N_max is turbo headroom. Baseline: "
              "`%s`." % os.path.relpath(a["baseline"], meas["runs"]), "",
-             "Narrowed here (ruling 8, for the user to confirm): only e24-resident's rungs are re-judged, as the "
-             "chain's anchor stage calibrates e24-resident only; and D's rungs, taken on the capped host at the "
+             "Narrowed here (ruling 8, confirmed by the user 2026-12-31): only e24-resident's rungs are re-judged, "
+             "as the chain's anchor stage calibrates e24-resident only; and D's rungs, taken on the capped host at the "
              "midduty point, are judged against this full-host default-point anchor, as SPEC §11 writes it.", ""] +
             table(["set", "arm", "N", "seeds", "own calibration: reading p95", "anchor: reading p95"], rows) +
             table(["set", "arm", "N_max, own calibration", "N_max, anchor (information)",

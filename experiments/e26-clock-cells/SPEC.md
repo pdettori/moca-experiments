@@ -478,7 +478,7 @@ Changes from the build's final review (2026-12-30):
 - **The rule (§4, rulings R6 and R8):** the equivalence bootstrap is unpaired; a reading has an interval only when at
   least one seed has at least 2 session clusters in the worst group, else it reads `within noise`.
 
-## 16. Decisions taken (user, 2026-12-29)
+## 16. Decisions taken (user, 2026-12-29; 2026-12-31)
 
 "Rig is free — for all other questions go with your recommendations."
 - D1: the rig is free. E24's apt-timer disable and kernel hold stay until E26 and E27's replay uncap, then are
@@ -490,3 +490,12 @@ Changes from the build's final review (2026-12-30):
 - D5: the 2.7 GHz pin for C′.
 - D6: the session-cluster reading sealed as primary, δ = 0.05 for T.
 - D7: all seven parts.
+- **2026-12-31, the first seal package (PLAN Task 11), the user's rulings:**
+  - **M is sealed as it is**, its form and fit unchanged (`analysis/clock-model/`), with its in-sample
+    bias written into the seal (predictions.json `M.in_sample_bias`): against E24's pooled N*, cell A +15 to +21%,
+    cell C +10 to +38% (M high), cell A′ −9 to −13% (M low).
+  - **The N = 1 drift threshold** is max(50 ms, 3 × B_class), B_class from the live calibration's probe runs (§6.5).
+    The probe runs of each live calibration are identified read-only on the rig: the generation of `N1-probe-<class>`
+    dirs (some renamed `.prev-<ts>` or `.ap-stopped-<ts>` by later calibrations) whose recomputed class medians
+    reproduce the live `baseline.json`'s. `analysis/n1-thresholds.json` records the mapping.
+  - **The anchor's scope (§11) is confirmed as built:** resident only, and D judged against the default-point anchor.

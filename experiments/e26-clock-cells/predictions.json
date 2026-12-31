@@ -1,7 +1,7 @@
 {
  "experiment": "E26",
  "spec": "experiments/e26-clock-cells/SPEC.md v0.2: §4 (rule), §6 (parts), §7 (M), §10 (predictions)",
- "status": "UNSEALED TEMPLATE (PLAN Task 9). The hand-written values are null until the user approves them; each part is sealed by its flag before its first measured rung (SPEC §8, §10). analysis/check_predictions.py validates the file and scores only sealed parts.",
+ "status": "UNSEALED. PLAN Task 11 filled in what m_sealed and full_sealed need (M and its H and X1off extensions by sha256, the N = 1 thresholds, H's readings), for the user's approval; every flag is still false. The other hand-written values are null until their seals; each part is sealed by its flag before its first measured rung (SPEC §8, §10). analysis/check_predictions.py validates the file and scores only sealed parts.",
  "m_sealed": false,
  "full_sealed": false,
  "capped_sealed": false,
@@ -38,20 +38,20 @@
  },
  "M": {
   "file": "analysis/clock-model/predictions-M.json",
-  "sha256": null,
+  "sha256": "8a76e649c4ca6cc9de6264143cf4989716a7f1cbbbf47967c3756133bb539f77",
   "base_cells": [
    "D",
    "Cp"
   ],
   "extensions": {
    "H": {
-    "file": null,
-    "sha256": null,
+    "file": "analysis/clock-model/extension-H.json",
+    "sha256": "9a034017c90019e2cb3c31227f1c25ba3ed11c8e7d568dc3b36cd6d89dab4446",
     "seal": "full_sealed"
    },
    "X1off": {
-    "file": null,
-    "sha256": null,
+    "file": "analysis/clock-model/extension-X1off.json",
+    "sha256": "0735641c2b17e8d529e2adc99862e2f8bbb47c28f42a03faf1864e6cf5945dad",
     "seal": "full_sealed"
    }
   },
@@ -67,7 +67,8 @@
    "X1on"
   ],
   "why": "SPEC §2, §7: M is fitted on E24's rungs; T, X2-base and X1's SMT-on baselines repeat E24's conditions",
-  "sealing": "ruling R26: M.file and M.sha256 are the base model (cells D and Cp, the shipped-clock form), fixed at m_sealed: a change to that file afterwards is an error. Each extension (H: the host arm; X1off: SMT off) is its own file and sha256 under M.extensions, written and checked at its part's flag (SPEC §7)."
+  "sealing": "ruling R26: M.file and M.sha256 are the base model (cells D and Cp, the shipped-clock form), fixed at m_sealed: a change to that file afterwards is an error. Each extension (H: the host arm; X1off: SMT off) is its own file and sha256 under M.extensions, written and checked at its part's flag (SPEC §7).",
+  "in_sample_bias": "user ruling 2026-12-31: M is sealed as it is, its form and fit unchanged, with its in-sample bias against E24's pooled N* (the gap analysis's continuous estimate; analysis/clock-model/README.md, the in-sample table after the replica runs): cell A +15 to +21% (M high), cell B +2%, cell C +10 to +38% (M high), cell A' -9 to -13% (M low, pinned, no clock term)"
  },
  "cells": {
   "H": {
@@ -226,9 +227,9 @@
  "H": {
   "compared_with": "T's same-week A rungs (SPEC §6.2), not E24's 192",
   "readings": {
-   "e24-resident": null,
-   "e24-sbx": null,
-   "e24-lease": null
+   "e24-resident": "H1",
+   "e24-sbx": "H1",
+   "e24-lease": "H1"
   },
   "reading_names": {
    "H1": "N*_host's interval overlaps the arm's: virtualization costs no capacity that H can detect",
@@ -242,7 +243,8 @@
    "basis": "the gap analysis's N* intervals in A were about ±10% (sbx 193–242 around 230)",
    "unseen": "the measured sbx CPU tax, about 8% per unit of work",
    "if_h1": "H can detect a capacity difference of more than about 15–20%; it cannot see the measured sbx CPU tax (about 8% per unit of work). That bound is the result."
-  }
+  },
+  "readings_basis": "hand-written, for the user's approval at full_sealed: E24's cell A N* are 230-244 for the three arms, with intervals about +-10% that overlap; M's H extension puts the host arm at N* 280 against M's 278-280 for the VM arms in A; sbx's measured CPU tax (about 8% per unit of work) is below H's minimum detectable effect (15-20%), so no arm's interval is expected to separate from the host's"
  },
  "X1": {
   "on": {
