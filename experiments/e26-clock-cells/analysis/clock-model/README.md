@@ -218,7 +218,43 @@ knee (0.61). M labels every in-sample cell `none`, as E24 labelled A′'s fails.
 
 ## Before the seal
 
-**M is not sealable yet.** These prerequisites must be met first, and every one needs the bring-up replica runs
+**2026-12-31: the four prerequisites below are met.** Bring-up's replica runs (`planned.py replica`, corpora copied
+from the rig) planned `midduty`, `lowduty-pin2700`, `lowduty` (seeds 1–3) and `pin2700` with `library-pin2700.json`, at
+warm-ups 1200 (pin2700 only), 3600 and 7200 s. Every E26 cell's lookup is now `exact`. `fit.py` and `predict.py` were
+rerun. A finding for the seal: the equal planned cores of `lowduty` and `lowduty-pin2700` are expected. The driver fills
+each recorded call's planned duration with library invocations, so a slower pinned library runs fewer of them, and the
+busy share per session barely moves; the clock term carries the difference.
+
+**In sample after the replica runs** (M's N* against E24's pooled N*, the gap analysis's continuous estimate). This
+supersedes the in-sample table above, which was computed with the pinned points borrowing the shipped plans:
+
+| cell | arm | M N* | E24 pooled N* | M vs E24 |
+|---|---|---|---|---|
+| A | resident / sbx / lease | 280 / 278 / 280 | 242 / 230 / 244 | +15 to +21% |
+| B | resident | 280 | 274 | +2% |
+| C | resident / sbx / lease | 1190 / 956 / 971 | 863 / 837 / 879 | +38 / +14 / +10% |
+| A′ | resident / sbx / lease | 432 / 428 / 432 | 483 / 470 / 499 | −9 to −13% |
+
+M is now high at shipped clocks (A, C) and low at the pin (A′). Its E26 predictions:
+- D: [512, 640] for all three arms.
+- C′: resident [1536, 1792], `memory_host`, N_mem 1710; sbx and lease at the ladder's top (3072).
+- H: [256, 288].
+
+Held-out C-state rungs (residual = measured − predicted busy MHz; p95 measured and predicted):
+
+| cell | N | residual MHz | p95 measured | p95 predicted |
+|---|---|---|---|---|
+| A | 256 | +23 | 1.226 | 1.252 |
+| A | 320 | -31 | 1.328 | 1.289 |
+| A | 384 | +19 | 1.391 | 1.452 |
+| A | 448 | +87 | 1.973 | 1.684 |
+| A | 512 | +124 | 2.647 | 1.93 |
+| B | 256 | +4 | 1.243 | 1.252 |
+| C | 1024 | +130 | 1.268 | 1.29 |
+
+The prerequisites as they were written before bring-up:
+
+**M was not sealable yet.** These prerequisites had to be met first, and every one needs the bring-up replica runs
 (`planned.py replica`, commands above), because the corpora are on the rig:
 
 1. **D has no planned inputs.** The `midduty` point has never been planned, so D, M's main score, has no prediction

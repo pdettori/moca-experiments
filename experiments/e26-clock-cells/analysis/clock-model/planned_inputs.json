@@ -54,24 +54,183 @@
   "lowduty": {
    "corpus_sha256": "0790d748aff79df6fc0f60897b41bbaabb238131d6b1cafb84b6cffce36a0588",
    "n_probe": 256,
-   "source": "experiments/e24-density-model/predictions.json model block, cell C (resident, sbx and lease N_cpu with resource-params.json's c_cpu and life_core_s)",
+   "source": "planned.py replica",
    "warmups": {
     "3600": {
      "1": {
-      "calls_per_s_per_session": 0.017764756944444487,
+      "calls_per_s_per_session": 0.017764756944444446,
       "cores_per_session": 0.01602080264992473,
-      "lease_cold_per_s_per_session": 0.0007465277777777441
+      "lease_cold_per_s_per_session": 0.0007465277777777778
+     },
+     "2": {
+      "calls_per_s_per_session": 0.01521701388888889,
+      "cores_per_session": 0.010951266346960871,
+      "lease_cold_per_s_per_session": 0.0007595486111111111
+     },
+     "3": {
+      "calls_per_s_per_session": 0.014782986111111111,
+      "cores_per_session": 0.009761187040916759,
+      "lease_cold_per_s_per_session": 0.0007074652777777778
+     }
+    },
+    "7200": {
+     "1": {
+      "calls_per_s_per_session": 0.012842881944444445,
+      "cores_per_session": 0.010840019054975327,
+      "lease_cold_per_s_per_session": 0.0007682291666666666
+     },
+     "2": {
+      "calls_per_s_per_session": 0.013628472222222222,
+      "cores_per_session": 0.010418608749206809,
+      "lease_cold_per_s_per_session": 0.0007204861111111111
+     },
+     "3": {
+      "calls_per_s_per_session": 0.012161458333333333,
+      "cores_per_session": 0.009098453168921184,
+      "lease_cold_per_s_per_session": 0.0006553819444444444
      }
     }
    }
   },
   "lowduty-pin2700": {
-   "same_as": "lowduty",
-   "why": "library-pin2700's per-class CPU share is within 1.7% of the shipped library's; replace at bring-up"
+   "corpus_sha256": "0790d748aff79df6fc0f60897b41bbaabb238131d6b1cafb84b6cffce36a0588",
+   "n_probe": 256,
+   "source": "planned.py replica",
+   "warmups": {
+    "3600": {
+     "1": {
+      "calls_per_s_per_session": 0.017764756944444446,
+      "cores_per_session": 0.01602379112137349,
+      "lease_cold_per_s_per_session": 0.0007465277777777778
+     },
+     "2": {
+      "calls_per_s_per_session": 0.01521701388888889,
+      "cores_per_session": 0.010953142280172981,
+      "lease_cold_per_s_per_session": 0.0007595486111111111
+     },
+     "3": {
+      "calls_per_s_per_session": 0.014782986111111111,
+      "cores_per_session": 0.009775138533236936,
+      "lease_cold_per_s_per_session": 0.0007074652777777778
+     }
+    },
+    "7200": {
+     "1": {
+      "calls_per_s_per_session": 0.012842881944444445,
+      "cores_per_session": 0.010837226356806706,
+      "lease_cold_per_s_per_session": 0.0007682291666666666
+     },
+     "2": {
+      "calls_per_s_per_session": 0.013628472222222222,
+      "cores_per_session": 0.010434132953981195,
+      "lease_cold_per_s_per_session": 0.0007204861111111111
+     },
+     "3": {
+      "calls_per_s_per_session": 0.012161458333333333,
+      "cores_per_session": 0.0090894713068243,
+      "lease_cold_per_s_per_session": 0.0006553819444444444
+     }
+    }
+   }
+  },
+  "midduty": {
+   "corpus_sha256": "81c693cc4d4c6d2df1573ad7ffab38bf66f4e4c1ed22e2bd4a58bcb4e5b14d3c",
+   "n_probe": 256,
+   "source": "planned.py replica",
+   "warmups": {
+    "3600": {
+     "1": {
+      "calls_per_s_per_session": 0.018702256944444443,
+      "cores_per_session": 0.02979520097051217,
+      "lease_cold_per_s_per_session": 0.0006032986111111111
+     },
+     "2": {
+      "calls_per_s_per_session": 0.015308159722222223,
+      "cores_per_session": 0.03171767619891845,
+      "lease_cold_per_s_per_session": 0.0006119791666666667
+     },
+     "3": {
+      "calls_per_s_per_session": 0.021671006944444446,
+      "cores_per_session": 0.03338438334077505,
+      "lease_cold_per_s_per_session": 0.0005989583333333333
+     }
+    },
+    "7200": {
+     "1": {
+      "calls_per_s_per_session": 0.015399305555555555,
+      "cores_per_session": 0.02615554594289838,
+      "lease_cold_per_s_per_session": 0.0005989583333333333
+     },
+     "2": {
+      "calls_per_s_per_session": 0.017977430555555556,
+      "cores_per_session": 0.030967274701351393,
+      "lease_cold_per_s_per_session": 0.0007204861111111111
+     },
+     "3": {
+      "calls_per_s_per_session": 0.018098958333333335,
+      "cores_per_session": 0.03249669236752976,
+      "lease_cold_per_s_per_session": 0.0006467013888888889
+     }
+    }
+   }
   },
   "pin2700": {
-   "same_as": "default",
-   "why": "library-pin2700's per-class CPU share is within 1.7% of the shipped library's; replace at bring-up"
+   "corpus_sha256": "24050ae8ac96b4cd25e211ebaa961333009bdc6fa083b667909f1ae3ce8a3132",
+   "n_probe": 256,
+   "source": "planned.py replica",
+   "warmups": {
+    "1200": {
+     "1": {
+      "calls_per_s_per_session": 0.021870659722222224,
+      "cores_per_session": 0.08597404732250957,
+      "lease_cold_per_s_per_session": 0.0004730902777777778
+     },
+     "2": {
+      "calls_per_s_per_session": 0.021996527777777778,
+      "cores_per_session": 0.07058697251843082,
+      "lease_cold_per_s_per_session": 0.0005555555555555556
+     },
+     "3": {
+      "calls_per_s_per_session": 0.025282118055555556,
+      "cores_per_session": 0.08828387432738234,
+      "lease_cold_per_s_per_session": 0.0005338541666666666
+     }
+    },
+    "3600": {
+     "1": {
+      "calls_per_s_per_session": 0.022348090277777777,
+      "cores_per_session": 0.07554149290649897,
+      "lease_cold_per_s_per_session": 0.0006336805555555555
+     },
+     "2": {
+      "calls_per_s_per_session": 0.02309027777777778,
+      "cores_per_session": 0.06348080131943498,
+      "lease_cold_per_s_per_session": 0.000625
+     },
+     "3": {
+      "calls_per_s_per_session": 0.018971354166666666,
+      "cores_per_session": 0.081029288892938,
+      "lease_cold_per_s_per_session": 0.0006380208333333333
+     }
+    },
+    "7200": {
+     "1": {
+      "calls_per_s_per_session": 0.018003472222222223,
+      "cores_per_session": 0.06246992317778799,
+      "lease_cold_per_s_per_session": 0.0006380208333333333
+     },
+     "2": {
+      "calls_per_s_per_session": 0.02037326388888889,
+      "cores_per_session": 0.05927872167163427,
+      "lease_cold_per_s_per_session": 0.0006640625
+     },
+     "3": {
+      "calls_per_s_per_session": 0.018832465277777776,
+      "cores_per_session": 0.08496151601240327,
+      "lease_cold_per_s_per_session": 0.0005989583333333333
+     }
+    }
+   }
   }
  },
  "spec": "experiments/e26-clock-cells/SPEC.md \u00a77",

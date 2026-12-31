@@ -324,9 +324,17 @@ def test_recorded_cache_reads_e24s_planning_and_sealed_model():
     assert lo["calls_per_s_per_session"] == pytest.approx((48 / 2896.5374710157143 - 48 / 2996.104567846076) / 0.031)
     assert c["points"]["pin2700"]["same_as"] == "default"
     assert c["points"]["lowduty-pin2700"]["same_as"] == "lowduty"
-    # the committed cache is this function's output
+    # the committed cache is this function's output, except the points bring-up's replica runs replaced
+    # (source "planned.py replica", README "Before the seal"), which must carry their corpus's sha256
     with open(PL.CACHE) as f:
-        assert json.load(f) == json.loads(json.dumps(c))
+        cache = json.load(f)
+    rec = json.loads(json.dumps(c))
+    for name, point in cache["points"].items():
+        if point.get("source") == "planned.py replica":
+            assert len(point["corpus_sha256"]) == 64 and point["warmups"], name
+        else:
+            assert point == rec["points"][name], name
+    assert set(rec["points"]) <= set(cache["points"])
 
 
 def test_replica_entry_from_a_probe(monkeypatch):
