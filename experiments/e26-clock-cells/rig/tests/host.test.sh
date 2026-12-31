@@ -298,7 +298,7 @@ printf 'MemTotal:       402653184 kB\n' >"$T/meminfo"
 lsh() {
   local expr=$1
   shift
-  env -u E17B -u E24 -u E26 E15_HOST_PROFILE=fresh-metal E15_ROOT="$R" E15_TEST_ROOT="$R" E15_TEST_PINS="$PINS" \
+  env -u E17B -u E24 -u E26 -u E26_LIVE_ROOTFS E15_HOST_PROFILE=fresh-metal E15_ROOT="$R" E15_TEST_ROOT="$R" E15_TEST_PINS="$PINS" \
     E15_MEMINFO="$T/meminfo" E15_MANIFEST="$T/lib-m.md" "$@" \
     bash -c 'source "$1"; source "$2"; eval "$3"' _ "$RIG/lib.sh" "$RIG/points.sh" "$expr" 2>&1
 }
