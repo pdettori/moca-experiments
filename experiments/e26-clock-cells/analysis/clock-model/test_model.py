@@ -386,3 +386,63 @@ def test_h_cell_is_marked_as_the_h_extensions_starting_point():
         assert "starting point" in x.get("role", "") and "extension" in x["role"], (arm, x)
     assert not any("role" in x for c in ("D", "Cp") for x in m["cells"][c].values())
     assert P.H_ROLE == m["cells"]["H"]["host"]["role"]
+
+
+# --- M's extensions (SPEC §7, ruling R26) -----------------------------------------------------------------------------
+
+BASE_SHA256 = "8a76e649c4ca6cc9de6264143cf4989716a7f1cbbbf47967c3756133bb539f77"  # predictions-M.json, M as sealed
+SMT_OFF = dict(FULL, pin_mhz=2700, smt=False, smt_off=True)
+
+
+def test_smt_off_extension_form():
+    """X1off: the sharing term at 48 logical CPUs (SMT_OFF_FORM): occupancy = (a busy + b calls) / 48 single-thread
+    cores, clock ratio 1 at the pin, A''s g0, s and knee unchanged."""
+    pr, cache = params_true(), flat_cache()
+    rate = P.planned_rate("pin2700", "e24-resident", SMT_OFF, cache)
+    for n in (384, 448, 512):
+        st = P.state(pr, n, rate, SMT_OFF)
+        occ = min(48.0, TRUE["a"] * n * rate["busy"] + TRUE["b"] * n * rate["calls_s"]) / 48.0
+        assert st["ratio"] == 1.0 and st["occ"] == pytest.approx(occ)
+        assert st["p95"] == pytest.approx(1.0 + g_true(occ))
+    off = P.predict(pr, "pin2700", "e24-resident", [384, 448, 512], SMT_OFF, planned=cache)
+    on = P.predict(pr, "pin2700", "e24-resident", [384, 448, 512], dict(FULL, pin_mhz=2700), planned=cache)
+    assert off["n_star"] == pytest.approx(on["n_star"])  # the hypothesis X1 tests: no change without a sibling
+    assert [s["p95"] for s in off["curve"]] == pytest.approx([s["p95"] for s in on["curve"]])
+
+
+def test_smt_off_extension_needs_its_flag_a_pin_and_48_cpus():
+    pr, cache = params_true(), flat_cache()
+    with pytest.raises(P.NotSealed):
+        P.predict(pr, "pin2700", "e24-resident", AB, dict(FULL, pin_mhz=2700, smt=False), planned=cache)
+    for bad in (dict(SMT_OFF, pin_mhz=None), dict(SMT_OFF, smt=True), dict(SMT_OFF, cores=96)):
+        with pytest.raises(ValueError, match="X1off"):
+            P.predict(pr, "pin2700", "e24-resident", AB, bad, planned=cache)
+
+
+def test_shipped_predictions_unchanged_and_extensions_are_the_scripts_output(tmp_path):
+    """predict.py regenerates the sealed base file byte for byte (its sha256 is M.sha256) and the two extension files
+    as committed; each extension names the base file's sha256."""
+    out = tmp_path / "predictions-M.json"
+    assert P.main(["--out", str(out), "--ext-dir", str(tmp_path)]) == 0
+    base = os.path.join(HERE, "predictions-M.json")
+    with open(base, "rb") as f:
+        committed = f.read()
+    assert out.read_bytes() == committed
+    assert __import__("hashlib").sha256(committed).hexdigest() == BASE_SHA256
+    for name, path in P.EXT_FILES.items():
+        with open(path, "rb") as f:
+            assert (tmp_path / os.path.basename(path)).read_bytes() == f.read(), name
+        with open(path) as f:
+            x = json.load(f)
+        assert x["base"] == {"file": "predictions-M.json", "sha256": BASE_SHA256}
+        assert x["extension"] == name
+    with open(P.EXT_FILES["X1off"]) as f:
+        x1 = json.load(f)
+    cell = x1["cells"]["X1off"]["resident-inf"]
+    assert sorted(cell["rungs"], key=int) == ["384", "448", "512"] and cell["n_star"] is not None
+    assert "encodes the hypothesis X1 tests" in x1["hypothesis"]
+    with open(P.EXT_FILES["H"]) as f:
+        h = json.load(f)
+    with open(base) as f:
+        start = json.load(f)["cells"]["H"]["host"]
+    assert h["cells"]["H"]["host"] == {k: v for k, v in start.items() if k != "role"}  # the starting point, as is

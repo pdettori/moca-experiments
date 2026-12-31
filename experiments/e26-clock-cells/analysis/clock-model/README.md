@@ -1,9 +1,9 @@
 # M: the clock-aware density model (E26 SPEC §7)
 
-**Status: unsealed, and not sealable until the bring-up replica runs exist** ([Before the seal](#before-the-seal)).
-Built in PLAN Task 7. The seal is a later step that needs the user's approval. It comes before
-E26's first measured rung, and the form below may still change before it. The values in this file are what the code
-gives on E24's data today.
+**Status: the seal package (PLAN Task 11, 2026-12-31), for the user's approval.** M is sealed as it is, its form and
+fit unchanged, with its in-sample bias written into the seal (the user's ruling of 2026-12-31; [The seal
+package](#the-seal-package-2026-12-31)). It is sealed when predictions.json's `m_sealed` is true, before E26's first
+measured rung; its H and X1off extensions with `full_sealed`. Until then every flag is false.
 
 M predicts **N\***, the N at which the predicted worst-group p95 slowdown crosses 1.25 (SPEC §4.1). It predicts it
 per cell and arm at shipped clocks, from planned inputs only. It is fitted on E24's rungs and scored prospectively on
@@ -116,16 +116,20 @@ warm-up comes from its committed `params.json`.
   from a grid over the measured occupancies, refined by golden section. With fewer than 2 distinct occupancies the
   fit raises an error.
 
-**Fitted on E24** (`fit-params.json`):
+**Fitted on E24** (`fit-params.json`, after bring-up's replica runs; the sealed fit):
 
 | part | parameters | rows | residual |
 |---|---|---|---|
-| occupancy | a = 1.0473, b = −0.2829 | 38 | rmse 1.55 cores |
-| clock | f1 = 3860 MHz, c = 16.81 MHz/core, d = 17.24 MHz per planned call/s | 38 | rmse 52 MHz (fitted rows −123 to +102) |
+| occupancy | a = 0.9931, b = −0.1006 | 38 | rmse 1.99 cores |
+| clock | f1 = 3785 MHz, c = 13.13 MHz/core, d = 16.00 MHz per planned call/s | 38 | rmse 63 MHz |
 | sharing | g0 = 0.1240, s = 1.325, knee = 0.6140 | 26 | rmse 0.060 |
 
-f1 = 3860 MHz is against E24's measured N = 1 busy clock of 3763 MHz. The model uses its own f(1), which is about
-3858 MHz.
+f1 = 3785 MHz is against E24's measured N = 1 busy clock of 3763 MHz. The model uses its own f(1), which is about
+3784 MHz.
+
+The C-state check and the in-sample table that follow were computed before the replica runs, with the pinned points
+borrowing the shipped plans (a = 1.0473, b = −0.2829, f1 = 3860 MHz). They are kept as the record of that fit; the
+current ones are under [Before the seal](#before-the-seal).
 
 **The C-state check (held out).** For the 7 residency rungs, the table gives the model's clock and p95, predicted
 from planned inputs exactly as `predict` computes them, beside the measured values:
@@ -293,12 +297,46 @@ After those runs, refit (`fit.py`), regenerate (`predict.py`), and re-check the 
    - resident memory growth past the 3600 s at which E24's 106 MiB was measured. C′ runs resident at 7200 s, and
      SPEC §6.1 plans for 106–150 MiB, so resident's N_mem of 1710 may be high.
 
+## The seal package (2026-12-31)
+
+**M, as sealed (`m_sealed`).** `predictions-M.json`, sha256 `8a76e649c4ca6cc9de6264143cf4989716a7f1cbbbf47967c3756133bb539f77`
+(predictions.json `M.sha256`), cells D and C′. Its form, fit and inputs are this file's, unchanged by the seal
+questions above (the user's ruling: sealed as it is). The bias written into the seal (`M.in_sample_bias`), M's N*
+against E24's pooled N*: cell A +15 to +21% and cell C +10 to +38% (M high), cell B +2%, cell A′ −9 to −13% (M low).
+`test_shipped_predictions_unchanged_and_extensions_are_the_scripts_output` pins the base file's sha256: predict.py
+must regenerate it byte for byte.
+
+**The extensions (`full_sealed`, SPEC §7; ruling R26: each its own file and sha256).** `predict.py` writes both beside
+the base file; each names the base file's sha256.
+
+- **H** (`extension-H.json`): the `host` arm, no lifecycle CPU (planned busy cores are the work share alone) and
+  guest overhead zero (M has no term that adds one), on cell A's conditions. It is the base file's H cell, the H
+  extension's starting point, as it is: N\* 280, range [256, 288], label `none`. That is resident's N\* in A: M
+  sees no difference between the host and a VM arm with no lifecycle CPU.
+- **X1off** (`extension-X1off.json`): SMT off at the pin, the sharing term at 48 logical CPUs. With SMT off, 48
+  logical CPUs are 48 single-thread cores and no two commands share a core. M's chain is kept as fitted: active =
+  a × busy + b × calls (single-thread cores, capped at 48), occupancy = active / 48, clock ratio 1 at the pin, and
+  A′'s sharing term (g0, s, knee) unchanged. `predict()` takes it only with the host flag `smt_off=True` (with
+  `smt=False`, a pin and 48 cores); SMT off without the flag still raises `NotSealed`.
+
+  | X1off, e24-resident, pin2700 | 384 | 448 | 512 | N\* |
+  |---|---|---|---|---|
+  | predicted worst-group p95 | 1.145 | 1.284 | 1.423 | 432, range [384, 448] |
+  | core occupancy | 0.63 | 0.73 | 0.84 | |
+
+  **This extension encodes the hypothesis X1 tests.** It carries A′'s sharing term to SMT off as a function of core
+  occupancy alone, so it predicts the same tail with or without a sibling thread: at each N it equals M's SMT-on
+  prediction at the pin (`test_smt_off_extension_form`). Under the hyper-thread explanation (SPEC §6.3) the measured
+  SMT-off tail at 448 falls below the SMT-on one by more than the SMT-on interval's half-width (X1a); if it does not,
+  and LLC misses and DRAM reads are within 10% between settings, the explanation is falsified. M's score on X1off is
+  therefore the score of "occupancy alone" against the measured SMT-off rungs.
+
 ## Run
 
 ```bash
 cd experiments/e26-clock-cells/analysis/clock-model
 python3 -I planned.py recorded           # planned_inputs.json from E24's committed planning
 python3 -I fit.py --report /tmp/in-sample.json   # fit-params.json; in-sample rows and the C-state check
-python3 -I predict.py                    # predictions-M.json (E26 cells, pending items, E24 in-sample)
+python3 -I predict.py                    # predictions-M.json (E26 cells, pending items, E24 in-sample), extension-H.json, extension-X1off.json
 python3 -m pytest -q .
 ```

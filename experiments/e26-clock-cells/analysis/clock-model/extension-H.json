@@ -1,0 +1,78 @@
+{
+ "experiment": "E26",
+ "spec": "experiments/e26-clock-cells/SPEC.md §7",
+ "model": "M",
+ "base": {
+  "file": "predictions-M.json",
+  "sha256": "8a76e649c4ca6cc9de6264143cf4989716a7f1cbbbf47967c3756133bb539f77"
+ },
+ "params": {
+  "form": "active = a*planned_busy + b*planned_calls_s; mhz = f1 - c*active - d*calls_s; p95 = (f(1)/f(N)) * (1 + g0 + s*max(0, active/cores - knee))",
+  "cores": 48,
+  "occupancy": {
+   "a": 0.9930960063747801,
+   "b": -0.10058357582130113,
+   "rows": 38,
+   "rmse_cores": 1.9886334433272403
+  },
+  "clock": {
+   "f1": 3785.3613171511115,
+   "c": 13.125777046518019,
+   "d": 15.996726668726552,
+   "rows": 38,
+   "rmse_mhz": 62.941598095835936,
+   "inputs": "predicted active cores, planned calls/s"
+  },
+  "sharing": {
+   "g0": 0.12396153785828432,
+   "s": 1.3253812685065667,
+   "knee": 0.614044808418287,
+   "rows": 26,
+   "rmse": 0.059870038703692244,
+   "target": "worst_p95_s41"
+  }
+ },
+ "limit": 1.25,
+ "extension": "H",
+ "form": "the host arm (SPEC §5, §7): no lifecycle CPU (planned.py: none for resident and host, so its planned busy cores are the work share alone) and guest overhead zero (no term adds one); otherwise M's shipped-clock form unchanged, on cell A's conditions (full host, shipped clocks, point default, warm-up 1200 s)",
+ "cell": {
+  "point": "default",
+  "host": {
+   "cores": 48,
+   "mem_total_mib": 386535.0,
+   "pin_mhz": null,
+   "smt": true
+  },
+  "ladder": [
+   128,
+   160,
+   192,
+   224,
+   256,
+   288,
+   320,
+   384,
+   448,
+   512
+  ]
+ },
+ "cells": {
+  "H": {
+   "host": {
+    "n_star": 279.8449559509754,
+    "censored": null,
+    "n_mem": null,
+    "n_max": 279.8449559509754,
+    "range": [
+     256,
+     288
+    ],
+    "below_ladder": false,
+    "label": "none",
+    "planned_how": [
+     "exact"
+    ]
+   }
+  }
+ }
+}
