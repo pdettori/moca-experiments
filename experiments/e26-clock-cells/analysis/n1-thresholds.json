@@ -1,4 +1,5 @@
 {
+ "cap_ms": 1000.0,
  "floor_ms": 50.0,
  "k_b": 3.0,
  "min_calls": 20,
@@ -70,7 +71,7 @@
       "matched": "N1-probe-file_ops",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 19599.125,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -320,7 +321,7 @@
       "matched": "N1-probe-shell_read",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 3600.329,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "test": {
@@ -561,7 +562,7 @@
       "matched": "N1-probe-file_ops.prev-20261224T234428Z",
       "n": 20,
       "suffix": ".prev-20261224T234428Z",
-      "threshold_ms": 19598.306,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -1021,7 +1022,7 @@
       "matched": "N1-probe-shell_read.prev-20261225T000333Z",
       "n": 20,
       "suffix": ".prev-20261225T000333Z",
-      "threshold_ms": 3593.015,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "test": {
@@ -1327,7 +1328,7 @@
       "matched": "N1-probe-file_ops",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 19654.224,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -1507,7 +1508,7 @@
       "matched": "N1-probe-shell_read",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 3620.838,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "test": {
@@ -1659,7 +1660,7 @@
       "matched": "N1-probe-file_ops",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 51557.081,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -1989,7 +1990,7 @@
       "matched": "N1-probe-file_ops",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 51500.112,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -2319,7 +2320,7 @@
       "matched": "N1-probe-file_ops",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 51800.972,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -2651,7 +2652,7 @@
       "matched": "N1-probe-file_ops",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 19588.334,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -2831,7 +2832,7 @@
       "matched": "N1-probe-shell_read",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 3600.443,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "test": {
@@ -2867,7 +2868,7 @@
       "matched": "N1-probe-unparsed",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 1047.141,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "vcs": {
@@ -2981,7 +2982,7 @@
       "matched": "N1-probe-file_ops",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 19534.102,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -3161,7 +3162,7 @@
       "matched": "N1-probe-shell_read",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 3610.366,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "test": {
@@ -3197,7 +3198,7 @@
       "matched": "N1-probe-unparsed",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 1012.33,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "vcs": {
@@ -3311,7 +3312,7 @@
       "matched": "N1-probe-file_ops",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 19570.76,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "host_infra": {
@@ -3491,7 +3492,7 @@
       "matched": "N1-probe-shell_read",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 3623.88,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "test": {
@@ -3527,7 +3528,7 @@
       "matched": "N1-probe-unparsed",
       "n": 20,
       "suffix": "",
-      "threshold_ms": 1026.585,
+      "threshold_ms": 1000.0,
       "why": null
      },
      "vcs": {
@@ -3591,6 +3592,6 @@
    }
   }
  },
- "rule": "user ruling 2026-12-31 (SPEC \u00a76.5): per class, threshold = max(50 ms, 3 x B_class); B_class is the class's N = 1 jitter, the p95 (nearest rank) of |added latency - the class median| over the class's in-window ok calls in the probe runs that produced the live calibration's class median (N1/baseline.json class_medians), all of them pooled; the probe generation is the one whose class median, recomputed on baseline.py's code path, reproduces baseline.json's; a class with fewer than 20 such calls, or no reproducing generation, is null",
+ "rule": "user ruling 2026-12-31 (SPEC \u00a76.5): per class, threshold = min(1000 ms, max(50 ms, 3 x B_class)); B_class is the class's N = 1 jitter, the p95 (nearest rank) of |added latency - the class median| over the class's in-window ok calls in the probe runs that produced the live calibration's class median (N1/baseline.json class_medians), all of them pooled; the probe generation is the one whose class median, recomputed on baseline.py's code path, reproduces baseline.json's; a class with fewer than 20 such calls, or no reproducing generation, is null",
  "source": "the live E24 calibrations on the rig, runs/<point>/<arm>/N1/baseline.json, and their per-class probe runs N1-probe-<class>[.<suffix>]/calls.jsonl (rig output, copied read-only; not in the repo; every file's sha256 is listed)"
 }

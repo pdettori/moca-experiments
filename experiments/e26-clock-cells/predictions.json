@@ -1,7 +1,7 @@
 {
  "experiment": "E26",
  "spec": "experiments/e26-clock-cells/SPEC.md v0.2: §4 (rule), §6 (parts), §7 (M), §10 (predictions)",
- "status": "UNSEALED. PLAN Task 11 filled in what m_sealed and full_sealed need (M and its H and X1off extensions by sha256, the N = 1 thresholds, H's readings), for the user's approval; every flag is still false. The other hand-written values are null until their seals; each part is sealed by its flag before its first measured rung (SPEC §8, §10). analysis/check_predictions.py validates the file and scores only sealed parts.",
+ "status": "UNSEALED. PLAN Task 11 filled in what m_sealed and full_sealed need (M and its H and X1off extensions by sha256, the N = 1 thresholds, H's readings, the user's ruling), for the user's approval; every flag is still false. The other hand-written values are null until their seals; each part is sealed by its flag before its first measured rung (SPEC §8, §10). analysis/check_predictions.py validates the file and scores only sealed parts.",
  "m_sealed": false,
  "full_sealed": false,
  "capped_sealed": false,
@@ -244,7 +244,7 @@
    "unseen": "the measured sbx CPU tax, about 8% per unit of work",
    "if_h1": "H can detect a capacity difference of more than about 15–20%; it cannot see the measured sbx CPU tax (about 8% per unit of work). That bound is the result."
   },
-  "readings_basis": "hand-written, for the user's approval at full_sealed: E24's cell A N* are 230-244 for the three arms, with intervals about +-10% that overlap; M's H extension puts the host arm at N* 280 against M's 278-280 for the VM arms in A; sbx's measured CPU tax (about 8% per unit of work) is below H's minimum detectable effect (15-20%), so no arm's interval is expected to separate from the host's"
+  "readings_basis": "the user's ruling, 2026-12-31: H1 for each VM arm is the user's sealed prediction (sealed with full_sealed). The basis given with it: E24's cell A N* are 230-244 for the three arms, with overlapping intervals of about +-10%; M's H extension puts the host arm at N* 280 against M's 278-280 for the VM arms in A; sbx's measured CPU tax (about 8% per unit of work) is below H's minimum detectable effect (15-20%)"
  },
  "X1": {
   "on": {
@@ -350,7 +350,7 @@
   "default": {
    "e24-resident": {
     "build": 379.908,
-    "file_ops": 19598.306,
+    "file_ops": 1000.0,
     "host_infra": 280.63,
     "interpreter": 275.239,
     "lint_check": 155.35,
@@ -360,7 +360,7 @@
     "process": 394.182,
     "read": 355.311,
     "search": 371.544,
-    "shell_read": 3593.015,
+    "shell_read": 1000.0,
     "test": 340.808,
     "unparsed": 816.159,
     "vcs": 533.01,
@@ -369,7 +369,7 @@
    },
    "e24-sbx": {
     "build": 190.698,
-    "file_ops": 19654.224,
+    "file_ops": 1000.0,
     "host_infra": 319.833,
     "interpreter": 204.922,
     "lint_check": 79.8,
@@ -379,7 +379,7 @@
     "process": 407.484,
     "read": 254.992,
     "search": 381.129,
-    "shell_read": 3620.838,
+    "shell_read": 1000.0,
     "test": 342.16,
     "unparsed": 781.256,
     "vcs": 355.668,
@@ -388,7 +388,7 @@
    },
    "e24-lease": {
     "build": 375.258,
-    "file_ops": 19599.125,
+    "file_ops": 1000.0,
     "host_infra": 280.717,
     "interpreter": 276.198,
     "lint_check": 162.392,
@@ -398,7 +398,7 @@
     "process": 403.511,
     "read": 366.375,
     "search": 399.606,
-    "shell_read": 3600.329,
+    "shell_read": 1000.0,
     "test": 337.682,
     "unparsed": 820.587,
     "vcs": 540.147,
@@ -409,7 +409,7 @@
   "lowduty": {
    "e24-resident": {
     "build": 399.754,
-    "file_ops": 51500.112,
+    "file_ops": 1000.0,
     "host_infra": 140.69,
     "interpreter": 246.646,
     "lint_check": 302.736,
@@ -428,7 +428,7 @@
    },
    "e24-sbx": {
     "build": 275.941,
-    "file_ops": 51800.972,
+    "file_ops": 1000.0,
     "host_infra": 152.642,
     "interpreter": 233.838,
     "lint_check": 159.291,
@@ -447,7 +447,7 @@
    },
    "e24-lease": {
     "build": 401.184,
-    "file_ops": 51557.081,
+    "file_ops": 1000.0,
     "host_infra": 143.151,
     "interpreter": 244.089,
     "lint_check": 148.295,
@@ -468,7 +468,7 @@
   "pin2700": {
    "e24-resident": {
     "build": 437.807,
-    "file_ops": 19534.102,
+    "file_ops": 1000.0,
     "host_infra": 388.621,
     "interpreter": 348.414,
     "lint_check": 115.786,
@@ -478,16 +478,16 @@
     "process": 418.65,
     "read": 404.271,
     "search": 398.104,
-    "shell_read": 3610.366,
+    "shell_read": 1000.0,
     "test": 519.067,
-    "unparsed": 1012.33,
+    "unparsed": 1000.0,
     "vcs": 527.551,
     "wait": 380.655,
     "write": 258.872
    },
    "e24-sbx": {
     "build": 259.659,
-    "file_ops": 19570.76,
+    "file_ops": 1000.0,
     "host_infra": 405.912,
     "interpreter": 340.538,
     "lint_check": 121.812,
@@ -497,16 +497,16 @@
     "process": 469.746,
     "read": 214.507,
     "search": 422.154,
-    "shell_read": 3623.88,
+    "shell_read": 1000.0,
     "test": 399.178,
-    "unparsed": 1026.585,
+    "unparsed": 1000.0,
     "vcs": 540.032,
     "wait": 337.48,
     "write": 291.576
    },
    "e24-lease": {
     "build": 518.161,
-    "file_ops": 19588.334,
+    "file_ops": 1000.0,
     "host_infra": 351.105,
     "interpreter": 351.279,
     "lint_check": 120.564,
@@ -516,9 +516,9 @@
     "process": 449.013,
     "read": 410.253,
     "search": 413.754,
-    "shell_read": 3600.443,
+    "shell_read": 1000.0,
     "test": 487.466,
-    "unparsed": 1047.141,
+    "unparsed": 1000.0,
     "vcs": 525.439,
     "wait": 385.059,
     "write": 267.279
@@ -527,9 +527,10 @@
  },
  "n1_thresholds_source": {
   "file": "analysis/n1-thresholds.json",
-  "sha256": "1b043a33944c5ed782619507b78eea74f5454ee0b9023d9d6521145f07501b03",
-  "rule": "user ruling 2026-12-31 (SPEC §6.5): per class, threshold = max(50 ms, 3 x B_class); B_class is the class's N = 1 jitter, the p95 (nearest rank) of |added latency - the class median| over the class's in-window ok calls in the probe runs that produced the live calibration's class median (N1/baseline.json class_medians), all of them pooled; the probe generation is the one whose class median, recomputed on baseline.py's code path, reproduces baseline.json's; a class with fewer than 20 such calls, or no reproducing generation, is null",
+  "sha256": "3ef3029839291b23e6039c5cf3938f22e276e74522ac5a83502ddb2f0b84afca",
+  "rule": "user ruling 2026-12-31 (SPEC §6.5): per class, threshold = min(1000 ms, max(50 ms, 3 x B_class)); B_class is the class's N = 1 jitter, the p95 (nearest rank) of |added latency - the class median| over the class's in-window ok calls in the probe runs that produced the live calibration's class median (N1/baseline.json class_medians), all of them pooled; the probe generation is the one whose class median, recomputed on baseline.py's code path, reproduces baseline.json's; a class with fewer than 20 such calls, or no reproducing generation, is null",
   "floor_ms": 50.0,
+  "cap_ms": 1000.0,
   "k_b": 3.0,
   "min_calls": 20
  }

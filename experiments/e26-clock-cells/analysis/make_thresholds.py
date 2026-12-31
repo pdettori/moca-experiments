@@ -4,7 +4,8 @@ runs. Stdlib only.
 
   python3 make_thresholds.py RUNS OUT_JSON [--predictions PRED] [--points P,...] [--arms A,...]
 
-The rule (RULE): per class, threshold = max(FLOOR_MS, K_B x B_class). B_class is the class's N = 1 jitter: the p95
+The rule (RULE): per class, threshold = min(CAP_MS, max(FLOOR_MS, K_B x B_class)) (the cap: the user's ruling of
+2026-12-31, after the first package showed 20-call p95s of bimodal classes near their maximum). B_class is the class's N = 1 jitter: the p95
 (nearest rank, E15's holds.percentile) of |added latency - the class median| over the class's in-window ok calls in
 the probe runs that produced the live calibration's class median, all of them pooled. chain26.py n1check uses the
 table as before: a check rung halts when a class median with at least 20 calls differs from the live calibration's by
@@ -39,10 +40,12 @@ from _e24 import holds  # noqa: E402
 POINTS = ("default", "lowduty", "pin2700")
 ARMS = ("e24-resident", "e24-sbx", "e24-lease")
 FLOOR_MS = 50.0
+CAP_MS = 1000.0
 K_B = 3.0
 MIN_CALLS = 20  # chain26.py MIN_CLASS_CALLS: SPEC §6.5's "a class median with at least 20 calls"
 MATCH_MS = 1e-6
-RULE = ("user ruling 2026-12-31 (SPEC §6.5): per class, threshold = max(50 ms, 3 x B_class); B_class is the class's "
+RULE = ("user ruling 2026-12-31 (SPEC §6.5): per class, threshold = min(1000 ms, max(50 ms, 3 x B_class)); B_class "
+        "is the class's "
         "N = 1 jitter, the p95 (nearest rank) of |added latency - the class median| over the class's in-window ok "
         "calls in the probe runs that produced the live calibration's class median (N1/baseline.json class_medians), "
         "all of them pooled; the probe generation is the one whose class median, recomputed on baseline.py's code "
@@ -75,7 +78,7 @@ def jitter(calls, median):
 
 
 def threshold(b):
-    return round(max(FLOOR_MS, K_B * b), 3)
+    return round(min(CAP_MS, max(FLOOR_MS, K_B * b)), 3)
 
 
 def _candidates(arm_dir):
@@ -148,7 +151,7 @@ def arm_table(arm_dir):
 
 def build(runs, points=POINTS, arms=ARMS):
     """(provenance, table): table {point: {arm: {class: ms or None}}} for every point and arm with a baseline."""
-    prov = {"rule": RULE, "floor_ms": FLOOR_MS, "k_b": K_B, "min_calls": MIN_CALLS, "source": SOURCE, "points": {}}
+    prov = {"rule": RULE, "floor_ms": FLOOR_MS, "cap_ms": CAP_MS, "k_b": K_B, "min_calls": MIN_CALLS, "source": SOURCE, "points": {}}
     table = {}
     for p in points:
         for a in arms:
@@ -181,7 +184,7 @@ def main(argv=None):
         pred["n1_thresholds"] = table
         rel = os.path.relpath(os.path.abspath(a.out), os.path.dirname(os.path.abspath(a.predictions)))
         pred["n1_thresholds_source"] = {"file": rel, "sha256": _sha(a.out), "rule": RULE, "floor_ms": FLOOR_MS,
-                                        "k_b": K_B, "min_calls": MIN_CALLS}
+                                        "cap_ms": CAP_MS, "k_b": K_B, "min_calls": MIN_CALLS}
         with open(a.predictions, "w") as f:
             json.dump(pred, f, indent=1, ensure_ascii=False)
             f.write("\n")

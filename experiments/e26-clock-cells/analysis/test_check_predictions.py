@@ -569,11 +569,12 @@ def test_make_thresholds_on_fixture(tmp_path):
                                                                  "write": None}}}
     src = got["n1_thresholds_source"]
     assert src["sha256"] == C.sha256(str(out)) and src["rule"] == MT.RULE
-    assert (src["floor_ms"], src["k_b"], src["min_calls"]) == (50.0, 3.0, 20)
+    assert (src["floor_ms"], src["cap_ms"], src["k_b"], src["min_calls"]) == (50.0, 1000.0, 3.0, 20)
 
 
 def test_make_thresholds_rule():
     assert MT.threshold(0.0) == 50.0 and MT.threshold(16.0) == 50.0 and MT.threshold(17.0) == 51.0
+    assert MT.threshold(333.0) == 999.0 and MT.threshold(334.0) == 1000.0 and MT.threshold(6551.0) == 1000.0  # cap
     calls = [{"observed_ms": 1000.0 + d, "planned_dur_ms": 1000, "tail_ms": 0} for d in range(-10, 10)]
     assert MT.jitter(calls, 0.0) == 9  # |d| sorted: 0, 1, 1, ..., 9, 9, 10; nearest-rank p95 is the 19th
     assert MT.MIN_CALLS == chain26_min_calls()
@@ -602,7 +603,8 @@ def test_committed_thresholds_are_the_scripts_output():
             for c, x in t["classes"].items():  # every class with >= 20 pooled probe calls has a threshold
                 assert (x["threshold_ms"] is not None) == (x["n"] is not None and x["n"] >= MT.MIN_CALLS), (pt, a, c)
                 if x["threshold_ms"] is not None:
-                    assert abs(x["threshold_ms"] - max(50.0, 3 * x["b_ms"])) < 0.01, (pt, a, c)  # b_ms is rounded
+                    assert abs(x["threshold_ms"] - min(1000.0, max(50.0, 3 * x["b_ms"]))) < 0.01, (pt, a, c)  # b_ms rounded
+                    assert 50.0 <= x["threshold_ms"] <= 1000.0, (pt, a, c)
     assert set(p["n1_thresholds"]) == {"default", "lowduty", "pin2700"}
 
 

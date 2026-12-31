@@ -331,6 +331,10 @@ the base file; each names the base file's sha256.
   and LLC misses and DRAM reads are within 10% between settings, the explanation is falsified. M's score on X1off is
   therefore the score of "occupancy alone" against the measured SMT-off rungs.
 
+  **The user's ruling (2026-12-31): the no-effect form is kept as built.** M's X1off and the hand-written X1a make
+  opposite predictions for SMT off: M says the tail is unchanged, X1a says it falls below the SMT-on tail at 448.
+  X1 decides between them.
+
 ## Run
 
 ```bash

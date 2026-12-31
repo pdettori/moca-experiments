@@ -274,9 +274,10 @@ E24's footprint-drift repeat applies to rungs with a 1200 s warm-up. For 3600 s 
   the corpus. T2 is read with that limit.
 - **E24's calibrations are reused**, because host, binaries and points are unchanged. Each stage opens with one N = 1
   check rung per arm (seed 1). The stage halts for a ruling if any class median with at least 20 calls differs from
-  the live E24 calibration's class median by more than that class's threshold, **max(50 ms, 3 × B_class)** (the
-  user's ruling, 2026-12-31). B_class is the class's N = 1 jitter: the p95 of |added latency − the class median| over
-  the class's calls in the probe runs that produced the calibration's class median, pooled. The threshold table
+  the live E24 calibration's class median by more than that class's threshold,
+  **min(1000 ms, max(50 ms, 3 × B_class))** (the user's rulings, 2026-12-31: the rule, then the 1000 ms cap).
+  B_class is the class's N = 1 jitter: the p95 of |added latency − the class median| over the class's calls in the
+  probe runs that produced the calibration's class median, pooled. The threshold table
   (`analysis/n1-thresholds.json`, by `analysis/make_thresholds.py`) is committed with the seal. It replaces the rule
   first written here, the largest difference between E24's calibration seeds 1–5, whose seeds have too few calls per
   class.
@@ -494,8 +495,13 @@ Changes from the build's final review (2026-12-30):
   - **M is sealed as it is**, its form and fit unchanged (`analysis/clock-model/`), with its in-sample
     bias written into the seal (predictions.json `M.in_sample_bias`): against E24's pooled N*, cell A +15 to +21%,
     cell C +10 to +38% (M high), cell A′ −9 to −13% (M low).
-  - **The N = 1 drift threshold** is max(50 ms, 3 × B_class), B_class from the live calibration's probe runs (§6.5).
+  - **The N = 1 drift threshold** is min(1000 ms, max(50 ms, 3 × B_class)), B_class from the live calibration's
+    probe runs (§6.5). The 1000 ms cap was added after the first package: 20-call p95s of bimodal classes
+    (file_ops, shell_read) gave thresholds of 3.6–52 s, so a 4 s drift passed.
     The probe runs of each live calibration are identified read-only on the rig: the generation of `N1-probe-<class>`
     dirs (some renamed `.prev-<ts>` or `.ap-stopped-<ts>` by later calibrations) whose recomputed class medians
     reproduce the live `baseline.json`'s. `analysis/n1-thresholds.json` records the mapping.
   - **The anchor's scope (§11) is confirmed as built:** resident only, and D judged against the default-point anchor.
+  - **H's readings:** H1 for each VM arm is the user's sealed prediction (sealed with `full_sealed`).
+  - **X1off stays the no-effect form** (A′'s sharing term over 48 single-thread cores). M's X1off and X1a make
+    opposite predictions for SMT off, and X1 decides between them.

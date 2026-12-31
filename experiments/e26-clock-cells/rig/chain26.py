@@ -10,8 +10,9 @@ E24's chainlib.py (sealed, start, sha-write, sha-check, cal-dirs) is used as it 
   python3 chain26.py n1check --baseline BASELINE_JSON --pred PRED --point POINT --arm ARM --out OUT [--info] DIR...
       -> SPEC §6.5's N = 1 check rung: per class with at least MIN_CLASS_CALLS (20) in-window ok calls pooled over the
          probe DIRs, the median added latency (E15's holds.py) against BASELINE_JSON's class_medians; beyond when the
-         difference exceeds PRED's n1_thresholds[POINT][ARM][class] (ms: max(50, 3 x B_class), B_class the class's
-         N = 1 jitter in the live calibration's probe runs, the user's ruling of 2026-12-31; committed with the seal,
+         difference exceeds PRED's n1_thresholds[POINT][ARM][class] (ms: min(1000, max(50, 3 x B_class)), B_class
+         the class's N = 1 jitter in the live calibration's probe runs, the user's rulings of 2026-12-31; committed
+         with the seal,
          analysis/make_thresholds.py). OUT gets every class's numbers. Exit 0 every
          class within, 1 a class beyond (each printed), 3 a rig error: no such probe call, no threshold table for
          POINT/ARM, a class with no threshold or no baseline median (OUT's "missing"). A class with fewer
