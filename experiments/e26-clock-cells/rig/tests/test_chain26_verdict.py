@@ -22,3 +22,22 @@ def test_string_label_and_hold(tmp_path):
     assert r.stdout.split() == ["false", "cpu"]
     r = verdict(tmp_path, {"holds": True, "label": None})
     assert r.stdout.split() == ["true", "-"]
+
+
+def counts(tmp, name, warmup, repeat_required):
+    d = tmp / name
+    d.mkdir()
+    (d / "record.json").write_text(json.dumps({"repeat_required": repeat_required}))
+    (d / "params.json").write_text(json.dumps({"warmup_s": warmup}))
+    r = subprocess.run([sys.executable, C26, "counts", str(d)], capture_output=True, text=True)
+    return r.returncode, r.stdout.strip()
+
+
+def test_counts_drift_repeat_due_is_not_counted(tmp_path):
+    assert counts(tmp_path, "N192-ta-s9", 1200, True) == (0, "no: drift repeat")
+
+
+def test_counts_otherwise(tmp_path):
+    assert counts(tmp_path, "N192-ta-s8", 1200, False) == (0, "yes")
+    assert counts(tmp_path, "N192-ta-repeat-s9", 2400, True) == (0, "yes")  # the repeat counts whatever its drift
+    assert counts(tmp_path, "N1024-cp", 7200, True) == (0, "yes")  # 3600 s and more: the age check, not the drift repeat

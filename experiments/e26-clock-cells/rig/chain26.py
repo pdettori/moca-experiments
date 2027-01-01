@@ -94,6 +94,19 @@ def cmd_verdict(d):
     print(json.dumps(v.get("holds")), lab or "-")
 
 
+def cmd_counts(d):
+    """Whether RUNG_DIR's record counts: "yes", or "no: drift repeat" when verdict.py's R13 drift rule will ask for its
+    footprint-drift repeat (repeat_required on a first run below the age check's warm-up). A record that does not count
+    is not judged on its label: verdict.py next asks for the repeat, and the repeat's record is the one that counts."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "analysis"))
+    import verdict as V
+    name = os.path.basename(os.path.normpath(d))
+    if "-repeat" not in name and V._needs_drift(d):
+        print("no: drift repeat")
+    else:
+        print("yes")
+
+
 def _probe_calls(dirs):
     calls = []
     for d in dirs:
@@ -226,7 +239,7 @@ def cmd_pinned(sys_root, khz):
 
 
 if __name__ == "__main__":
-    cmds = ("act", "verdict", "n1check", "manip", "policies", "pinned")
+    cmds = ("act", "verdict", "counts", "n1check", "manip", "policies", "pinned")
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         sys.exit("usage: chain26.py %s ..." % "|".join(cmds))
     c, rest = sys.argv[1], sys.argv[2:]
@@ -234,6 +247,8 @@ if __name__ == "__main__":
         cmd_act(*rest)
     elif c == "verdict":
         cmd_verdict(*rest)
+    elif c == "counts":
+        cmd_counts(*rest)
     elif c == "n1check":
         cmd_n1check(rest)
     elif c == "manip":

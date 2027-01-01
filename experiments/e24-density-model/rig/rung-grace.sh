@@ -35,7 +35,7 @@ r = json.load(open(os.path.join(d, "record.json")))
 g = json.load(open(os.path.join(d, "params.json"))).get("grace_s")
 if int(r.get("unseeded_sessions") or 0) > 0:
     print("unseeded")
-elif r.get("repeat_required") is True and not re.search(r"(^|-)repeat(-k2)?$", tag):
+elif r.get("repeat_required") is True and not re.search(r"(^|-)repeat(-k2)?(-s[0-9]+)?$", tag):  # E26 tags end in -s<seed>
     print("repeat")
 elif not isinstance(g, int) or g >= 900:
     print("grace %s" % g)

@@ -517,6 +517,14 @@ run_rung() {
   res=$($C26 verdict "$dir" 2>&1) || rig_error "$who" "$(tail -1 <<<"$res")"
   holds=${res% *} label=${res#* }
   say "$who DONE $(utc) holds=$holds label=$label"
+  # A record that does not count (its footprint-drift repeat is due: verdict.py's R13) is not judged on its label: the
+  # repeat's record is (TA's N=192 seed 9, 2027-01-01, halted here on a record that did not count).
+  local counts
+  counts=$($C26 counts "$dir" 2>&1) || rig_error "$who" "$(tail -1 <<<"$counts")"
+  if [ "$counts" != yes ]; then
+    say "$who not counted ($counts): verdict.py asks for its repeat"
+    return 0
+  fi
   if [ "$holds" = false ] && [ "$label" = none ] && [ "$MEASURED" = 1 ]; then
     local ack=$OUT/none-ack-$STAGE-$arm
     [ -e "$ack" ] || halt "$arm" 4 "none N=$n seed=$seed: no host resource ran out (to go on past later ones, write the reason to $ack)"
