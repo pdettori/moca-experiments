@@ -132,7 +132,9 @@ SDIR=${E24_STATE_DIR:-$(dirname "$MANIFEST")}
 # SPEC §4.1, kept by E26 SPEC §4.1): a record that failed only on grace-end cuts is re-run once at E15_GRACE_S=900, and
 # the re-run counts (N<n>-<tag> becomes a symlink to N<n>-<tag>-g900; the first is kept as -g300). TA's N=192 seed 9
 # (2027-01-01) failed only on such cuts and halted because the chain had called rung.sh directly.
-RUNG=${E26_RUNG:-bash $SRC/e24/rig/rung-grace.sh}
+# rung-k.sh wraps rung-grace.sh with E15 ladder.sh's unseeded rule (a record with unseeded sessions is re-run once
+# with K doubled; TA's e24-sbx N=192 seed 9, 2027-01-01).
+RUNG=${E26_RUNG:-bash $HERE/rung-k.sh}
 BASELINE=${E26_BASELINE:-bash $SRC/e15/rig/baseline.sh}
 CLASSPROBE=${E26_CLASSPROBE:-bash $SRC/e15/rig/classprobe.sh}
 SETUP=${E26_SETUP:-bash $SRC/e15/rig/setup.sh}

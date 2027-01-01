@@ -928,8 +928,8 @@ check "bringup: E24's binaries not as E24's bring-up recorded them: fails first,
   "$?/$(calls_of grubdefault setup smt)/$([ -e "$T/out/binaries.sha256" ] && echo sha)/$(grep -c '^bringup - .* bring-up check e24-sha failed' "$T/out/HALT")" "1///1"
 echo "e15-driver-e24 v1" >"$T/bin/e15-driver-e24"
 # shellcheck disable=SC2016 # the literal line in chain.sh
-check "every rung goes through E24's rung-grace.sh (E15's grace-end re-run, E24 SPEC §4.1) unless E26_RUNG replaces it" \
-  "$(grep -c '^RUNG=${E26_RUNG:-bash $SRC/e24/rig/rung-grace.sh}$' "$CHAIN")" "1"
+check "every rung goes through rung-k.sh (E15's unseeded rule) around E24's rung-grace.sh (the grace-end re-run)" \
+  "$(grep -c '^RUNG=${E26_RUNG:-bash $HERE/rung-k.sh}$' "$CHAIN")/$(grep -c 'GRACE=${E26_RUNG_GRACE:-bash $SRC/e24/rig/rung-grace.sh}' "$RIG/rung-k.sh")" "1/1"
 reset
 cp "$T/grubdefault" "$T/grubdefault.keep"
 # shellcheck disable=SC2016
