@@ -6,7 +6,7 @@
  "full_sealed": true,
  "capped_sealed": false,
  "cprime_sealed": false,
- "h_sealed": false,
+ "h_sealed": true,
  "d_sealed": false,
  "seals": {
   "m_sealed": "M (SPEC §7), with its code and fitted parameters, before any measured E26 rung",
@@ -73,9 +73,12 @@
  "cells": {
   "H": {
    "e26-host": {
-    "range": null,
-    "n_star": null,
-    "label": null
+    "range": [
+     224,
+     288
+    ],
+    "n_star": 260,
+    "label": "none"
    }
   },
   "D": {
